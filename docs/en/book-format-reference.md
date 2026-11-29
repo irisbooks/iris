@@ -359,8 +359,9 @@ is explicit. A package never infers tax status, elections or eligibility; you
 confirm them and record them as facts. Each package's docs state what it does
 not support.
 
-The binary carries a curated offline installation catalog. Other versions use
-signed GitHub downloads followed by explicit installation. Runtime and historical
+The binary carries the newest version of each package every new Book starts
+with (the common ones), so a new Book needs no network. Other packages and versions are signed GitHub
+downloads, verified and then installed explicitly. Runtime and historical
 replay read retained exact Book copies; disabling a function preserves its
 recorded results and sources. Trusted fingerprints survive when older bodies
 are omitted from a later binary.

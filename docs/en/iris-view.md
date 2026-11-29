@@ -112,7 +112,10 @@ folder there, named after the book. Once the book is made, the page opens the
 `iris yearend` appears beside this one. **Save in** can't be a book's folder,
 or a folder inside a book.
 
-Creating a book doesn't connect to the cloud, even when you're signed in.
+Creating a book doesn't connect to the cloud, even when you're signed in. A new
+book starts with the packages every book uses. Your region's packages appear on
+the book's **Packages** screen under **Available to add**, and adding them
+downloads them.
 
 ## Work on a book with your AI
 
@@ -280,14 +283,19 @@ between, you're asked to review again.
 Nothing here can change while the book's fiscal year is closed or the book is
 an archive.
 
-**Available to add** lists the packages that come with your version of `iris`
-and that the book doesn't have yet; nothing is downloaded. **Add** shows the
-same kind of review, plus the result of each package's own tests, then copies
-the exact package into the book and turns it on, together with any package it
-needs. A package for another region's books is listed under **Other regions**
-and can't be added. Packages released after your version of `iris` aren't
-listed: ask your assistant, or run `iris overlay install --pin` with the exact
-version.
+**Available to add** lists the newest version of each package the book doesn't
+have yet. Most come with your version of `iris`. Others are listed in the
+package index, the signed list of every released package that comes with `iris`
+(or a newer one that `iris overlay upgrade` downloaded); these are marked
+**Downloads when added**. Listing them downloads nothing. **Add** (or
+**Download and add**, which first fetches the package from IrisBooks and checks
+its signature) shows the same kind of review, plus the result of each package's
+own tests, then copies the exact package into the book and turns it on,
+together with any package it needs. A package for another region's books is
+listed under **Other regions** and can't be added. One marked **Needs a newer
+iris** can be added once you update `iris`. A package released after the newest
+index on this computer isn't listed: ask your assistant, or run
+`iris overlay install --pin` with the exact version.
 
 When your version of `iris` comes with a newer version of a package that's on,
 the package shows **Update to** and that version. Choosing it shows the same

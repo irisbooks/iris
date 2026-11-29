@@ -97,10 +97,14 @@ iris init [flags] <path>
 | `--book-id` | Pre-link to an existing server book (advanced) |
 
 The interactive wizard, parent-MCP `create_book` and explicit Web/API creation
-use the same static planner. Personal setup selects the common package and
-household accounts; business setup selects the common and available regional
-packages. The exact package copies are stored in the book before the config that
-selects them is written. The config's
+use the same static planner. Every new book starts with the common packages,
+which iris carries, so creating a book needs no network. Personal setup uses
+household accounts. A business book is also suggested its region's packages.
+iris doesn't carry those, so init prints the two commands that add them:
+`iris overlay install` downloads and verifies the copies, and
+`iris overlay select` turns on the complete set. Parent-MCP `create_book` returns
+the same commands as `regionPackages`. The exact package copies are stored in
+the book before the config that selects them is written. The config's
 `creation` marker records the initial preset/version; edits, clone and year-end
 use the actual Book files without reapplying it. Setup guidance leaves tax
 applicability, evidence and account mappings for explicit decisions.
@@ -1966,13 +1970,15 @@ iris docs cli-reference --section iris-sync     # one section + its subsections
 iris docs --json cli-reference --section iris-sync
 ```
 
-The manual is region-agnostic. Regional rules are documented by the package
-catalog this executable embeds, listed after the chapters as a separate group:
-`region/<cc>` is a region guide (which of the region's packages to select and
-what they leave to you), and `overlay/<id>` is a package's README and
-English guides. Each such topic starts by saying it is a package topic and names
-the exact package version. A Book runs the versions it pins, which may differ;
-read those with `iris overlay guide`.
+The manual is region-agnostic. Regional rules are documented by the packages,
+listed after the chapters as a separate group: `region/<cc>` is a region guide
+(which of the region's packages to select and what they leave to you), and
+`overlay/<id>` is a package's README and English guides. Each such topic starts
+by saying it is a package topic and names the exact package version. A package
+this executable doesn't carry has a short topic from the package index it was
+built with: what the package does, its newest version and the command that adds
+it to a Book. Its README and guides arrive with that download. A Book runs the
+versions it pins, which may differ; read those with `iris overlay guide`.
 
 Flags may precede or follow the topic. A topic returns its section outline by
 default; `--list` explicitly requests the same outline. `--section` reads one

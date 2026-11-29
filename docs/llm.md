@@ -1693,7 +1693,10 @@ folder there, named after the book. Once the book is made, the page opens the
 `iris yearend` appears beside this one. **Save in** can't be a book's folder,
 or a folder inside a book.
 
-Creating a book doesn't connect to the cloud, even when you're signed in.
+Creating a book doesn't connect to the cloud, even when you're signed in. A new
+book starts with the packages every book uses. Your region's packages appear on
+the book's **Packages** screen under **Available to add**, and adding them
+downloads them.
 
 ## Work on a book with your AI
 
@@ -1861,14 +1864,19 @@ between, you're asked to review again.
 Nothing here can change while the book's fiscal year is closed or the book is
 an archive.
 
-**Available to add** lists the packages that come with your version of `iris`
-and that the book doesn't have yet; nothing is downloaded. **Add** shows the
-same kind of review, plus the result of each package's own tests, then copies
-the exact package into the book and turns it on, together with any package it
-needs. A package for another region's books is listed under **Other regions**
-and can't be added. Packages released after your version of `iris` aren't
-listed: ask your assistant, or run `iris overlay install --pin` with the exact
-version.
+**Available to add** lists the newest version of each package the book doesn't
+have yet. Most come with your version of `iris`. Others are listed in the
+package index, the signed list of every released package that comes with `iris`
+(or a newer one that `iris overlay upgrade` downloaded); these are marked
+**Downloads when added**. Listing them downloads nothing. **Add** (or
+**Download and add**, which first fetches the package from IrisBooks and checks
+its signature) shows the same kind of review, plus the result of each package's
+own tests, then copies the exact package into the book and turns it on,
+together with any package it needs. A package for another region's books is
+listed under **Other regions** and can't be added. One marked **Needs a newer
+iris** can be added once you update `iris`. A package released after the newest
+index on this computer isn't listed: ask your assistant, or run
+`iris overlay install --pin` with the exact version.
 
 When your version of `iris` comes with a newer version of a package that's on,
 the package shows **Update to** and that version. Choosing it shows the same
@@ -3292,10 +3300,14 @@ iris init [flags] <path>
 | `--book-id` | Pre-link to an existing server book (advanced) |
 
 The interactive wizard, parent-MCP `create_book` and explicit Web/API creation
-use the same static planner. Personal setup selects the common package and
-household accounts; business setup selects the common and available regional
-packages. The exact package copies are stored in the book before the config that
-selects them is written. The config's
+use the same static planner. Every new book starts with the common packages,
+which iris carries, so creating a book needs no network. Personal setup uses
+household accounts. A business book is also suggested its region's packages.
+iris doesn't carry those, so init prints the two commands that add them:
+`iris overlay install` downloads and verifies the copies, and
+`iris overlay select` turns on the complete set. Parent-MCP `create_book` returns
+the same commands as `regionPackages`. The exact package copies are stored in
+the book before the config that selects them is written. The config's
 `creation` marker records the initial preset/version; edits, clone and year-end
 use the actual Book files without reapplying it. Setup guidance leaves tax
 applicability, evidence and account mappings for explicit decisions.
@@ -5231,13 +5243,15 @@ iris docs cli-reference --section iris-sync     # one section + its subsections
 iris docs --json cli-reference --section iris-sync
 ```
 
-The manual is region-agnostic. Regional rules are documented by the package
-catalog this executable embeds, listed after the chapters as a separate group:
-`region/<cc>` is a region guide (which of the region's packages to select and
-what they leave to you), and `overlay/<id>` is a package's README and
-English guides. Each such topic starts by saying it is a package topic and names
-the exact package version. A Book runs the versions it pins, which may differ;
-read those with `iris overlay guide`.
+The manual is region-agnostic. Regional rules are documented by the packages,
+listed after the chapters as a separate group: `region/<cc>` is a region guide
+(which of the region's packages to select and what they leave to you), and
+`overlay/<id>` is a package's README and English guides. Each such topic starts
+by saying it is a package topic and names the exact package version. A package
+this executable doesn't carry has a short topic from the package index it was
+built with: what the package does, its newest version and the command that adds
+it to a Book. Its README and guides arrive with that download. A Book runs the
+versions it pins, which may differ; read those with `iris overlay guide`.
 
 Flags may precede or follow the topic. A topic returns its section outline by
 default; `--list` explicitly requests the same outline. `--section` reads one
@@ -5714,8 +5728,9 @@ is explicit. A package never infers tax status, elections or eligibility; you
 confirm them and record them as facts. Each package's docs state what it does
 not support.
 
-The binary carries a curated offline installation catalog. Other versions use
-signed GitHub downloads followed by explicit installation. Runtime and historical
+The binary carries the newest version of each package every new Book starts
+with (the common ones), so a new Book needs no network. Other packages and versions are signed GitHub
+downloads, verified and then installed explicitly. Runtime and historical
 replay read retained exact Book copies; disabling a function preserves its
 recorded results and sources. Trusted fingerprints survive when older bodies
 are omitted from a later binary.
