@@ -268,8 +268,11 @@ declares, such as a choice between methods. A field appears when it applies,
 so choosing one value can bring up others it needs. A setting that names
 accounts or units offers the book's chart of accounts, or its declared units
 followed by the currencies a book uses without declaring them, and marks one the
-book doesn't have. A package that doesn't describe its settings
-field by field is edited as YAML. Before you save, the
+book doesn't have. A yes-or-no setting, or one with a few choices, shows each
+option as a button; a longer list is a menu. A setting the package doesn't
+require says **Optional**. While required settings are still empty, the form
+counts them, and saving waits until they're filled in. A package that doesn't
+describe its settings field by field is edited as YAML. Before you save, the
 page shows the change to `config/book.yaml`, and it saves exactly that;
 comments and other settings stay as they were. If the book changed in
 between, you're asked to review again.
@@ -284,8 +287,15 @@ the exact package into the book and turns it on, together with any package it
 needs. A package for another region's books is listed under **Other regions**
 and can't be added. Packages released after your version of `iris` aren't
 listed: ask your assistant, or run `iris overlay install --pin` with the exact
-version. A newer version of a package the book already has is an upgrade: use
-`iris overlay upgrade`.
+version.
+
+When your version of `iris` comes with a newer version of a package that's on,
+the package shows **Update to** and that version. Choosing it shows the same
+kind of review, with the package's own tests, then uses the newer version in
+its place. Its settings in `config/book.yaml` stay as they are; the review says
+if the newer version doesn't accept them. The book keeps the earlier version's
+copy, off, so figures recorded with it are still checked. For a version
+released after your `iris`, use `iris overlay upgrade`, which can download it.
 
 The book's own definitions in `config/overlays/` appear at the top; they run
 only after you trust them with `iris overlay trust`.
