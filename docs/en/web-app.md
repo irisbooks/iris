@@ -30,12 +30,12 @@ These screens have a language switch in the top-right corner (labeled
 Verification codes and reset codes arrive in the language you were using.
 An invitation email arrives in the language of the person who invited you.
 
-If your accountant invited you to a book, sign up (or log in) with the exact
-email they invited. The invitation waits on the first page you see when you
-have no books yet, and otherwise on your **Dashboard** (and on **Books**):
-choose **Accept** to open the book, or **Decline**. Until you accept, the book
-appears nowhere: not in your book list, your reports, or your AI assistant's
-tools.
+If someone invited you to a book, open the link in the invitation email. With
+no IrisBooks account yet, choose a password there to create one; with an
+account, sign in with the invited email address and choose **Accept the
+invitation**. The link works once and expires after 7 days; ignoring it
+declines. Until you accept, the book appears nowhere: not in your book list,
+your reports, or your AI assistant's tools.
 
 There's also a **CLI authorization** page: when you run `iris api login`, the
 browser opens here to authorize the command-line tool. Confirm it's your email
@@ -74,8 +74,8 @@ the manual if you prefer to follow the steps yourself.
 If you already have a local book, open its folder with your assistant and ask
 it to connect and sync that book. After sync finishes, choose **Refresh book
 list**; a book found there opens in Overview. If you expected a shared book,
-its invitation is at the top of this page; if it isn't, check that you signed
-in with the invited email address. The account menu
+open the link in its invitation email; if the page says the invitation is
+for another address, sign in with the invited email address. The account menu
 remains available for language changes and logging out. The **Settings** gear
 and language icon beside it are visible directly in the top bar, including on
 phones. You can set up passkeys and an authenticator before syncing a book.
@@ -141,6 +141,10 @@ prices, choose **Run aggregation** on the page you are viewing to rebuild that
 page's data. On the Dashboard this refreshes both the P&L data and the Net
 Worth data; on the Net Worth page it refreshes the Net Worth data only. The
 remote connector's Net Worth reads the same result.
+
+The daily aggregation covers the books you own and the books you included in
+Net Worth's Settings tab. A book someone else shares with you stays out until
+you include it; after including one, run aggregation to add it the same day.
 
 Only data synced to the cloud is included. Changing the dates or the cash
 filter recalculates from the data already downloaded, without a new
@@ -355,9 +359,9 @@ liability / equity / income / expense). Click any account to open its ledger
 for the fiscal year you are working in, up to today (or a custom range), with
 opening balance when a date filter is applied.
 
-## Raw documents
+## Files
 
-The **Raw documents** browser is a two-pane view of everything under `raw/`.
+The **Files** screen is a two-pane view of everything under `raw/`.
 Select a file and it renders inline — images, PDFs, parsed CSV tables, or text.
 The **Cited by** panel shows which journals reference the document, so you can
 jump from a receipt straight to the entry that booked it. Together with
@@ -368,7 +372,7 @@ entries and evidence in either direction.
 
 The **Notes** browser is a read-only Markdown viewer for everything under
 `notes/` — your working notes, decisions, todos, and the AI's parse caches. A
-parse cache can link back to its source document in the Raw browser.
+parse cache can link back to its source document in **Files**.
 
 ## Activity
 
@@ -449,7 +453,17 @@ it.
   - **Account security** — sign out every device and revoke all API tokens,
     CLI sessions, connected apps, and pending sign-in approvals. Confirm the
     action, then sign in again and reconnect your tools. Use this if a device
-    or credential may have been lost.
+    or credential may have been lost. Resetting a forgotten password revokes
+    the same things.
+  - **Security emails** — IrisBooks emails you when your password, sign-in
+    email, passkeys or authenticator app change, and when a token, a connected
+    app or the CLI is authorized. Each email's only link is **This wasn't me:
+    lock my account**. It works once for 7 days and locks the account at once:
+    every session and token stops and nobody can sign in until support
+    restores it. IrisBooks never emails you a sign-in link.
+  - **Invite someone to IrisBooks** — send an invitation to IrisBooks without
+    sharing a book. You can have 5 open at once; one stops counting when it's
+    accepted or expires, not when you cancel it.
   - **Close account** — permanent. Export needed data and delete cloud books
     you created or hold Owner access to first. Sign out and sign in again,
     then close within five minutes by typing your email and confirming.
@@ -484,8 +498,9 @@ the Books list above) hold what belongs to that book:
   exact draft sources in Web. The current Web supports approval only; correcting
   or demoting posted content while this gate is enabled remains unavailable.
   A chart-of-accounts change that would move posted lines to another account
-  (a removed account's migration, or an old name kept as an alias) is refused
-  the same way. Only the owner can change this setting, from this page.
+  (a removed account's migration, or an old name kept as an alias), or change
+  the type or cash marking of an account posted lines use, is refused the same
+  way. Only the owner can change this setting, from this page.
 
 - **Inbound email** — the book's receiving address, the allowed-senders
   list, and quarantined mail with an "Allow sender" shortcut. See
@@ -532,16 +547,18 @@ A book owner grants others access by **role**:
 | **Bookkeeper** | Create and edit entries. |
 | **Reviewer** | Read-only review. |
 
-Invite someone by email from the Grants section. An invitation gives no
-access until the person accepts it in the web app. Until then the Grants
-list shows it as *Invited, not yet accepted*, and you can cancel it there.
-Someone who already has an IrisBooks account gets an email saying an
-invitation is waiting; someone new gets an account email with a temporary
-password. Change or revoke a member's role anytime. (Owners can also manage
-grants from the CLI — see [`iris api grants`](cli-reference.md#iris-api-grants).)
+Invite someone by email from the Grants section. They get an email with a link
+that works once for 7 days. An invitation gives no access until they accept it
+through that link, and no account is created until they open it and choose a
+password. Until then the Grants list shows it as *Invited, not yet accepted*,
+with the address masked (for example `t******@e******.com`), and you can cancel
+it there. You can have up to 20 book invitations open at once; one stops
+counting when it's accepted or expires, not when you cancel it. Change or
+revoke a member's role anytime. (Owners can also manage grants from the CLI —
+see [`iris api grants`](cli-reference.md#iris-api-grants).)
 
-Only the invited person can accept, and only in the web app. No CLI command,
-token or AI assistant can accept or decline an invitation for you.
+Only the invited person can accept, and only through the link in their email.
+No CLI command, token or AI assistant can accept an invitation for you.
 
 Any member can leave a book: book Settings → **Leave this book**. An owner
 removes themselves from the Grants list instead. The last owner can't leave;
@@ -563,6 +580,7 @@ won't be shown again), and use it as `IRIS_API_TOKEN`. A token expires after
 their last-used time and expiry, and you can revoke any token immediately — here in
 Settings, or from the CLI with `iris api token list` / `iris api token revoke`
 (Full-access PATs can revoke tokens too; creating one stays web-only).
+You can hold up to 50 active tokens at once; revoke one to create another.
 Select the books the token may access. Your role on each book remains the
 upper bound; listings and reports include only permitted books. **Allow creating
 books** also gives this token the same action permissions on books it creates,
@@ -594,8 +612,10 @@ Use the web app to organize your review across clients:
 
 Cloud permissions are granted per book; a client may have several fiscal-year
 books. Keep that client's files together in their own workspace. The dashboard's
-**Consolidated P&L** includes all books you can access by default, including
-client books; use its book picker to choose the totals you want to see.
+**Consolidated P&L** and **Top movers** cover the books you own plus any other
+book you include in Net Worth's Settings tab. A client book stays out until
+you include it there, and then it counts toward Net Worth too. Use the P&L book
+picker to choose the totals you want to see.
 **Net Worth** defaults to books you created and own. Books you were invited
 to, at any role including owner, count only after you include them in its
 Settings tab.

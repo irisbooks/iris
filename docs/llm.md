@@ -159,7 +159,7 @@ guaranteed.
    everyday file-first workflow (no account needed).
 4. [Your books on this computer (iris view)](https://irisbooks.io/docs/en/iris-view/) — read,
    post and edit your books on your computer, with no account.
-5. [Using the web app](https://irisbooks.io/docs/en/web-app/) — journals, reports, raw documents,
+5. [Using the web app](https://irisbooks.io/docs/en/web-app/) — journals, reports, files,
    activity, settings, collaboration (cloud).
 6. [Receipts by email](https://irisbooks.io/docs/en/email-inbox/) — your book's receiving address,
    the sender allowlist, and the quarantine.
@@ -415,10 +415,11 @@ on the server. It needs an IrisBooks account.
 ### 1. Sign in
 
 Cloud accounts are invitation-only. Request an invitation through the
-[Discord community](https://discord.gg/wZDsv9gyb9), then sign in to the
-[web app](https://irisbooks.io/app/) with the invited email address.
-If your accountant invited you to a book, accept the invitation on your
-Dashboard to open it.
+[Discord community](https://discord.gg/wZDsv9gyb9). Open the link in the
+invitation email and choose a password to create your account; from then on,
+sign in to the [web app](https://irisbooks.io/app/) with that email address.
+If someone invited you to a book, accept it through the link in that
+invitation email.
 
 ### 2. Create a book
 
@@ -604,7 +605,7 @@ Because they're computed, they're always consistent with the underlying
 entries. The web app renders the same reports graphically and can export each
 to CSV.
 
-## Raw documents and cross-references
+## Source documents and cross-references
 
 Anything under `raw/` — bank CSVs, receipt photos, PDF invoices — is the
 *evidence* behind your entries. A journal points at its source via an
@@ -612,11 +613,23 @@ Anything under `raw/` — bank CSVs, receipt photos, PDF invoices — is the
 
 - From a journal, see which documents it cites.
 - From a document, see which journals cite it (`iris references <path>`, or the
-  "Cited by" panel in the web app's Raw documents browser).
+  **Cited by** panel on the **Files** screen).
 
 With it, you, your accountant or an auditor can go from any entry to its
 evidence and back. For the book's other record-keeping features (correction
 history, search), see [Records, history and year-end](https://irisbooks.io/docs/en/records-and-year-end/).
+
+Journals point at documents by path. So when you move or rename a cited
+document, change the old path to the new one everywhere it is written:
+
+- the `attachments` of each journal that cites it (`iris references <old path>`
+  lists them)
+- the parse cache under `notes/raw/`: its `source:` line and the cache's own
+  file name
+- any `evidence` path in `config/balance-assertions.yaml`
+
+Then run `iris validate` and sync once. Syncing before you finish loses
+nothing: the cloud keeps the old file for as long as a journal still cites it.
 
 ## Region rules — packages
 
@@ -761,7 +774,7 @@ history.
 | Journal (entry) | The record of one transaction; one file each | [Journals](#journals-your-transactions) |
 | Draft / posted | A journal's status. Reports include posted entries only | [Status](#status-the-lifecycle-of-an-entry) |
 | Post | To turn a draft into a posted entry (`iris post`) | [Status](#status-the-lifecycle-of-an-entry) |
-| Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#raw-documents-and-cross-references) |
+| Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#source-documents-and-cross-references) |
 | Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Region rules](#region-rules-packages) |
 | Recipe | A calculation a package provides; its result is recorded with its inputs | [Region rules](#region-rules-packages) |
 | Sync | Bringing the files on your computer and the cloud copy into line (`iris sync`) | [Sync](#sync-the-three-ways-to-work) |
@@ -1712,7 +1725,9 @@ calculated by `iris` from your files:
 - **Overview**, **Journals** and each entry's detail.
 - The five reports: **General Ledger**, **Trial Balance**, **Profit & Loss**,
   **Balance Sheet** and **Monthly Trend**.
-- **Chart of Accounts**, **Raw documents** and **Notes**.
+- **Chart of Accounts**, **Files** and **Notes**. On Files and Notes,
+  **Open this folder in Finder** (File Explorer on Windows) opens the book's
+  `raw/` or `notes/` folder, to add or tidy files there.
 - **Packages**, which only this page has (see below).
 - **Sync**, which only this page has, for a book linked to the cloud (see
   [Sync a book](#sync-a-book)).
@@ -1832,8 +1847,9 @@ your next sync.
 A package with **Settings** shows them in a form: the book-level fields it
 declares, such as a choice between methods. A field appears when it applies,
 so choosing one value can bring up others it needs. A setting that names
-accounts or units offers the book's chart of accounts or its declared units, and
-marks one the book doesn't have. A package that doesn't describe its settings
+accounts or units offers the book's chart of accounts, or its declared units
+followed by the currencies a book uses without declaring them, and marks one the
+book doesn't have. A package that doesn't describe its settings
 field by field is edited as YAML. Before you save, the
 page shows the change to `config/book.yaml`, and it saves exactly that;
 comments and other settings stay as they were. If the book changed in
@@ -2053,6 +2069,11 @@ the book.
   [Sync with the cloud](#sync-with-the-cloud). Your sign-in stays with `iris`;
   the page itself never holds it.
 - `iris view` signs your browser in with a one-time link that it never prints.
+  Each time you open IrisBooks, it signs the browser in afresh, which signs out
+  a page you opened earlier in a different browser, such as a tab beside the
+  window. If someone else on this computer uses the link before your browser
+  does, the page says "Someone else on this computer opened this view first;
+  it was closed." and their access ends too. Open IrisBooks again.
 - The window uses a browser profile of its own with extensions turned off, so a
   browser extension can't read your books through it. A tab in your everyday
   browser doesn't have that protection.
@@ -2112,12 +2133,12 @@ These screens have a language switch in the top-right corner (labeled
 Verification codes and reset codes arrive in the language you were using.
 An invitation email arrives in the language of the person who invited you.
 
-If your accountant invited you to a book, sign up (or log in) with the exact
-email they invited. The invitation waits on the first page you see when you
-have no books yet, and otherwise on your **Dashboard** (and on **Books**):
-choose **Accept** to open the book, or **Decline**. Until you accept, the book
-appears nowhere: not in your book list, your reports, or your AI assistant's
-tools.
+If someone invited you to a book, open the link in the invitation email. With
+no IrisBooks account yet, choose a password there to create one; with an
+account, sign in with the invited email address and choose **Accept the
+invitation**. The link works once and expires after 7 days; ignoring it
+declines. Until you accept, the book appears nowhere: not in your book list,
+your reports, or your AI assistant's tools.
 
 There's also a **CLI authorization** page: when you run `iris api login`, the
 browser opens here to authorize the command-line tool. Confirm it's your email
@@ -2156,8 +2177,8 @@ the manual if you prefer to follow the steps yourself.
 If you already have a local book, open its folder with your assistant and ask
 it to connect and sync that book. After sync finishes, choose **Refresh book
 list**; a book found there opens in Overview. If you expected a shared book,
-its invitation is at the top of this page; if it isn't, check that you signed
-in with the invited email address. The account menu
+open the link in its invitation email; if the page says the invitation is
+for another address, sign in with the invited email address. The account menu
 remains available for language changes and logging out. The **Settings** gear
 and language icon beside it are visible directly in the top bar, including on
 phones. You can set up passkeys and an authenticator before syncing a book.
@@ -2223,6 +2244,10 @@ prices, choose **Run aggregation** on the page you are viewing to rebuild that
 page's data. On the Dashboard this refreshes both the P&L data and the Net
 Worth data; on the Net Worth page it refreshes the Net Worth data only. The
 remote connector's Net Worth reads the same result.
+
+The daily aggregation covers the books you own and the books you included in
+Net Worth's Settings tab. A book someone else shares with you stays out until
+you include it; after including one, run aggregation to add it the same day.
 
 Only data synced to the cloud is included. Changing the dates or the cash
 filter recalculates from the data already downloaded, without a new
@@ -2437,9 +2462,9 @@ liability / equity / income / expense). Click any account to open its ledger
 for the fiscal year you are working in, up to today (or a custom range), with
 opening balance when a date filter is applied.
 
-## Raw documents
+## Files
 
-The **Raw documents** browser is a two-pane view of everything under `raw/`.
+The **Files** screen is a two-pane view of everything under `raw/`.
 Select a file and it renders inline — images, PDFs, parsed CSV tables, or text.
 The **Cited by** panel shows which journals reference the document, so you can
 jump from a receipt straight to the entry that booked it. Together with
@@ -2450,7 +2475,7 @@ entries and evidence in either direction.
 
 The **Notes** browser is a read-only Markdown viewer for everything under
 `notes/` — your working notes, decisions, todos, and the AI's parse caches. A
-parse cache can link back to its source document in the Raw browser.
+parse cache can link back to its source document in **Files**.
 
 ## Activity
 
@@ -2531,7 +2556,17 @@ it.
   - **Account security** — sign out every device and revoke all API tokens,
     CLI sessions, connected apps, and pending sign-in approvals. Confirm the
     action, then sign in again and reconnect your tools. Use this if a device
-    or credential may have been lost.
+    or credential may have been lost. Resetting a forgotten password revokes
+    the same things.
+  - **Security emails** — IrisBooks emails you when your password, sign-in
+    email, passkeys or authenticator app change, and when a token, a connected
+    app or the CLI is authorized. Each email's only link is **This wasn't me:
+    lock my account**. It works once for 7 days and locks the account at once:
+    every session and token stops and nobody can sign in until support
+    restores it. IrisBooks never emails you a sign-in link.
+  - **Invite someone to IrisBooks** — send an invitation to IrisBooks without
+    sharing a book. You can have 5 open at once; one stops counting when it's
+    accepted or expires, not when you cancel it.
   - **Close account** — permanent. Export needed data and delete cloud books
     you created or hold Owner access to first. Sign out and sign in again,
     then close within five minutes by typing your email and confirming.
@@ -2566,8 +2601,9 @@ the Books list above) hold what belongs to that book:
   exact draft sources in Web. The current Web supports approval only; correcting
   or demoting posted content while this gate is enabled remains unavailable.
   A chart-of-accounts change that would move posted lines to another account
-  (a removed account's migration, or an old name kept as an alias) is refused
-  the same way. Only the owner can change this setting, from this page.
+  (a removed account's migration, or an old name kept as an alias), or change
+  the type or cash marking of an account posted lines use, is refused the same
+  way. Only the owner can change this setting, from this page.
 
 - **Inbound email** — the book's receiving address, the allowed-senders
   list, and quarantined mail with an "Allow sender" shortcut. See
@@ -2617,16 +2653,18 @@ A book owner grants others access by **role**:
 | **Bookkeeper** | Create and edit entries. |
 | **Reviewer** | Read-only review. |
 
-Invite someone by email from the Grants section. An invitation gives no
-access until the person accepts it in the web app. Until then the Grants
-list shows it as *Invited, not yet accepted*, and you can cancel it there.
-Someone who already has an IrisBooks account gets an email saying an
-invitation is waiting; someone new gets an account email with a temporary
-password. Change or revoke a member's role anytime. (Owners can also manage
-grants from the CLI — see [`iris api grants`](https://irisbooks.io/docs/en/cli-reference/#iris-api-grants).)
+Invite someone by email from the Grants section. They get an email with a link
+that works once for 7 days. An invitation gives no access until they accept it
+through that link, and no account is created until they open it and choose a
+password. Until then the Grants list shows it as *Invited, not yet accepted*,
+with the address masked (for example `t******@e******.com`), and you can cancel
+it there. You can have up to 20 book invitations open at once; one stops
+counting when it's accepted or expires, not when you cancel it. Change or
+revoke a member's role anytime. (Owners can also manage grants from the CLI —
+see [`iris api grants`](https://irisbooks.io/docs/en/cli-reference/#iris-api-grants).)
 
-Only the invited person can accept, and only in the web app. No CLI command,
-token or AI assistant can accept or decline an invitation for you.
+Only the invited person can accept, and only through the link in their email.
+No CLI command, token or AI assistant can accept an invitation for you.
 
 Any member can leave a book: book Settings → **Leave this book**. An owner
 removes themselves from the Grants list instead. The last owner can't leave;
@@ -2648,6 +2686,7 @@ won't be shown again), and use it as `IRIS_API_TOKEN`. A token expires after
 their last-used time and expiry, and you can revoke any token immediately — here in
 Settings, or from the CLI with `iris api token list` / `iris api token revoke`
 (Full-access PATs can revoke tokens too; creating one stays web-only).
+You can hold up to 50 active tokens at once; revoke one to create another.
 Select the books the token may access. Your role on each book remains the
 upper bound; listings and reports include only permitted books. **Allow creating
 books** also gives this token the same action permissions on books it creates,
@@ -2679,8 +2718,10 @@ Use the web app to organize your review across clients:
 
 Cloud permissions are granted per book; a client may have several fiscal-year
 books. Keep that client's files together in their own workspace. The dashboard's
-**Consolidated P&L** includes all books you can access by default, including
-client books; use its book picker to choose the totals you want to see.
+**Consolidated P&L** and **Top movers** cover the books you own plus any other
+book you include in Net Worth's Settings tab. A client book stays out until
+you include it there, and then it counts toward Net Worth too. Use the P&L book
+picker to choose the totals you want to see.
 **Net Worth** defaults to books you created and own. Books you were invited
 to, at any role including owner, count only after you include them in its
 Settings tab.
@@ -2760,7 +2801,11 @@ iris api inbox allow '*@amazon.co.jp' <book-id>     # any sender at a domain
 iris api inbox disallow '*@amazon.co.jp' <book-id>  # remove again
 ```
 
-Only the book's owner and bookkeepers can add or remove senders. Full flag
+Only the book's owner and bookkeepers can add or remove senders. A sender
+works only while the person who added it can still edit the book: if you
+remove a bookkeeper, or change them to a role that can't edit, the senders
+they added stop being accepted. They still appear in the list, and the
+owner can add them again. Full flag
 listings are in the [CLI command reference](https://irisbooks.io/docs/en/cli-reference/). You can also
 see the address and manage the allowlist in the [web app](https://irisbooks.io/docs/en/web-app/), under
 the book's **Settings → Inbound email**.
@@ -2907,7 +2952,7 @@ Select a cloud book with a `book_id` from `list_books`. The arguments
 | Trial balance | `as_of`; add `from` for the period form |
 | Balance sheet | `as_of`; `compare: prior-year` to add last year's figures |
 | P&L | `from`, `to`; `compare: prior-year` to add last year's figures |
-| Monthly trend (`trend`) | `from`, `to` |
+| Monthly trend (`trend`) | `from`, `to`, at most 120 months apart |
 | Cash flow statement (`cash-flow-statement`) | `from`, `to` |
 | Ledger | `account`, with `from`/`to` or `as_of` |
 | Grouped totals | `by`, with `from`/`to` or `year` |
@@ -2918,7 +2963,9 @@ argument or a reversed date range returns an error; none is silently ignored.
 
 Net Worth uses the same aggregation as the web's cross-book reports. It runs
 automatically **once per user per UTC day**. Changing the dates, the book
-selection or the currency does not refresh the data that run captured.
+selection or the currency does not refresh the data that run captured. The
+run covers the books you own and the books you included in Net Worth's
+Settings tab in the web app.
 `snapshot.generatedAt` is when it ran. Nothing runs on a timer: the first read
 after `snapshot.refreshableAfter` starts the next run in the background and
 still answers from the previous one, marked `snapshot.status: "refreshing"`.
@@ -2986,7 +3033,7 @@ accountant, or an auditor:
 | **Correction/deletion history** | The server records every change to every file, deletions included — who changed it, when, and what it was before | `iris api history`; the web app **Activity** timeline and per-journal **History** panel (cloud) |
 | **Search** | Find journals by date, amount, and counterparty, in any combination — and by status, account, or tag | `iris search`; the filters on the web app **Journals** page |
 | **Ledger ↔ journal** | Every ledger row names the journal file it came from | `iris report ledger`; the web app **Accounts** ledger |
-| **Journal ↔ source document** | Every journal cites its receipts, invoices, and statements, and you can walk that link both ways | `iris references <path>`; the **Cited by** panel in the web app's Raw documents browser |
+| **Journal ↔ source document** | Every journal cites its receipts, invoices, and statements, and you can walk that link both ways | `iris references <path>`; the **Cited by** panel on the **Files** screen |
 
 The ledger link comes from the design rather than from a separate feature.
 The journal files are the only source: the general ledger, trial balance, and
@@ -4168,7 +4215,7 @@ depreciation, needs `contra:` in the chart to stand on the other side);
 opening-balances entry has a line for. A statement with nothing to explain has no `diagnostics`.
 
 `iris report trend` lays the whole months from `--from`'s to `--to`'s side by
-side. `values` has one number per month in `months`, in the account's own
+side, at most 120 months; a longer span is refused. `values` has one number per month in `months`, in the account's own
 direction: income and expense accounts show each month's movement (`total`
 is the period's sum, and `netIncome` the months' net income); asset,
 liability and equity accounts show the balance at each month's end, the
@@ -5048,11 +5095,15 @@ iris api grants role --role OWNER|BOOKKEEPER|REVIEWER <book-id> <user-id>
 iris api grants revoke <book-id> <user-id>
 ```
 
-`invite` creates an invitation, not access: the person can open the book only
-after accepting it in the web app. `list` shows each row's status (`member` or
-`invited`; `"status": "active"|"pending"` with `--json`), and `revoke` on an
-invited user cancels the invitation. Inviting someone who is already a member
-changes their role instead. No CLI command accepts an invitation.
+`invite --email` sends an invitation, not access. The person gets an email
+with a link that works once for 7 days, and can open the book only after
+accepting it through that link. Inviting never creates an account: one is
+created only when the person opens the link and chooses a password. `list`
+shows each row's status (`member` or `invited`; `"status": "active"|"pending"`
+with `--json`). An invitation is listed by its invitation ID (`inv_…`) and a
+masked address, because the address isn't shown again once sent; `revoke`
+with that ID cancels it. `invite --user-id` changes an existing member's role.
+No CLI command accepts an invitation.
 
 ### iris api inbox
 
@@ -5147,7 +5198,9 @@ with `iris price sync`.
 Cloud cross-book totals, history, movers and inclusion settings were removed
 from the CLI. Use local `iris networth` or the web app instead.
 Web and remote MCP cloud cross-book reports share at most one automatic snapshot
-generation per user per UTC day. Changing dates or book selections does not
+generation per user per UTC day. It covers the books you own and the books you
+included in Net Worth's Settings tab; a selection naming any other book returns
+`REPORT_SELECTION_UNAVAILABLE`. Changing dates or book selections does not
 regenerate it. To include synced changes sooner, choose **Run aggregation** on
 the web app's Dashboard or Net Worth page. Responses include the generation time
 and next automatic refresh time.
@@ -5400,6 +5453,9 @@ another), and [`iris yearend`](https://irisbooks.io/docs/en/cli-reference/#iris-
 one in the book it creates. It is required: `iris validate` and the cloud
 refuse a `book.yaml` without it, and the cloud refuses a change to it — the
 next year is a new book, not an edit to this one.
+
+The cloud also refuses to delete `config/book.yaml` or
+`config/chart-of-accounts.yaml`. Edit them in place instead.
 
 The `overlay` key selects one exact package version;
 `overlays` selects several exact versions. Local clients execute only definitions
@@ -5687,8 +5743,8 @@ requires a new published version or an additional book-local field definition.
 A setting that names something the book already defines is declared as a
 reference. `account` holds one path from the chart of accounts and `accounts` a
 list of them, optionally narrowed by `account_types` (`asset`, `liability`,
-`equity`, `income`, `expense`); `unit` holds one symbol declared under `units:`
-and `units` a list:
+`equity`, `income`, `expense`); `unit` holds one unit the book can use, either
+declared under `units:` or a known currency, and `units` a list:
 
 ```yaml
 fields:
@@ -5849,7 +5905,9 @@ at `scale: 2` write dollars-and-cents (`12.34` = $12.34, and bare `12` =
 $12.00, not $0.12). Internally everything is integer minor units.
 
 **Validation:** debits equal credits; every account exists in the chart (or
-matches an alias); the date matches the filename; status is valid; YAML parses.
+matches an alias); the date matches the filename; status is valid; YAML parses,
+with no YAML anchors, aliases (`*name`) or merge keys (`<<`): write repeated
+values out in full.
 Reports include **only `posted`** entries. A body that names a file under
 `raw/` the entry doesn't list in `attachments` gets a warning: add the file
 there so the entry links its evidence rather than only mentioning it.
@@ -6442,7 +6500,10 @@ packages are open source (Apache-2.0) in the public
 [`irisbooks/overlays`](https://github.com/irisbooks/overlays) repository. A layer
 that proves useful beyond one book can be proposed there as a pull request.
 
-Trust is machine-local and does not travel with a clone. A retained historical
+Trust is machine-local and does not travel with a clone. iris keeps it in your
+user settings on this computer, never inside the book folder, for the folder's
+location: moving or renaming the folder asks again, and `iris yearend` carries it
+to the next year's book. A retained historical
 definition can be reviewed under `config/overlay-packages/local/HASH/` and trusted
 explicitly with `iris overlay trust --source book:HASH [path]`. This checks its
 exact content and original Book-contained parents without changing selection.
@@ -6518,8 +6579,17 @@ With cloud sync, `iris sync` mirrors the **syncable** files to the cloud:
 - **Never synced below the book's root:** AI-agent instruction files (`CLAUDE.md`,
   `AGENTS.md`, `GEMINI.md` and similar). Only the root `AGENTS.md` is shared,
   so a collaborator can't slip instructions to your AI assistant through a note
-  or a source document. An emailed attachment with such a name is stored with
-  `.txt` added.
+  or a source document. An emailed or uploaded file with such a name is stored
+  with `.txt` added.
+- **File and folder names must work on every operating system.** The cloud
+  refuses a synced path with a name that ends in a dot or a space, a reserved
+  device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, in any
+  case and with or without an extension, such as `nul.pdf`), any of the
+  characters `<` `>` `:` `"` `|` `?` `*`, or a control character. Windows cannot
+  create these names or changes them when it saves the file, so a
+  collaborator's copy would not match yours. `iris sync` reports such a file as
+  rejected; rename it and sync again. Emailed and uploaded files are renamed
+  automatically.
 
 ## Fund units, partial sales and dated valuation
 
@@ -7497,6 +7567,7 @@ the server runs further checks and refuses a file when:
 
 - a journal uses an account the server's chart of accounts doesn't have;
 - a journal references a `raw/` file that hasn't been uploaded yet;
+- a `raw/` file was deleted or moved while journals still cite its old path;
 - the server can't read the file as a record, or the change isn't allowed.
 
 When files have been refused, `iris validate` may end with a note like *"N
@@ -7512,15 +7583,22 @@ iris sync issues list      # the reason, field by field
 Then fix the cause. It is usually one of these:
 
 - add the missing account to `config/chart-of-accounts.yaml`;
-- make sure the referenced `raw/...` document is in the folder and synced.
+- make sure the referenced `raw/...` document is in the folder and synced;
+- for a moved document, change the `attachments` of the journals the message
+  names to its new path (see [Source documents and cross-references](https://irisbooks.io/docs/en/concepts/#source-documents-and-cross-references)).
+
+Even when a move is refused, the moved file has already reached the cloud.
+Once you change the journals and sync, the copy left at the old path goes too.
+You don't need `iris sync issues retry`.
 
 **If you fixed the rejected journal itself, you are done.** `iris` holds a
 rejected file back only until its content changes, so the next sync sends it
-again.
+again. Fixing the chart of accounts or adding a missing `raw/` document also
+takes nothing but a sync: once that file is accepted, the journals waiting on
+it go up in the same sync.
 
-If your fix was in a *different* file (e.g. you fixed the chart days ago and
-didn't touch the journal), the journal's content is unchanged, so tell `iris`
-to send it again:
+If you made the fix on another computer or in the web app, this computer's
+journal is unchanged, so tell `iris` to send it again:
 
 ```bash
 iris sync issues retry            # resend every rejected file
@@ -7575,8 +7653,8 @@ the same command again will not sync it. There are three causes; the summary
     id, so `new` without `--no-link` refuses.
 - **forbidden** — your access was revoked, or you left the book. Your
   credential is valid, but you no longer have access to this book. To use it
-  again, ask the book's owner to re-invite you, then accept the invitation in
-  the web app. If the access was removed on purpose, there is nothing to fix.
+  again, ask the book's owner to re-invite you, then accept through the link
+  in the invitation email. If the access was removed on purpose, there is nothing to fix.
 - **auth_expired** — your session has expired. Sign in again
   (`iris api login`) and run `iris sync` again.
 

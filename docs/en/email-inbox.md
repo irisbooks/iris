@@ -71,7 +71,11 @@ iris api inbox allow '*@amazon.co.jp' <book-id>     # any sender at a domain
 iris api inbox disallow '*@amazon.co.jp' <book-id>  # remove again
 ```
 
-Only the book's owner and bookkeepers can add or remove senders. Full flag
+Only the book's owner and bookkeepers can add or remove senders. A sender
+works only while the person who added it can still edit the book: if you
+remove a bookkeeper, or change them to a role that can't edit, the senders
+they added stop being accepted. They still appear in the list, and the
+owner can add them again. Full flag
 listings are in the [CLI command reference](cli-reference.md). You can also
 see the address and manage the allowlist in the [web app](web-app.md), under
 the book's **Settings → Inbound email**.

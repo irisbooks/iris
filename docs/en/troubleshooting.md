@@ -58,6 +58,7 @@ the server runs further checks and refuses a file when:
 
 - a journal uses an account the server's chart of accounts doesn't have;
 - a journal references a `raw/` file that hasn't been uploaded yet;
+- a `raw/` file was deleted or moved while journals still cite its old path;
 - the server can't read the file as a record, or the change isn't allowed.
 
 When files have been refused, `iris validate` may end with a note like *"N
@@ -73,15 +74,22 @@ iris sync issues list      # the reason, field by field
 Then fix the cause. It is usually one of these:
 
 - add the missing account to `config/chart-of-accounts.yaml`;
-- make sure the referenced `raw/...` document is in the folder and synced.
+- make sure the referenced `raw/...` document is in the folder and synced;
+- for a moved document, change the `attachments` of the journals the message
+  names to its new path (see [Source documents and cross-references](concepts.md#source-documents-and-cross-references)).
+
+Even when a move is refused, the moved file has already reached the cloud.
+Once you change the journals and sync, the copy left at the old path goes too.
+You don't need `iris sync issues retry`.
 
 **If you fixed the rejected journal itself, you are done.** `iris` holds a
 rejected file back only until its content changes, so the next sync sends it
-again.
+again. Fixing the chart of accounts or adding a missing `raw/` document also
+takes nothing but a sync: once that file is accepted, the journals waiting on
+it go up in the same sync.
 
-If your fix was in a *different* file (e.g. you fixed the chart days ago and
-didn't touch the journal), the journal's content is unchanged, so tell `iris`
-to send it again:
+If you made the fix on another computer or in the web app, this computer's
+journal is unchanged, so tell `iris` to send it again:
 
 ```bash
 iris sync issues retry            # resend every rejected file
@@ -136,8 +144,8 @@ the same command again will not sync it. There are three causes; the summary
     id, so `new` without `--no-link` refuses.
 - **forbidden** — your access was revoked, or you left the book. Your
   credential is valid, but you no longer have access to this book. To use it
-  again, ask the book's owner to re-invite you, then accept the invitation in
-  the web app. If the access was removed on purpose, there is nothing to fix.
+  again, ask the book's owner to re-invite you, then accept through the link
+  in the invitation email. If the access was removed on purpose, there is nothing to fix.
 - **auth_expired** — your session has expired. Sign in again
   (`iris api login`) and run `iris sync` again.
 

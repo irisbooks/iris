@@ -1023,7 +1023,7 @@ depreciation, needs `contra:` in the chart to stand on the other side);
 opening-balances entry has a line for. A statement with nothing to explain has no `diagnostics`.
 
 `iris report trend` lays the whole months from `--from`'s to `--to`'s side by
-side. `values` has one number per month in `months`, in the account's own
+side, at most 120 months; a longer span is refused. `values` has one number per month in `months`, in the account's own
 direction: income and expense accounts show each month's movement (`total`
 is the period's sum, and `netIncome` the months' net income); asset,
 liability and equity accounts show the balance at each month's end, the
@@ -1840,11 +1840,15 @@ iris api grants role --role OWNER|BOOKKEEPER|REVIEWER <book-id> <user-id>
 iris api grants revoke <book-id> <user-id>
 ```
 
-`invite` creates an invitation, not access: the person can open the book only
-after accepting it in the web app. `list` shows each row's status (`member` or
-`invited`; `"status": "active"|"pending"` with `--json`), and `revoke` on an
-invited user cancels the invitation. Inviting someone who is already a member
-changes their role instead. No CLI command accepts an invitation.
+`invite --email` sends an invitation, not access. The person gets an email
+with a link that works once for 7 days, and can open the book only after
+accepting it through that link. Inviting never creates an account: one is
+created only when the person opens the link and chooses a password. `list`
+shows each row's status (`member` or `invited`; `"status": "active"|"pending"`
+with `--json`). An invitation is listed by its invitation ID (`inv_…`) and a
+masked address, because the address isn't shown again once sent; `revoke`
+with that ID cancels it. `invite --user-id` changes an existing member's role.
+No CLI command accepts an invitation.
 
 ### iris api inbox
 
@@ -1939,7 +1943,9 @@ with `iris price sync`.
 Cloud cross-book totals, history, movers and inclusion settings were removed
 from the CLI. Use local `iris networth` or the web app instead.
 Web and remote MCP cloud cross-book reports share at most one automatic snapshot
-generation per user per UTC day. Changing dates or book selections does not
+generation per user per UTC day. It covers the books you own and the books you
+included in Net Worth's Settings tab; a selection naming any other book returns
+`REPORT_SELECTION_UNAVAILABLE`. Changing dates or book selections does not
 regenerate it. To include synced changes sooner, choose **Run aggregation** on
 the web app's Dashboard or Net Worth page. Responses include the generation time
 and next automatic refresh time.

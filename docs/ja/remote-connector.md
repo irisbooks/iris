@@ -108,7 +108,7 @@ Document で識別するため、現在、ほかの MCP アプリはサインイ
 | 試算表 | `as_of`。`from` も付けると期間の試算表 |
 | 貸借対照表 | `as_of`。前期と比較するときは `compare: prior-year` |
 | 損益計算書 | `from`・`to`。前期と比較するときは `compare: prior-year` |
-| 月次推移表（`trend`） | `from`・`to` |
+| 月次推移表（`trend`） | `from`・`to`（最長120か月） |
 | キャッシュ・フロー計算書（`cash-flow-statement`） | `from`・`to` |
 | 元帳 | `account` と、`from`・`to` または `as_of` |
 | グループ別集計 | `by` と、`from`・`to` または `year` |
@@ -119,7 +119,8 @@ Document で識別するため、現在、ほかの MCP アプリはサインイ
 
 純資産は、Web の帳簿横断レポートと同じ集計結果を使います。集計は**ユーザーごとに
 1日1回（UTC）**自動で行われます。日付・帳簿の選択・通貨を変えても、集計に取り込んだ
-データは更新されません。`snapshot.generatedAt` が集計した時刻です。決まった時刻に
+データは更新されません。集計の対象は、自分が所有する帳簿と、Web アプリの純資産の
+設定タブで追加した帳簿です。`snapshot.generatedAt` が集計した時刻です。決まった時刻に
 集計するわけではなく、`snapshot.refreshableAfter` を過ぎてから最初に読んだときに次の
 集計が裏で始まります。そのときの結果は前回の集計のままで、`snapshot.status:
 "refreshing"` が付きます。同期した変更を早く反映したいときは、Web のダッシュボードか

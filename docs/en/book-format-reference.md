@@ -112,6 +112,9 @@ one in the book it creates. It is required: `iris validate` and the cloud
 refuse a `book.yaml` without it, and the cloud refuses a change to it — the
 next year is a new book, not an edit to this one.
 
+The cloud also refuses to delete `config/book.yaml` or
+`config/chart-of-accounts.yaml`. Edit them in place instead.
+
 The `overlay` key selects one exact package version;
 `overlays` selects several exact versions. Local clients execute only definitions
 stored in the Book at `config/overlay-packages/`. This store is separate from
@@ -395,8 +398,8 @@ requires a new published version or an additional book-local field definition.
 A setting that names something the book already defines is declared as a
 reference. `account` holds one path from the chart of accounts and `accounts` a
 list of them, optionally narrowed by `account_types` (`asset`, `liability`,
-`equity`, `income`, `expense`); `unit` holds one symbol declared under `units:`
-and `units` a list:
+`equity`, `income`, `expense`); `unit` holds one unit the book can use, either
+declared under `units:` or a known currency, and `units` a list:
 
 ```yaml
 fields:
@@ -545,7 +548,9 @@ at `scale: 2` write dollars-and-cents (`12.34` = $12.34, and bare `12` =
 $12.00, not $0.12). Internally everything is integer minor units.
 
 **Validation:** debits equal credits; every account exists in the chart (or
-matches an alias); the date matches the filename; status is valid; YAML parses.
+matches an alias); the date matches the filename; status is valid; YAML parses,
+with no YAML anchors, aliases (`*name`) or merge keys (`<<`): write repeated
+values out in full.
 Reports include **only `posted`** entries. A body that names a file under
 `raw/` the entry doesn't list in `attachments` gets a warning: add the file
 there so the entry links its evidence rather than only mentioning it.
@@ -1095,7 +1100,10 @@ packages are open source (Apache-2.0) in the public
 [`irisbooks/overlays`](https://github.com/irisbooks/overlays) repository. A layer
 that proves useful beyond one book can be proposed there as a pull request.
 
-Trust is machine-local and does not travel with a clone. A retained historical
+Trust is machine-local and does not travel with a clone. iris keeps it in your
+user settings on this computer, never inside the book folder, for the folder's
+location: moving or renaming the folder asks again, and `iris yearend` carries it
+to the next year's book. A retained historical
 definition can be reviewed under `config/overlay-packages/local/HASH/` and trusted
 explicitly with `iris overlay trust --source book:HASH [path]`. This checks its
 exact content and original Book-contained parents without changing selection.
@@ -1154,8 +1162,17 @@ With cloud sync, `iris sync` mirrors the **syncable** files to the cloud:
 - **Never synced below the book's root:** AI-agent instruction files (`CLAUDE.md`,
   `AGENTS.md`, `GEMINI.md` and similar). Only the root `AGENTS.md` is shared,
   so a collaborator can't slip instructions to your AI assistant through a note
-  or a source document. An emailed attachment with such a name is stored with
-  `.txt` added.
+  or a source document. An emailed or uploaded file with such a name is stored
+  with `.txt` added.
+- **File and folder names must work on every operating system.** The cloud
+  refuses a synced path with a name that ends in a dot or a space, a reserved
+  device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, in any
+  case and with or without an extension, such as `nul.pdf`), any of the
+  characters `<` `>` `:` `"` `|` `?` `*`, or a control character. Windows cannot
+  create these names or changes them when it saves the file, so a
+  collaborator's copy would not match yours. `iris sync` reports such a file as
+  rejected; rename it and sync again. Emailed and uploaded files are renamed
+  automatically.
 
 ## Fund units, partial sales and dated valuation
 

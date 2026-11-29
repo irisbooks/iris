@@ -213,10 +213,11 @@ on the server. It needs an IrisBooks account.
 ### 1. Sign in
 
 Cloud accounts are invitation-only. Request an invitation through the
-[Discord community](https://discord.gg/wZDsv9gyb9), then sign in to the
-[web app](https://irisbooks.io/app/) with the invited email address.
-If your accountant invited you to a book, accept the invitation on your
-Dashboard to open it.
+[Discord community](https://discord.gg/wZDsv9gyb9). Open the link in the
+invitation email and choose a password to create your account; from then on,
+sign in to the [web app](https://irisbooks.io/app/) with that email address.
+If someone invited you to a book, accept it through the link in that
+invitation email.
 
 ### 2. Create a book
 

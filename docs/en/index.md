@@ -43,7 +43,7 @@ guaranteed.
    everyday file-first workflow (no account needed).
 4. [Your books on this computer (iris view)](iris-view.md) — read,
    post and edit your books on your computer, with no account.
-5. [Using the web app](web-app.md) — journals, reports, raw documents,
+5. [Using the web app](web-app.md) — journals, reports, files,
    activity, settings, collaboration (cloud).
 6. [Receipts by email](email-inbox.md) — your book's receiving address,
    the sender allowlist, and the quarantine.

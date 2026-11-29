@@ -114,7 +114,7 @@ Select a cloud book with a `book_id` from `list_books`. The arguments
 | Trial balance | `as_of`; add `from` for the period form |
 | Balance sheet | `as_of`; `compare: prior-year` to add last year's figures |
 | P&L | `from`, `to`; `compare: prior-year` to add last year's figures |
-| Monthly trend (`trend`) | `from`, `to` |
+| Monthly trend (`trend`) | `from`, `to`, at most 120 months apart |
 | Cash flow statement (`cash-flow-statement`) | `from`, `to` |
 | Ledger | `account`, with `from`/`to` or `as_of` |
 | Grouped totals | `by`, with `from`/`to` or `year` |
@@ -125,7 +125,9 @@ argument or a reversed date range returns an error; none is silently ignored.
 
 Net Worth uses the same aggregation as the web's cross-book reports. It runs
 automatically **once per user per UTC day**. Changing the dates, the book
-selection or the currency does not refresh the data that run captured.
+selection or the currency does not refresh the data that run captured. The
+run covers the books you own and the books you included in Net Worth's
+Settings tab in the web app.
 `snapshot.generatedAt` is when it ran. Nothing runs on a timer: the first read
 after `snapshot.refreshableAfter` starts the next run in the background and
 still answers from the previous one, marked `snapshot.status: "refreshing"`.

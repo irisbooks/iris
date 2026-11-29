@@ -144,7 +144,9 @@ calculated by `iris` from your files:
 - **Overview**, **Journals** and each entry's detail.
 - The five reports: **General Ledger**, **Trial Balance**, **Profit & Loss**,
   **Balance Sheet** and **Monthly Trend**.
-- **Chart of Accounts**, **Raw documents** and **Notes**.
+- **Chart of Accounts**, **Files** and **Notes**. On Files and Notes,
+  **Open this folder in Finder** (File Explorer on Windows) opens the book's
+  `raw/` or `notes/` folder, to add or tidy files there.
 - **Packages**, which only this page has (see below).
 - **Sync**, which only this page has, for a book linked to the cloud (see
   [Sync a book](#sync-a-book)).
@@ -264,8 +266,9 @@ your next sync.
 A package with **Settings** shows them in a form: the book-level fields it
 declares, such as a choice between methods. A field appears when it applies,
 so choosing one value can bring up others it needs. A setting that names
-accounts or units offers the book's chart of accounts or its declared units, and
-marks one the book doesn't have. A package that doesn't describe its settings
+accounts or units offers the book's chart of accounts, or its declared units
+followed by the currencies a book uses without declaring them, and marks one the
+book doesn't have. A package that doesn't describe its settings
 field by field is edited as YAML. Before you save, the
 page shows the change to `config/book.yaml`, and it saves exactly that;
 comments and other settings stay as they were. If the book changed in
@@ -485,6 +488,11 @@ the book.
   [Sync with the cloud](#sync-with-the-cloud). Your sign-in stays with `iris`;
   the page itself never holds it.
 - `iris view` signs your browser in with a one-time link that it never prints.
+  Each time you open IrisBooks, it signs the browser in afresh, which signs out
+  a page you opened earlier in a different browser, such as a tab beside the
+  window. If someone else on this computer uses the link before your browser
+  does, the page says "Someone else on this computer opened this view first;
+  it was closed." and their access ends too. Open IrisBooks again.
 - The window uses a browser profile of its own with extensions turned off, so a
   browser extension can't read your books through it. A tab in your everyday
   browser doesn't have that protection.

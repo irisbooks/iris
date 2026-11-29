@@ -109,7 +109,7 @@ Because they're computed, they're always consistent with the underlying
 entries. The web app renders the same reports graphically and can export each
 to CSV.
 
-## Raw documents and cross-references
+## Source documents and cross-references
 
 Anything under `raw/` — bank CSVs, receipt photos, PDF invoices — is the
 *evidence* behind your entries. A journal points at its source via an
@@ -117,11 +117,23 @@ Anything under `raw/` — bank CSVs, receipt photos, PDF invoices — is the
 
 - From a journal, see which documents it cites.
 - From a document, see which journals cite it (`iris references <path>`, or the
-  "Cited by" panel in the web app's Raw documents browser).
+  **Cited by** panel on the **Files** screen).
 
 With it, you, your accountant or an auditor can go from any entry to its
 evidence and back. For the book's other record-keeping features (correction
 history, search), see [Records, history and year-end](records-and-year-end.md).
+
+Journals point at documents by path. So when you move or rename a cited
+document, change the old path to the new one everywhere it is written:
+
+- the `attachments` of each journal that cites it (`iris references <old path>`
+  lists them)
+- the parse cache under `notes/raw/`: its `source:` line and the cache's own
+  file name
+- any `evidence` path in `config/balance-assertions.yaml`
+
+Then run `iris validate` and sync once. Syncing before you finish loses
+nothing: the cloud keeps the old file for as long as a journal still cites it.
 
 ## Region rules — packages
 
@@ -266,7 +278,7 @@ history.
 | Journal (entry) | The record of one transaction; one file each | [Journals](#journals-your-transactions) |
 | Draft / posted | A journal's status. Reports include posted entries only | [Status](#status-the-lifecycle-of-an-entry) |
 | Post | To turn a draft into a posted entry (`iris post`) | [Status](#status-the-lifecycle-of-an-entry) |
-| Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#raw-documents-and-cross-references) |
+| Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#source-documents-and-cross-references) |
 | Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Region rules](#region-rules-packages) |
 | Recipe | A calculation a package provides; its result is recorded with its inputs | [Region rules](#region-rules-packages) |
 | Sync | Bringing the files on your computer and the cloud copy into line (`iris sync`) | [Sync](#sync-the-three-ways-to-work) |
