@@ -14,10 +14,12 @@ candidate file is canonical JSON, so the SHA-256 of its bytes is the approval
 subject: the signer, acceptance and promotion all refer to that digest.
 Signatures, test results, waivers and approvals are receipts kept beside the
 candidate, never inside it; a changed source, payload or scope is a new
-candidate. `verify --signed` checks that the signature files are present and
+candidate. A candidate with packages also carries the next package index,
+overlays/catalog.json (the published index plus its bundles), signed with
+the trusted comment overlay-catalog:<serial>. `verify --signed` checks that the signature files are present and
 the payload bytes are unchanged — signature validity is checked by
-release-artifacts.py (engine) and overlaybundle verify (packages), the same
-code installers and clients use.
+release-artifacts.py (engine) and overlaybundle verify / verify-catalog
+(packages and their index), the same code installers and clients use.
 
 This file is stdlib-only and reads nothing beside itself: the signing
 workflow in the public distribution repo runs a reviewed copy of it
@@ -55,7 +57,10 @@ GATES = ("pr-checks", "candidate-integrity", "local", "native", "deployed", "man
 TARGETS = ("dev", "beta", "prod-us")
 REQUEST_KEYS = {"schema", "release_id", "engine", "compatible_engine", "overlays", "targets", "acceptance"}
 CANDIDATE_KEYS = {"schema", "release_id", "request_sha256", "application", "engine", "compatible_engine",
-                  "overlays", "toolchain", "build", "targets", "acceptance"}
+                  "overlays", "catalog", "toolchain", "build", "targets", "acceptance"}
+# The package index shipped with a candidate's packages (iris/overlay/catalog.go).
+CATALOG = "catalog.json"
+CATALOG_SCHEMA = 1
 GITHUB_BUILD = ("repository", "workflow_ref", "ref", "sha", "run_id", "run_attempt")
 
 
@@ -172,8 +177,29 @@ def listing(directory, expected, what):
 
 
 def overlay_files(pins, signed):
-    names = {pin + ".tar.gz" for pin in pins}
+    names = {pin + ".tar.gz" for pin in pins} | ({CATALOG} if pins else set())
     return names | {name + ".minisig" for name in names} if signed else names
+
+
+def catalog_entry(path, bundles):
+    """The package index must list every candidate bundle with its exact bytes.
+
+    Its signature and the rest of its content are the Go client's to check
+    (overlaybundle verify-catalog); this binds the index to the payload."""
+    try:
+        index = strict_json(path.read_bytes())
+    except UnicodeDecodeError:
+        fail("catalog.json is not UTF-8 JSON.")
+    if not isinstance(index, dict) or index.get("schema") != CATALOG_SCHEMA or type(index.get("serial")) is not int \
+            or index["serial"] < 1 or not isinstance(index.get("packages"), list):
+        fail(f"catalog.json must be a schema {CATALOG_SCHEMA} package index with a serial.")
+    listed = {entry.get("pin"): entry for entry in index["packages"] if isinstance(entry, dict)}
+    for pin, bundle in bundles.items():
+        entry = listed.get(pin)
+        if entry is None or entry.get("bundle_sha256") != sha256(bundle) or entry.get("bundle_bytes") != bundle.stat().st_size \
+                or entry.get("withdrawn"):
+            fail(f"catalog.json does not list {pin} with its candidate bundle.")
+    return {"serial": index["serial"], "artifact_sha256": sha256(path)}
 
 
 def bundle_manifest(path, pin):
@@ -262,7 +288,7 @@ def freeze(raw_request, engine_dir, overlay_dir, tools=(), root=ROOT, environ=os
 
     lock = overlay_lock(root)
     bundles = listing(overlay_dir, overlay_files(request["overlays"], False), "Overlay candidate") if request["overlays"] else {}
-    overlays = []
+    overlays, catalog = [], None
     for pin in request["overlays"]:
         source_commit, tree = lock.get(pin, ("", ""))
         if not matches(COMMIT, source_commit):
@@ -272,12 +298,14 @@ def freeze(raw_request, engine_dir, overlay_dir, tools=(), root=ROOT, environ=os
             fail(f"{pin} requires bindings {required}; engine {engine['version']} provides {bindings}.")
         overlays.append({"pin": pin, "source_commit": source_commit, "tree_sha256": tree,
                          "requires_bindings": required, "artifact_sha256": sha256(bundles[pin + ".tar.gz"])})
+    if request["overlays"]:
+        catalog = catalog_entry(bundles[CATALOG], {pin: bundles[pin + ".tar.gz"] for pin in request["overlays"]})
 
     candidate = {
         "schema": SCHEMA, "release_id": request["release_id"],
         "request_sha256": hashlib.sha256(raw_request).hexdigest(),
         "application": {"repository": repository, "commit": commit}, "engine": engine,
-        "compatible_engine": request["compatible_engine"], "overlays": overlays, "toolchain": toolchain,
+        "compatible_engine": request["compatible_engine"], "overlays": overlays, "catalog": catalog, "toolchain": toolchain,
         "build": build_identity(commit, environ), "targets": request["targets"], "acceptance": request["acceptance"],
     }
     if git(root, "rev-parse", "--verify", "HEAD") != commit or git(root, "status", "--porcelain", "--untracked-files=no"):
@@ -320,6 +348,13 @@ def validate(candidate):
     pins = [overlay["pin"] for overlay in overlays]
     if pins != sorted(set(pins)):
         fail("Overlay entries must be unique and sorted by pin.")
+    catalog = candidate["catalog"]
+    if pins:
+        exact_keys(catalog, {"serial", "artifact_sha256"}, "catalog")
+        if type(catalog["serial"]) is not int or catalog["serial"] < 1 or not matches(SHA256, catalog["artifact_sha256"]):
+            fail("Invalid catalog entry.")
+    elif catalog is not None:
+        fail("Only a candidate with packages carries a package index.")
     toolchain = candidate["toolchain"]
     if not isinstance(toolchain, dict) or "go" not in toolchain or not all(
             isinstance(value, str) and TOOL.fullmatch(f"{name}={value}") for name, value in toolchain.items()):
@@ -377,19 +412,23 @@ def verify(raw, engine_dir, overlay_dir, signed=False, digest=None, workflow_ref
         for overlay in candidate["overlays"]:
             if sha256(files[overlay["pin"] + ".tar.gz"]) != overlay["artifact_sha256"]:
                 fail(f"Overlay bundle changed after freezing: {overlay['pin']}.")
+        if sha256(files[CATALOG]) != candidate["catalog"]["artifact_sha256"]:
+            fail("The package index changed after freezing.")
     return actual
 
 
 def payload_paths(candidate):
     engine = candidate["engine"]
     return ([f"engine/{name}" for name in sorted(engine["artifacts"])] if engine else []) \
-        + [f"overlays/{overlay['pin']}.tar.gz" for overlay in candidate["overlays"]]
+        + [f"overlays/{overlay['pin']}.tar.gz" for overlay in candidate["overlays"]] \
+        + ([f"overlays/{CATALOG}"] if candidate["catalog"] else [])
 
 
 def sign_list(candidate):
-    """One approved batch: the engine checksums and every package bundle."""
+    """One approved batch: the engine checksums, every package bundle and the package index."""
     return (["engine/checksums.txt\t"] if candidate["engine"] else []) \
-        + [f"overlays/{overlay['pin']}.tar.gz\toverlay:{overlay['pin']}" for overlay in candidate["overlays"]]
+        + [f"overlays/{overlay['pin']}.tar.gz\toverlay:{overlay['pin']}" for overlay in candidate["overlays"]] \
+        + ([f"overlays/{CATALOG}\toverlay-catalog:{candidate['catalog']['serial']}"] if candidate["catalog"] else [])
 
 
 def main(argv):
