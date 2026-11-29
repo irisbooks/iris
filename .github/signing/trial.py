@@ -65,6 +65,10 @@ def fixture(root, **build):
         info.size = len(text)
         archive.addfile(info, io.BytesIO(text))
     (overlays / f"{PIN}.tar.gz").write_bytes(buffer.getvalue())
+    # The next package index, which lists the candidate's bundle.
+    bundle = overlays / f"{PIN}.tar.gz"
+    (overlays / "catalog.json").write_text(json.dumps({"schema": 1, "serial": 1, "issued": "2026-10-25T00:00:00Z", "packages": [
+        {"pin": PIN, "requires_bindings": 5, "bundle_sha256": CANDIDATE.sha256(bundle), "bundle_bytes": bundle.stat().st_size}]}) + "\n")
     identity = {"kind": "github", "repository": "fluxlynx/irisbooks.io", "workflow_ref": WORKFLOW,
                 "ref": "refs/heads/main", "sha": COMMIT, "run_id": "1", "run_attempt": "1", **build}
     candidate = {
@@ -75,6 +79,7 @@ def fixture(root, **build):
         "compatible_engine": None,
         "overlays": [{"pin": PIN, "source_commit": "b" * 40, "tree_sha256": "c" * 64, "requires_bindings": 5,
                       "artifact_sha256": CANDIDATE.sha256(overlays / f"{PIN}.tar.gz")}],
+        "catalog": {"serial": 1, "artifact_sha256": CANDIDATE.sha256(overlays / "catalog.json")},
         "toolchain": {"go": "1.26.9", "minisign": "0.12"}, "build": identity,
         "targets": ["dev", "prod-us"], "acceptance": list(CANDIDATE.GATES),
     }
@@ -137,7 +142,8 @@ def staging_round_trip(temp, environ, pubkey):
     set_dir = prefix / "signatures/7.1"
     manifest = json.loads((set_dir / "manifest.json").read_text()) if (set_dir / "manifest.json").exists() else {}
     check("signature set stored with manifest", stored.returncode == 0 and manifest.get("candidate_sha256") == digest
-          and set(manifest.get("files", {})) == {"engine/checksums.txt.minisig", f"overlays/{PIN}.tar.gz.minisig"}, stored.stderr)
+          and set(manifest.get("files", {})) == {"engine/checksums.txt.minisig", f"overlays/{PIN}.tar.gz.minisig",
+                                                 "overlays/catalog.json.minisig"}, stored.stderr)
     again = run("bash", str(HERE / "upload.sh"), RELEASE_ID, digest, str(signatures), env=env)
     check("a stored signature set is never replaced", again.returncode != 0 and "trial-bucket" not in again.stderr, again.stderr)
 
@@ -220,6 +226,9 @@ def main():
         comment = run("minisign", "-V", "-Q", "-m", str(payload / f"overlays/{PIN}.tar.gz"), "-x",
                       str(signatures / f"overlays/{PIN}.tar.gz.minisig"), "-P", pubkey)
         check("package carries its authenticated pin", comment.stdout.strip() == f"overlay:{PIN}", comment.stdout)
+        index = run("minisign", "-V", "-Q", "-m", str(payload / "overlays/catalog.json"), "-x",
+                    str(signatures / "overlays/catalog.json.minisig"), "-P", pubkey)
+        check("package index carries its authenticated serial", index.stdout.strip() == "overlay-catalog:1", index.stdout)
         for kind in ("engine", "overlays"):
             for path in (signatures / kind).iterdir():
                 shutil.copyfile(path, payload / kind / path.name)
@@ -253,6 +262,8 @@ def main():
         tampered("changed engine byte", "Engine file changed", lambda c, p: (p / "engine/iris_linux_amd64").write_bytes(b"x"))
         tampered("malformed package archive", "Overlay bundle changed",
                  lambda c, p: (p / f"overlays/{PIN}.tar.gz").write_bytes(b"not gzip"))
+        tampered("changed package index", "package index changed after freezing",
+                 lambda c, p: (p / "overlays/catalog.json").write_text("{}\n"))
         tampered("unexpected file", "unexpected: run-me.sh", lambda c, p: (p / "engine/run-me.sh").write_text("echo"))
         def link(c, p):
             target = p / "engine/iris_linux_arm64"
