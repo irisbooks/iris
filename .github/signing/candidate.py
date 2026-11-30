@@ -1,7 +1,7 @@
 """Frozen release candidates: request validation, manifest freeze and payload checks.
 
     candidate.py request <request.json>                       validate; print the normalized request
-    candidate.py freeze  <request.json> <engine-dir> <overlay-dir> <out> [--tool name=version ...]
+    candidate.py freeze  <request.json> <engine-dir> <overlay-dir> <out> [--sources <dir>] [--tool name=version ...]
     candidate.py digest  <candidate.json>                     validate; print the approval digest
     candidate.py verify  <candidate.json> <engine-dir> <overlay-dir> [--signed] [--digest <sha256>]
                          [--require-build <workflow-ref>] [--release-id <id>]
@@ -249,7 +249,18 @@ def build_identity(commit, environ):
     return {"kind": "github", **values}
 
 
-def freeze(raw_request, engine_dir, overlay_dir, tools=(), root=ROOT, environ=os.environ):
+def built_sources(directory):
+    """<pin> → (commit, tree) as build-overlay-bundle.sh recorded each bundle's source."""
+    sources = {}
+    for path in sorted(Path(directory).iterdir()) if directory else []:
+        fields = path.read_text().split()
+        if len(fields) != 2 or not matches(COMMIT, fields[0]) or not matches(SHA256, fields[1]):
+            fail(f"{path.name}: the recorded source is not '<commit> <tree sha256>'.")
+        sources[path.name] = tuple(fields)
+    return sources
+
+
+def freeze(raw_request, engine_dir, overlay_dir, tools=(), root=ROOT, environ=os.environ, sources=None):
     request = load_request(raw_request)
     if git(root, "status", "--porcelain", "--untracked-files=no"):
         fail("Commit or stash tracked changes first; a candidate freezes one clean commit.")
@@ -286,13 +297,19 @@ def freeze(raw_request, engine_dir, overlay_dir, tools=(), root=ROOT, environ=os
         engine = {"version": version, "source_commit": commit, "environment": metadata["environment"],
                   "bindings": bindings, "artifacts": {name: sha256(path) for name, path in sorted(files.items())}}
 
-    lock = overlay_lock(root)
+    # A vendored pin's source is its overlays.lock line; any other was built
+    # from its upstream tag, whose commit and tree the build recorded. Both
+    # must agree when both exist.
+    lock, built = overlay_lock(root), built_sources(sources)
     bundles = listing(overlay_dir, overlay_files(request["overlays"], False), "Overlay candidate") if request["overlays"] else {}
     overlays, catalog = [], None
     for pin in request["overlays"]:
-        source_commit, tree = lock.get(pin, ("", ""))
+        locked, recorded = lock.get(pin), built.get(pin)
+        if locked and matches(COMMIT, locked[0]) and recorded and recorded != locked:
+            fail(f"{pin} was built from {recorded[0]}, not the source overlays.lock vendored.")
+        source_commit, tree = locked if locked and matches(COMMIT, locked[0]) else recorded or ("", "")
         if not matches(COMMIT, source_commit):
-            fail(f"{pin} is not vendored from a released tag in overlays.lock.")
+            fail(f"{pin} has no released source: neither vendored from a tag in overlays.lock nor built from one.")
         required = bundle_manifest(bundles[pin + ".tar.gz"], pin)
         if bindings is not None and required > bindings:
             fail(f"{pin} requires bindings {required}; engine {engine['version']} provides {bindings}.")
@@ -438,9 +455,13 @@ def main(argv):
             sys.stdout.buffer.write(encode(load_request(Path(args[0]).read_bytes())))
         elif action == "freeze" and len(args) >= 4:
             request, engine_dir, overlay_dir, out, *rest = args
-            if len(rest) % 2 or any(flag != "--tool" for flag in rest[::2]):
-                fail("freeze accepts only --tool name=version options.")
-            data = freeze(Path(request).read_bytes(), engine_dir, overlay_dir, rest[1::2])
+            if len(rest) % 2 or any(flag not in ("--tool", "--sources") for flag in rest[::2]) \
+                    or rest[::2].count("--sources") > 1:
+                fail("freeze accepts only --tool name=version and one --sources <dir> options.")
+            options = list(zip(rest[::2], rest[1::2]))
+            data = freeze(Path(request).read_bytes(), engine_dir, overlay_dir,
+                          [value for flag, value in options if flag == "--tool"],
+                          sources=next((value for flag, value in options if flag == "--sources"), None))
             Path(out).write_bytes(data)
             print(hashlib.sha256(data).hexdigest())
         elif action == "digest" and len(args) == 1:
