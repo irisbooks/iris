@@ -285,32 +285,45 @@ an archive.
 
 **Available to add** lists the newest version of each package the book doesn't
 have yet. Most come with your version of `iris`. Others are listed in the
-package index, the signed list of every released package that comes with `iris`
-(or a newer one that `iris overlay upgrade` downloaded); these are marked
-**Downloads when added**. Listing them downloads nothing. **Add** (or
-**Download and add**, which first fetches the package from IrisBooks and checks
-its signature) shows the same kind of review, plus the result of each package's
-own tests, then copies the exact package into the book and turns it on,
-together with any package it needs. A package for another region's books is
-listed under **Other regions** and can't be added. One marked **Needs a newer
-iris** can be added once you update `iris`. A package released after the newest
-index on this computer isn't listed: ask your assistant, or run
-`iris overlay install --pin` with the exact version.
+package index, the signed list of every released package that comes with
+`iris`; these are marked **Downloads when added**. Listing them downloads
+nothing. **Check for packages** downloads the newest package index from
+IrisBooks (never a package itself) and says what it adds to the list. The date
+beside it is when the list on this computer was published;
+`iris overlay upgrade` downloads the same list.
 
-When your version of `iris` comes with a newer version of a package that's on,
-the package shows **Update to** and that version. Choosing it shows the same
-kind of review, with the package's own tests, then uses the newer version in
-its place. Its settings in `config/book.yaml` stay as they are; the review says
-if the newer version doesn't accept them. The book keeps the earlier version's
-copy, off, so figures recorded with it are still checked. For a version
-released after your `iris`, use `iris overlay upgrade`, which can download it.
+Choosing a package marked for download shows its name and summary.
+**Download to read** fetches that release to this computer and checks its
+signature, so its notes and what it adds show before you decide; the book
+doesn't change. The package is then marked **Downloaded**, and adding it needs
+no connection.
+
+**Add** (or **Download and add**, which first fetches the package from
+IrisBooks and checks its signature) shows the same kind of review, plus the
+result of each package's own tests, then copies the exact package into the book
+and turns it on, together with any package it needs. A package for another
+region's books is listed under **Other regions** and can't be added. One marked
+**Needs a newer iris** can be added once you update `iris`.
+
+When a package that's on has a newer version, the package shows **Update to**
+and that version: the newest one your `iris` can use, either one that comes with
+`iris` or one in the package index, which updating downloads and checks first.
+Its **Read about … first** link opens that version's own page, where
+**Download to read** shows its notes before you update. **Update to** shows the
+same kind of review, with the package's own tests, then uses the newer version
+in its place.
+Its settings in `config/book.yaml` stay as they are; the review says if the
+newer version doesn't accept them. The book keeps the earlier version's copy,
+off, so figures recorded with it are still checked. To move to a particular
+version, use `iris overlay upgrade --to`.
 
 The book's own definitions in `config/overlays/` appear at the top; they run
 only after you trust them with `iris overlay trust`.
 
 In [the demo](https://irisbooks.io/demo/) you can see what turning a package on
 or off, adding one, or changing its settings would do, without changing
-anything.
+anything. The demo lists only the packages that come with it and downloads
+nothing.
 
 ## Prices and currencies
 
