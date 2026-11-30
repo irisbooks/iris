@@ -150,7 +150,8 @@ calculated by `iris` from your files:
 - **Chart of Accounts**, **Files** and **Notes**. On Files and Notes,
   **Open this folder in Finder** (File Explorer on Windows) opens the book's
   `raw/` or `notes/` folder, to add or tidy files there.
-- **Packages**, which only this page has (see below).
+- **Packages**, and the reports the book's packages add under
+  **Reports**, which only this page has (see below).
 - **Sync**, which only this page has, for a book linked to the cloud (see
   [Sync a book](#sync-a-book)).
 - **Book settings**, which here shows the book's folder, with a button that
@@ -324,6 +325,49 @@ In [the demo](https://irisbooks.io/demo/) you can see what turning a package on
 or off, adding one, or changing its settings would do, without changing
 anything. The demo lists only the packages that come with it and downloads
 nothing.
+
+## Reports from packages
+
+Some packages calculate figures from the book over a period. Those appear in the
+sidebar under **Reports**, below the book's own reports, under **From
+packages**, and on the package's own page under **Reports from this package**. A book whose
+packages calculate none shows nothing there.
+
+A report starts with the book's fiscal year; change the dates or use the
+buttons above them for another period. If the package asks for other values,
+they appear above the figures. A value the package takes from the book's
+settings is shown with the setting it comes from; set it on the
+[Packages](#packages) screen first if it's missing.
+
+Most packages ask you to confirm what their figures cover before they
+calculate. The page shows the package's guide under **What these figures
+cover**; tick the box once you've read it and the book is within it. The page
+remembers this for the book and that package version on this computer, and asks
+again when the package is updated.
+
+The figures use posted entries only. When drafts are dated in the period, the
+page says how many and links to them. The package names and groups its figures;
+a package that doesn't lists them under the names it uses. Where the package lists
+the entries behind a figure, each opens that entry. **Print** and
+**Download CSV** work as on the other reports. If the package can't calculate
+the figures, the page shows its message, with a button to ask your AI app to
+find the cause.
+
+**Record** writes the figures to a file under `filings/`, together with the
+package version and the values that produced them, as
+[`iris overlay recipe --apply --out`](cli-reference.md#iris-overlay) does. The
+page suggests a file name; if a record is already there, it says how many
+figures would change before you replace it. `iris validate` calculates every
+record again and reports one that no longer follows from the book.
+
+When the period you're looking at has a record, the page says whether it still
+matches the book. If entries changed after it was recorded, **Show
+differences** puts the recorded figures beside the current ones and marks those
+that changed; **Record** again to bring the file up to date. Records for other
+periods are listed below, with a button to show each period.
+
+Nothing can be recorded while the book's fiscal year is closed or the book is an
+archive.
 
 ## Prices and currencies
 

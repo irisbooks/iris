@@ -1731,7 +1731,8 @@ calculated by `iris` from your files:
 - **Chart of Accounts**, **Files** and **Notes**. On Files and Notes,
   **Open this folder in Finder** (File Explorer on Windows) opens the book's
   `raw/` or `notes/` folder, to add or tidy files there.
-- **Packages**, which only this page has (see below).
+- **Packages**, and the reports the book's packages add under
+  **Reports**, which only this page has (see below).
 - **Sync**, which only this page has, for a book linked to the cloud (see
   [Sync a book](#sync-a-book)).
 - **Book settings**, which here shows the book's folder, with a button that
@@ -1905,6 +1906,49 @@ In [the demo](https://irisbooks.io/demo/) you can see what turning a package on
 or off, adding one, or changing its settings would do, without changing
 anything. The demo lists only the packages that come with it and downloads
 nothing.
+
+## Reports from packages
+
+Some packages calculate figures from the book over a period. Those appear in the
+sidebar under **Reports**, below the book's own reports, under **From
+packages**, and on the package's own page under **Reports from this package**. A book whose
+packages calculate none shows nothing there.
+
+A report starts with the book's fiscal year; change the dates or use the
+buttons above them for another period. If the package asks for other values,
+they appear above the figures. A value the package takes from the book's
+settings is shown with the setting it comes from; set it on the
+[Packages](#packages) screen first if it's missing.
+
+Most packages ask you to confirm what their figures cover before they
+calculate. The page shows the package's guide under **What these figures
+cover**; tick the box once you've read it and the book is within it. The page
+remembers this for the book and that package version on this computer, and asks
+again when the package is updated.
+
+The figures use posted entries only. When drafts are dated in the period, the
+page says how many and links to them. The package names and groups its figures;
+a package that doesn't lists them under the names it uses. Where the package lists
+the entries behind a figure, each opens that entry. **Print** and
+**Download CSV** work as on the other reports. If the package can't calculate
+the figures, the page shows its message, with a button to ask your AI app to
+find the cause.
+
+**Record** writes the figures to a file under `filings/`, together with the
+package version and the values that produced them, as
+[`iris overlay recipe --apply --out`](https://irisbooks.io/docs/en/cli-reference/#iris-overlay) does. The
+page suggests a file name; if a record is already there, it says how many
+figures would change before you replace it. `iris validate` calculates every
+record again and reports one that no longer follows from the book.
+
+When the period you're looking at has a record, the page says whether it still
+matches the book. If entries changed after it was recorded, **Show
+differences** puts the recorded figures beside the current ones and marks those
+that changed; **Record** again to bring the file up to date. Records for other
+periods are listed below, with a button to show each period.
+
+Nothing can be recorded while the book's fiscal year is closed or the book is an
+archive.
 
 ## Prices and currencies
 
@@ -4393,7 +4437,7 @@ One explicit pass: push local changes, pull remote changes, report per-file
 accept/reject. Needs the book linked to the cloud and you signed in.
 
 ```bash
-iris sync [--quiet] [--json] [--allow-bulk-delete] [path]
+iris sync [--quiet] [--json] [--dry-run] [--allow-bulk-delete] [path]
 ```
 
 Sync includes `AGENTS.md`, the canonical config files (`book.yaml`, `chart-of-accounts.yaml`,
@@ -4403,6 +4447,23 @@ files under `config/overlay-packages/`, Markdown under `journals/`,
 `.iris/`, conflict sidecars, editor/OS residue, generated `compiled/` output,
 exports, and local entry files such as `README.md` and `CLAUDE.md`.
 `AGENTS.md` holds shared book policy; only an Owner may change it in the cloud.
+
+Before it pushes anything, a pass prints what it found by comparing this folder
+with the cloud, for example `Before pushing: 3 to push, 247 to pull from the
+cloud, 2 changed on both sides (conflicts).` A pass pushes before it pulls, so
+this line is the moment to notice that this copy has fallen far behind the
+cloud. The summary repeats it.
+
+`--dry-run` makes the same comparison and stops there: it lists each file a
+sync would push, pull or set aside as a conflict, and changes nothing (no
+upload, no download, no sync state). Run it before a long run of edits in a
+book other people or devices also change; a large pull count means the cloud
+moved on, and syncing first avoids drafting against a stale copy. Its `--json`
+document is `{ dryRun, status, plan{ upload, download, both }, upload[{ path,
+kind }], download[{ path, kind }], both[], blockedByConflicts[], error?,
+errorDetail? }`, where `kind` is `added`, `modified` or `deleted` and `status`
+is `ok`, `conflicts` (a sync would do nothing until they are resolved) or
+`error`. Exit code `0` when the comparison was read, `1` otherwise.
 
 Every pass ends with one summary line that states the outcome and the counts,
 for example `Sync complete: 0 pushed, 0 pulled, 0 server deletions, 0
@@ -4422,7 +4483,8 @@ deletion is really what you want, re-run with `--allow-bulk-delete`.
 the one your AI reads after every edit:
 
 ```text
-{ status, counts{ pushed, pulled, deleted, conflicts }, queueLeft,
+{ status, plan?{ upload, download, both },
+  counts{ pushed, pulled, deleted, conflicts }, queueLeft,
   disconnected, disconnectReason?,
   newRejections[], allRejections[], applyErrors[], blockedByConflicts[],
   error?, errorDetail?{ kind, status?, retryable, phase?, elapsedMs? },
@@ -4431,6 +4493,10 @@ the one your AI reads after every edit:
 
 - `status` — `ok` | `rejected` | `conflicts` | `disconnected` | `error`
 - `disconnectReason` — `deleted` | `forbidden` | `auth_expired`
+- `plan` — what the pass found before its first push: files to push, files to
+  pull from the cloud, and files changed on both sides (the cloud's version is
+  kept and this copy's set aside as a conflict). Absent when the pass stopped
+  before reading the cloud's file list.
 - `errorDetail` — present with `error` when a request to the server failed.
   `kind` is `status` (the server answered with HTTP `status`), `timeout`,
   `connect`, `dns`, `tls`, `proxy`, `canceled` or `other`; `retryable` says
@@ -4844,6 +4910,8 @@ returns JSON `{conflicts: [{path, local}]}`. `list_sync_issues` returns JSON
 `organize(fix?, apply?)` previews the layout repairs of `iris organize`;
 `apply=true` makes them.
 Preview destructive changes and follow the book's policy.
+Use `sync(dry_run=true)` before a long run of edits to see what a sync would
+push, pull and set aside as conflicts, without changing anything.
 Use `seal(dry_run=true)` to inspect closing without sealing; omitting `dry_run`
 or setting it to false executes closing. `seal` and `reopen` act on the book's
 own fiscal year and take no year.

@@ -1102,7 +1102,7 @@ iris hash [--raw] <file>
 あります。
 
 ```bash
-iris sync [--quiet] [--json] [--allow-bulk-delete] [path]
+iris sync [--quiet] [--json] [--dry-run] [--allow-bulk-delete] [path]
 ```
 
 同期対象は `AGENTS.md`、`config/` の `book.yaml`・`chart-of-accounts.yaml`・`rules.yaml`・`balance-assertions.yaml`、
@@ -1112,6 +1112,21 @@ Markdown、および `raw/` の原資料です。`.iris/`、競合サイドカ�
 一時ファイル、生成した `compiled/`、エクスポート、ローカルの `README.md`・
 `CLAUDE.md` は同期しません。`AGENTS.md` は帳簿の共有方針であり、
 クラウドでの変更には オーナー権限が必要です。
+
+push を始める前に、このフォルダとクラウドを比べた結果を1行で表示します。例えば
+`Before pushing: 3 to push, 247 to pull from the cloud, 2 changed on both sides (conflicts).`
+のように出ます。同期は pull より先に push するので、この帳簿のコピーがクラウドより
+大きく遅れていることに気づけるのはこの行です。同じ内容は最後の要約にも出ます。
+
+`--dry-run` は同じ比較だけを行って止まります。push、pull、コンフリクトとして退避する
+ファイルをそれぞれ一覧にし、何も変更しません（アップロードもダウンロードも、同期状態の
+更新もしません）。ほかの人や端末も変更する帳簿でまとまった編集を始める前に実行して
+ください。pull の件数が大きければクラウドが先に進んでいるので、先に同期すれば古い
+コピーの上で下書きを作らずに済みます。`--json` の出力は
+`{ dryRun, status, plan{ upload, download, both }, upload[{ path, kind }], download[{ path, kind }], both[], blockedByConflicts[], error?, errorDetail? }`
+です。`kind` は `added`・`modified`・`deleted` のいずれか、`status` は `ok`、
+`conflicts`（解決するまで同期は何もしません）、`error` のいずれかです。終了コードは、
+比較を読み取れたら `0`、そうでなければ `1` です。
 
 同期は毎回、結果と件数を示す1行の要約で終わります。例えば
 `Sync complete: 0 pushed, 0 pulled, 0 server deletions, 0 conflicts.` と出るので、
@@ -1131,7 +1146,8 @@ Markdown、および `raw/` の原資料です。`.iris/`、競合サイドカ�
 編集のたびに読むのはこれです。
 
 ```text
-{ status, counts{ pushed, pulled, deleted, conflicts }, queueLeft,
+{ status, plan?{ upload, download, both },
+  counts{ pushed, pulled, deleted, conflicts }, queueLeft,
   disconnected, disconnectReason?,
   newRejections[], allRejections[], applyErrors[], blockedByConflicts[],
   error?, errorDetail?{ kind, status?, retryable, phase?, elapsedMs? },
@@ -1140,6 +1156,10 @@ Markdown、および `raw/` の原資料です。`.iris/`、競合サイドカ�
 
 - `status` — `ok` | `rejected` | `conflicts` | `disconnected` | `error`
 - `disconnectReason` — `deleted` | `forbidden` | `auth_expired`
+- `plan` — 最初の push の前に見つけた内容です。push するファイル数、クラウドから
+  pull するファイル数、両側で変更されたファイル数（クラウド側を残し、このコピー側を
+  コンフリクトとして退避します）を返します。クラウドのファイル一覧を読む前に止まった
+  ときは含まれません。
 - `errorDetail` — サーバーへのリクエストが失敗したとき、`error` と一緒に返り
   ます。`kind` は `status`（サーバーが HTTP `status` で応答した）、`timeout`、
   `connect`、`dns`、`tls`、`proxy`、`canceled`、`other` のいずれかで、
@@ -1520,6 +1540,7 @@ cloud を残すとサイドカーを削除します。`list_conflicts` は JSON 
 
 `asset_depreciate` は下書きをプレビューし、`apply=true` で書き出します。クラウド接続済み帳簿の `get_fiscal_year`・`history`・
 `seal`・`reopen` には認証と対応するサーバー権限が必要です。
+まとまった編集を始める前に `sync(dry_run=true)` を使うと、同期で push・pull・コンフリクト退避されるファイルを、何も変更せずに確認できます。
 `seal(dry_run=true)` は締めずに確認し、`dry_run` の省略または false は締めを実行します。`seal` と `reopen` は
 帳簿自身の会計年度を対象にし、年度の引数はありません。親モードの
 `yearend(book=..., next_book=...)` は既定でプレビューし、`dry_run=false` で実行、

@@ -1170,7 +1170,7 @@ One explicit pass: push local changes, pull remote changes, report per-file
 accept/reject. Needs the book linked to the cloud and you signed in.
 
 ```bash
-iris sync [--quiet] [--json] [--allow-bulk-delete] [path]
+iris sync [--quiet] [--json] [--dry-run] [--allow-bulk-delete] [path]
 ```
 
 Sync includes `AGENTS.md`, the canonical config files (`book.yaml`, `chart-of-accounts.yaml`,
@@ -1180,6 +1180,23 @@ files under `config/overlay-packages/`, Markdown under `journals/`,
 `.iris/`, conflict sidecars, editor/OS residue, generated `compiled/` output,
 exports, and local entry files such as `README.md` and `CLAUDE.md`.
 `AGENTS.md` holds shared book policy; only an Owner may change it in the cloud.
+
+Before it pushes anything, a pass prints what it found by comparing this folder
+with the cloud, for example `Before pushing: 3 to push, 247 to pull from the
+cloud, 2 changed on both sides (conflicts).` A pass pushes before it pulls, so
+this line is the moment to notice that this copy has fallen far behind the
+cloud. The summary repeats it.
+
+`--dry-run` makes the same comparison and stops there: it lists each file a
+sync would push, pull or set aside as a conflict, and changes nothing (no
+upload, no download, no sync state). Run it before a long run of edits in a
+book other people or devices also change; a large pull count means the cloud
+moved on, and syncing first avoids drafting against a stale copy. Its `--json`
+document is `{ dryRun, status, plan{ upload, download, both }, upload[{ path,
+kind }], download[{ path, kind }], both[], blockedByConflicts[], error?,
+errorDetail? }`, where `kind` is `added`, `modified` or `deleted` and `status`
+is `ok`, `conflicts` (a sync would do nothing until they are resolved) or
+`error`. Exit code `0` when the comparison was read, `1` otherwise.
 
 Every pass ends with one summary line that states the outcome and the counts,
 for example `Sync complete: 0 pushed, 0 pulled, 0 server deletions, 0
@@ -1199,7 +1216,8 @@ deletion is really what you want, re-run with `--allow-bulk-delete`.
 the one your AI reads after every edit:
 
 ```text
-{ status, counts{ pushed, pulled, deleted, conflicts }, queueLeft,
+{ status, plan?{ upload, download, both },
+  counts{ pushed, pulled, deleted, conflicts }, queueLeft,
   disconnected, disconnectReason?,
   newRejections[], allRejections[], applyErrors[], blockedByConflicts[],
   error?, errorDetail?{ kind, status?, retryable, phase?, elapsedMs? },
@@ -1208,6 +1226,10 @@ the one your AI reads after every edit:
 
 - `status` — `ok` | `rejected` | `conflicts` | `disconnected` | `error`
 - `disconnectReason` — `deleted` | `forbidden` | `auth_expired`
+- `plan` — what the pass found before its first push: files to push, files to
+  pull from the cloud, and files changed on both sides (the cloud's version is
+  kept and this copy's set aside as a conflict). Absent when the pass stopped
+  before reading the cloud's file list.
 - `errorDetail` — present with `error` when a request to the server failed.
   `kind` is `status` (the server answered with HTTP `status`), `timeout`,
   `connect`, `dns`, `tls`, `proxy`, `canceled` or `other`; `retryable` says
@@ -1590,6 +1612,8 @@ returns JSON `{conflicts: [{path, local}]}`. `list_sync_issues` returns JSON
 `organize(fix?, apply?)` previews the layout repairs of `iris organize`;
 `apply=true` makes them.
 Preview destructive changes and follow the book's policy.
+Use `sync(dry_run=true)` before a long run of edits to see what a sync would
+push, pull and set aside as conflicts, without changing anything.
 Use `seal(dry_run=true)` to inspect closing without sealing; omitting `dry_run`
 or setting it to false executes closing. `seal` and `reopen` act on the book's
 own fiscal year and take no year.
