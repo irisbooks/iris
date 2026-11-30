@@ -603,7 +603,9 @@ iris overlay trust [--source book:HASH] [path]                       # 現在の
 
 `list --json` には、`pins`、候補値を含む `fields`、ルールの条件・検証式、
 パラメーターの定義、手順書の ID が含まれます。ローカル MCP では
-`describe_overlay` と `read_overlay_guide` で確認できます。複数指定の場合、
+`describe_overlay` と `read_overlay_guide` で確認できます。値を1つしか受け付けない
+レシピのパラメーターは、`overlay recipe`（と MCP の `run_recipe`）で省略でき、その値で
+補われます。複数指定の場合、
 `fetch` は各パッケージの署名を検証し、`upgrade` は更新後の組み合わせ全体を
 確認します。`--dry-run` は検証済みキャッシュを保存する場合がありますが、
 帳簿のファイルは変更しません。既定値と科目選択の設定は

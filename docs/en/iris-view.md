@@ -339,11 +339,9 @@ they appear above the figures. A value the package takes from the book's
 settings is shown with the setting it comes from; set it on the
 [Packages](#packages) screen first if it's missing.
 
-Most packages ask you to confirm what their figures cover before they
-calculate. The page shows the package's guide under **What these figures
-cover**; tick the box once you've read it and the book is within it. The page
-remembers this for the book and that package version on this computer, and asks
-again when the package is updated.
+What a package's figures cover, and what they leave out, is set out in its
+guide: open **About this report** at the bottom of the page to read it with the
+package's description.
 
 The figures use posted entries only. When drafts are dated in the period, the
 page says how many and links to them. The package names and groups its figures;

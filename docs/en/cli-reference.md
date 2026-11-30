@@ -628,7 +628,9 @@ iris overlay trust [--source book:HASH] [path]                       # trust the
 
 `list --json` includes `pins`, `fields` with allowed values, rule conditions
 and assertions, parameter schemas, and guide IDs. Local MCP exposes this
-through `describe_overlay` and `read_overlay_guide`. With plural pins, `fetch`
+through `describe_overlay` and `read_overlay_guide`. A recipe parameter that
+accepts only one value can be left out of `overlay recipe` (and MCP
+`run_recipe`): it is filled with that value. With plural pins, `fetch`
 verifies every member and upgrade checks the complete candidate set. `--dry-run`
 may populate the verified cache but leaves book files unchanged. See
 [book configuration examples](book-format-reference.md#configure-shared-rules-and-recipes-for-your-book)
