@@ -62,8 +62,13 @@ move `iris` somewhere else, add the launcher again.
 
 ## Choosing a folder
 
-A colored strip above the top bar names the folder you're in. Its menu holds:
+A colored strip above the top bar names the folder you're in. The arrows at
+its left go back and forward between the pages you've opened, since the
+page's own window has no browser bar. Choose the folder's name to open its
+menu, which shows the folder's path and holds:
 
+- **Open in Finder** (**Open in File Explorer** on Windows, **Open folder** on
+  Linux), which opens that folder on your computer.
 - **Recent folders**, to switch to one you've opened before. The **×** beside
   a folder takes it off the list; the folder and its books stay as they are.
 - **Choose a folder**, which opens your system's folder picker. Where there's
@@ -144,33 +149,167 @@ bring it back, tick **Show on every book's Overview** in Book settings.
 These screens work as they do in [the web app](web-app.md), with figures
 calculated by `iris` from your files:
 
-- **Overview**, **Journals** and each entry's detail.
+- **Overview**, **Checks** (see below), **Journals** and each entry's page (see
+  below).
+- **Fixed assets** (see below), which only this page has.
 - The five reports: **General Ledger**, **Trial Balance**, **Profit & Loss**,
   **Balance Sheet** and **Monthly Trend**.
-- **Chart of Accounts**, **Files** and **Notes**. On Files and Notes,
-  **Open this folder in Finder** (File Explorer on Windows) opens the book's
-  `raw/` or `notes/` folder, to add or tidy files there.
+- **Balance checks** and **Filings** (see below), which only this page has.
+- **Chart of Accounts** (see below).
+- **Files** and **Notes**. On both, **Open this folder in Finder** (File
+  Explorer on Windows) opens the book's `raw/` or `notes/` folder, to add or
+  tidy files there.
 - **Packages**, and the reports the book's packages add under
   **Reports**, which only this page has (see below).
 - **Sync**, which only this page has, for a book linked to the cloud (see
   [Sync a book](#sync-a-book)).
-- **Book settings**, which here shows the book's folder, with a button that
-  opens it in Finder or File Explorer, the **Work on this book with your AI**
-  card, and whether the book has a cloud copy. The web app's book settings
-  (**Book access**, **Inbound email**, **Posting approval**) belong to the cloud
-  copy and stay there.
+- **Book settings**, which here starts with **About this book**: what the
+  book's settings files say, in words. That's the book's currency, fiscal year
+  and drafts; whether the year is closed and whether posting needs approval
+  (both as of the last sync); whether lines must use the chart's accounts;
+  units; opening inventory; packages, the settings they declare and the values
+  they keep; other settings in `config/book.yaml`; last year's figures; and the
+  categorization rules your AI suggests accounts from. Below it are the book's
+  folder, with a button that opens it in Finder or File Explorer, the **Work on
+  this book with your AI** card, and whether the book has a cloud copy. The web
+  app's book settings (**Book access**, **Inbound email**, **Posting
+  approval**) belong to the cloud copy and stay there.
 - **Dashboard** and **Net Worth** across books, when the folder holds more than
   one. They include every book in the folder.
 
 When you or your AI change a file, the page updates within a few seconds. There
 is no **Run aggregation** step. As everywhere, reports count posted entries
-only.
+only; on this page, **Include drafts** on a report counts drafts too, as
+`iris report --include-drafts` does, and says so while it's on. **Journals**
+shows each entry's tags, and searching the list finds them; in the journal
+layout, a line in a unit shows its quantity.
 
 Screens that need the cloud copy aren't here: **Activity**, deleted journals,
 **Year-end** and an entry's **History**. Use the web app for those.
 
 The **help** icon at the top right opens this page of the manual on
 irisbooks.io, in your browser. Everything else on the page works offline.
+
+## Fixed assets
+
+**Fixed assets**, under **Journals** in the sidebar, lists the assets in the
+book's `assets/` folder with the figures `iris asset schedule` gives: when each
+was acquired, its method and useful life, its cost, and its book value at the
+start of the fiscal year, this year's depreciation and its book value at the
+end. Above the list, the year is rolled forward over every asset: opening book
+value, plus what was acquired, less depreciation and the book value of what was
+sold or scrapped, equals the closing book value. **Booked** says whether this
+year's depreciation has its draft yet, and links to it.
+
+Choose an asset to see its file in words, this year's figures, how its schedule
+was calculated, its whole schedule by fiscal year, any other fields it carries
+and the checks on it. A schedule recorded by a package names the package and the
+inputs it ran with, and says whether working it out again today still matches.
+
+**Propose FY*nnnn* depreciation** does what `iris asset depreciate` does for
+the whole year: it shows one draft per asset, dated the fiscal year's last day,
+and writes nothing until you choose **Write *n* drafts**. The drafts then wait in **Journals**
+to be posted. If the files change after the preview, writing is refused and the
+preview shown again. Nothing is proposed while an asset has an error, in a
+sealed year, or in a year that already has monthly depreciation drafts; the page
+says which. Add or change an asset by editing its file, or ask your AI.
+
+## An entry's page
+
+Choose an entry in **Journals** to see it as its file has it. Each line shows
+its account (choose it to open the account in **Chart of Accounts**), its
+amount and description, and for a line in a unit, its quantity, unit and lot.
+Under a line are the other fields it carries. Each shows its value, the words a
+package gives for a value it lists, and the package that declares the field; a
+field no package declares is shown as written. A field a package worked out
+has **How it was worked out**: the package and preparation point that filled
+it, the version, and the inputs and parameters it used, which `iris validate`
+works out again from those. The entry's text is formatted, and a `[[name]]` in
+it opens the entry, fixed asset or note it names. Fields the entry itself
+carries beyond its date, payee, status, tags, documents and lines are listed
+under **Other fields on this entry** the same way. **Checks on this entry**
+lists its findings, and **Source for review** shows the file itself.
+
+## Checks
+
+**Checks**, under each book's **Overview** in the sidebar, lists everything
+`iris validate` finds in the book: iris's own checks, such as an account missing
+from the chart of accounts, and the rules and suggestions of the book's
+packages. These are the same findings, in the same words, that your AI gets
+from `iris validate`. The number beside **Checks** counts the errors, or the
+warnings when there are none.
+
+Each finding names the entry or file it's about (choose it to open it), says
+which check raised it (**iris**, a package by its name, or **This book's own
+packages** for definitions in `config/overlays/`), and gives its code. Narrow the
+list by severity (**Errors**, **Warnings**, **Suggestions**) or by where the
+findings are. An entry's own page lists its findings under **Checks on this
+entry**, posted entries and entries in a sealed year included.
+
+Below the findings, or in their place when there are none, **What was
+checked** shows the pass's work: when it ran and the last file change it came
+after; what it read (entries, lines, cited documents, accounts, fixed assets,
+recorded figures, balance checks); iris's own guarantees, such as every entry
+balancing and every cited document being in `raw/`, each with how many records
+it covered; the rules and suggestions each package ran; and the balance checks,
+recorded figures and depreciation schedules it worked out again from their
+recorded inputs, each matching or not. `iris validate --json` reports the same
+under `checked`.
+
+To fix a finding, edit the file, or ask your AI: when Claude Code or Codex is
+installed, **Fix with Claude Code** (or **Fix with Codex**) starts a session in
+the book's folder with a first message about the findings. Suggestions a
+package can fill in (a value it derives) can be recorded here: **Review
+suggestions** shows each value and the line it goes on, and **Record** writes
+exactly those, as `iris validate --apply` does; an entry's page offers its own
+(`--apply --file`). A suggestion on an entry in a closed year, or on a posted
+entry while posting needs approval, is shown but left for the files. If the
+files change after the review, recording is refused and the review shown again.
+
+## Chart of accounts
+
+**Chart of Accounts** lists the accounts in `config/chart-of-accounts.yaml` in
+the file's order, grouped by type, with each sub-account indented under the
+account it belongs to. Each account shows its code, its description, the
+section the statements place it in, and its balance, counting posted entries as
+**Trial Balance** does, on today's date or the fiscal year's last day if that's
+earlier. Each type shows its total. Short labels say what else the file sets: an
+account deducted from another, a cash account, the owner's own money, the
+account year-end closes the year's profit into, other names journals may use,
+the date an account stopped being used, and what the book's packages keep for
+the account, such as a package setting that names it.
+
+Choose an account to read the same in sentences under **About this account**,
+above its ledger for the fiscal year so far. **Open in the general ledger, with
+filters** opens it in **General Ledger**, where you can change the dates. The
+web app's **Chart of Accounts** shows the same; what packages keep for an
+account is on this page only. To change an account, edit the file, or ask your
+AI.
+
+## Balance checks
+
+**Balance checks**, under **Reports**, compares each balance saved in
+`config/balance-assertions.yaml`, read off a statement or a count, with what
+the books say on that date: the balance observed, the balance recorded and the
+difference. Entries can balance and still leave an account wrong, and this is
+where that shows. Each check also says whether its document is still the one
+the balance was read from; choose the document to open it, or the account to
+open its ledger up to that date. These are the results `iris reconcile`
+reports, and `iris validate` counts a failed check as an error.
+
+## Filings
+
+**Filings**, under **Reports**, lists every set of figures recorded under
+`filings/`: what it is, its period, when it was recorded, and its figures.
+Each says whether the book still gives the same figures, as `iris validate`
+finds when it works them out again from the journals. **How it was recorded**
+shows the package and version that recorded them, the recipe and the
+parameters it ran with. Records of a package the book no longer uses are
+listed too. **Open the report** opens a package report the book still has.
+
+Below them, **Documents your AI prepared** lists the files in `compiled/`, such
+as a filled-in return. Choose one to read it here. These files stay on this
+computer and aren't synced.
 
 ## Posting drafts
 
@@ -250,11 +389,16 @@ then post the correction. The posted entry stays exactly as it was.
 
 ## Packages
 
-**Packages** lists the [packages](concepts.md#region-rules-packages) this book
+**Packages** lists the [packages](packages.md) this book
 keeps a copy of, grouped as common or by region, above the **Core checks** that
 always run. A package that needs another is shown under it. Choose one to see
 what it adds to the book: checks, calculations, suggested values, completions,
-fields, tasks and guides, and the package's own notes.
+inventory policies (how it allocates cost when a holding is sold or used up),
+fields, tasks and guides, and the package's own notes. Each task says what it
+covers and what it leaves to your judgment, and each guide opens in full: the
+same text your AI reads. The book's own packages in `config/overlays/` are
+listed above, and once you trust them on this computer, **Show what it defines**
+lists their definitions the same way.
 
 To turn a package on or off, use its switch or **Turn on** / **Turn off**. The
 page first shows what would change: the packages that go with it (a package

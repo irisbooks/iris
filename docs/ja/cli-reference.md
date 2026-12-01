@@ -332,12 +332,13 @@ iris reopen [--json] [path]
 ステータスの値、帳簿で選択したパッケージのルール。
 
 ```bash
-iris validate [--v] [--json] [--apply] [path]
+iris validate [--v] [--json] [--apply [--file PATH]] [path]
 ```
 
 `--v` は走査した全ファイルを表示、`--json` は問題と件数を出力しエラー時に 1 で終了。
 `--apply` は選択したパッケージが導いた値（ヒントとして報告されるもの。たとえば
 パッケージが明細ごとに計算する税額）をファイルに記録してから、もう一度検証します。
+`--file PATH`（帳簿内の相対パス）を付けると、そのファイルの分だけを記録します。
 
 パッケージのチェックの入力・計算量・出力の上限は帳簿全体で共有します。上限に達すると
 `overlay.checks-incomplete` エラーになり、`--apply` は先に得た提案も書き込みません。
@@ -350,19 +351,33 @@ iris validate [--v] [--json] [--apply] [path]
 ```text
 { book, bookOk, chartOk, journals, assets, notes,
   errors, warnings, hints, ok,
-  issues[{ severity, file, code?, message }] }
+  issues[{ severity, file, code?, message, references?, source?, recordable? }],
+  checked{ lines, citations, accounts, closedAccounts, filings,
+           holds[{ id, of, unit, failing }],
+           packages[{ source, pin?, rules, suggestions, targets[], found }],
+           reproduced[{ kind, file, ok, … }] } }
 ```
+
+`checked` は検証が何をしたかを示し、問題がないときもその中身がわかるようにします。
+`holds` は iris 自身の保証（`balanced`、`accounts`、`documents`、`months`、
+`closed`、`chart`）で、`unit` 単位で `of` 件を確かめ、そのうち `failing` 件に
+保証を破る指摘があります。`packages` はルールや提案を実行したパッケージごとの、
+対象と指摘の件数です。`reproduced` はもう一度計算した残高照合（`assertion`）、
+記録した数値（`filing`）、償却スケジュール（`schedule`）で、一致すれば `ok` です。
 
 `code` は安定したカタログキーです（`journal.date-required`、
 `chart.alias-shadow-path`、`asset.ikkatsu-cost-range` など）。`message` は翻訳
 されるので、分岐にはコードを使ってください。`ok` は `errors == 0` と同義で、
-警告とヒントは `ok` にも終了コードにも影響しません。
+警告とヒントは `ok` にも終了コードにも影響しません。`source` は指摘を出した
+パッケージの名前で、`config/overlays/` にある帳簿独自の定義なら `book` です。
+iris 自身のチェックにはありません。`recordable` は `--apply` で記録できる候補を示します。ローカル MCP の `validate` ツールと、
+`iris view` の**チェック**画面も、同じ指摘を同じ形で返します。
 
 ### iris journal complete
 
 既存の仕訳を、下書き・記帳済を問わず、帳簿が選択したパッケージの補完で補い、結果を
 プレビューします。計算したい金額は `null` にします。各パッケージが何を補完するかは
-[パッケージのドキュメント](https://irisbooks.io/docs/ja/overlays/)で確認できます。
+[パッケージのドキュメント](https://github.com/irisbooks/overlays/blob/main/README.ja.md)で確認できます。
 
 ```bash
 iris journal complete [--book-path PATH] [--completion ID] [--apply] [--revision HASH] <journal>
@@ -531,9 +546,14 @@ iris asset depreciate --month YYYY-MM [--apply] [--json] [path]  # またはそ�
 表示するだけで何も変更しません。`--apply` を付けると下書きを書き出します。記帳や
 同期はしません。
 
-`--json` を付けると、`schedule` は `asOf`・`currency`・`assets`（取得価額、期首・
-当期償却・期末の帳簿価額、償却累計額を10進数の文字列で）を、帳簿の会計年度
-（`periodStart` から `asOf` まで）について出力し、`fiscalYear` も加えます。`depreciate` は `cadence`・`fiscalYear`・
+`--json` を付けると、`schedule` は `asOf`・`currency`・`assets`（ファイル `file`、
+取得価額、期首・当期償却・期末の帳簿価額、償却累計額を10進数の文字列で。
+売却・除却した資産にはその日付 `disposed`、`depreciate` が下書きを書いた資産には
+当期の償却の下書きとその状態 `booked` も）を、帳簿の会計年度（`periodStart` から
+`asOf` まで）について出力し、`fiscalYear` と `totals` も加えます。`totals` は
+全資産の当期の増減で、`openingBookValue` + `acquired` − `depreciation` −
+`disposedBookValue` = `closingBookValue` です。`iris view` の**固定資産**画面も
+同じ数字を表示します。`depreciate` は `cadence`・`fiscalYear`・
 `date`・`currency`、下書きを書き出したかどうかを示す `applied`、提案した下書き
 `proposals`（`path`・`asset`・`amount`）、既にあるため飛ばした `skipped`、償却のない
 資産の件数 `noActivity`、計算できなかった資産 `failed` を出力します。
@@ -1194,6 +1214,11 @@ iris diff                # 保留中の全変更を一覧
 iris diff <relpath>      # 1ファイルの行単位差分
 iris diff --paths        # 名前と種別のみ
 ```
+
+一覧には未解決の同期コンフリクトも表示されます。元のファイルはサーバーの版のため変更なしと
+表示されますが、あなたの版は `.conflicted` サイドカーに残ったままです。すべて解決するまで
+`iris sync` は実行できません（後述の `iris conflicts` を参照）。`--json` では `conflicts`
+として一覧されます。
 
 ### iris conflicts
 
@@ -1899,23 +1924,22 @@ iris docs cli-reference --section iris-sync     # 指定した節とその下位
 iris docs --json cli-reference --section iris-sync
 ```
 
-マニュアルは地域に依存しない内容です。地域ごとのルールはパッケージが説明し、
-章の後に別のグループとして並びます。`region/<cc>` は地域ガイド（その地域のどの
-パッケージを選ぶか、パッケージに含まれない作業は何か）、`overlay/<id>` は
-パッケージの README と英語のガイドです。これらのトピックは冒頭でパッケージの
-トピックであることを示し、パッケージの正確な版を記載します。この実行ファイルに
-含まれないパッケージには、ビルド時のパッケージ一覧から作った短いトピックがあり、
-パッケージの内容、最新の版、帳簿に追加するコマンドを示します。README とガイドは、
-追加時のダウンロードで手元に届きます。帳簿で使われるのはその帳簿が固定した版で、
-異なる場合があります。その版は `iris overlay guide` で読めます。
+マニュアルは地域に依存しない内容です。地域ごとのルールは、
+[パッケージのリポジトリ](https://github.com/irisbooks/overlays/blob/main/README.ja.md)でパッケージ自身が説明しています。章の後にある
+`package-list` は、この実行ファイルのビルド時のパッケージ一覧にあるパッケージを
+並べます。各パッケージの最新の版、内容、`iris` に同梱されているか追加時に
+ダウンロードするか、ドキュメントの場所を示します。すべての最新の一覧は
+リポジトリにあります。パッケージ ID や、`overlay/<id>`・`region/<cc>` の形の
+トピックを指定すると、そのドキュメントの場所を示して終了コード 2 で終わります。
+帳簿で使われるのはその帳簿が固定した版で、そのガイドは `iris overlay guide` で
+読めます。
 
 フラグはトピックの前後に置けます。トピックを指定すると、既定で節の一覧を返します。
 `--list` でも同じ一覧を明示的に指定できます。`--section` は指定した節と下位の節、
 `--full` は章の全文を読みます。これらの指定は併用できません。一覧には語数も含みます。
 JSON には `version`・`source: "bundled"`・`language: "en"`・`words` と、指定に応じて
-`topics`・`sections`・`markdown` が含まれます。各トピックには `kind`（`manual` または
-`overlay`）があり、`overlay` のトピックには `region`、パッケージにはさらに `pin` が
-付きます。存在しない指定は終了コード 2 で
+`topics`・`sections`・`markdown` が含まれます。各トピックの `kind` は、章なら
+`manual`、パッケージの一覧なら `overlay` です。存在しない指定は終了コード 2 で
 確認方法を案内し、全マニュアルへ切り替えることはありません。
 実行方法は `iris <command> --help`、クラウドの利用条件や認証手順は現在の
 オンライン情報も確認してください。資料の参照は操作の許可にはなりません。

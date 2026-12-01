@@ -42,7 +42,7 @@ Key facts for agents:
   that a book meets any jurisdiction's electronic-bookkeeping standard:
   describe the features, and leave whether a book qualifies to the user and
   their accountant. Regional rules are documented by the packages
-  (`/docs/en/overlays/`), not the manual.
+  themselves (github.com/irisbooks/overlays), not the manual.
 - Working inside a book folder? Read `AGENTS.md` at the book root first —
   it is the working contract for AI assistants. Read and preserve decisions
   and questions in book notes so another session or assistant can continue.

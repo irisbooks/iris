@@ -295,7 +295,7 @@ iris asset depreciate --month 2026-05 --apply  # 月次で締めるならその�
 `iris asset depreciate` は、`--apply` を付けなければプレビューだけです。付けると
 提案仕訳（`status: draft`）を書き出すので、ほかの仕訳と同様にレビューして記帳します。ファイル形式は
 [帳簿ファイル形式リファレンス](book-format-reference.md)に、地域ごとの償却方法と
-ルールは[パッケージ](https://irisbooks.io/docs/ja/overlays/)の地域ガイドにあります。
+ルールは[パッケージ](https://github.com/irisbooks/overlays/blob/main/README.ja.md)の地域ガイドにあります。
 
 ### 償却の計算は AI にさせず、iris に渡す
 
@@ -364,7 +364,7 @@ CSV は、日本語などの非 ASCII 文字を Excel が正しく開けるよ�
 形です。実際には、各帳簿の方針と自分の権限の範囲で下書きを作り、確認してから記帳します。
 税務や立替精算に使う場合は、それぞれの資料要件も確認してください。
 ここで領収書ごとに残すのは作業方針であり、すべての場合に一律で求められる法的要件ではありません。
-地域の法令が求める内容は、[パッケージ](https://irisbooks.io/docs/ja/overlays/)の地域ガイドにあります。
+地域の法令が求める内容は、[パッケージ](https://github.com/irisbooks/overlays/blob/main/README.ja.md)の地域ガイドにあります。
 
 ### 領収書と口座明細が同じ支払を示す場合は1件にまとめる
 

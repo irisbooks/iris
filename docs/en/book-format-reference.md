@@ -305,7 +305,7 @@ one from the fiscal year, journal path and original line index within this book�
 inventory. Changing the book’s cloud ID does not change that lot ID.
 
 An opening can also hold `allocation_cost` and `allocation_policy`. A
-package's inventory policy writes them, and its [docs](https://irisbooks.io/docs/en/overlays/) describe them.
+package's inventory policy writes them, and its [docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe them.
 They never replace acquisition cost or recorded carrying value.
 
 ## Pin several published packages
@@ -340,7 +340,7 @@ book-layer compatibility and settings before showing the proposed pins.
 the latest release of every pinned member together.
 
 The function catalog holds common functions and each region's functions; the
-[package docs](https://irisbooks.io/docs/en/overlays/) describe what each does and list its versions and
+[package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each does and list its versions and
 dependencies.
 Categories only organize the catalog for browsing and distribution; you cannot
 switch a whole category on or off.
@@ -559,7 +559,7 @@ there so the entry links its evidence rather than only mentioning it.
 **Package fields on a line.** A selected package can define fields on journal
 lines, such as a tax classification block. iris keeps them on the file, and the
 package's rules check them. `iris overlay list --json` lists each field with its
-accepted values; the package's page under [Packages](https://irisbooks.io/docs/en/overlays/) explains them.
+accepted values; the package's page under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explains them.
 
 ## Defaults and inferred values
 
@@ -633,7 +633,7 @@ account. Ordinary validation and approved reports use the recorded ledger;
 computed comparisons stay unapproved.
 
 A journal amount left as `null` is filled in only by a selected package's
-completion; the [package docs](https://irisbooks.io/docs/en/overlays/) describe what each package completes
+completion; the [package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each package completes
 and the inputs it needs. Preview and apply a completion with
 [`iris journal complete`](cli-reference.md#iris-journal-complete).
 
@@ -1442,7 +1442,7 @@ value is JPY 1,054,000, with the same quantities and acquisition costs.
 for repeated purchases, tax-advantaged accounts — is regional; a generic FIFO
 or moving-average label is not a tax determination, and a unit symbol, a note
 or a successful validation does not establish an account's tax status. See
-your region's guide under [Packages](https://irisbooks.io/docs/en/overlays/). Tax-return mapping and
+your region's guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md). Tax-return mapping and
 automatic product/regime classification remain outside this management example.
 
 ## Business/private expense allocation
@@ -1452,7 +1452,7 @@ business fraction. It returns exact amounts without changing files or posting
 entries. Confirm the basis and treatment first; an account name cannot establish
 a business percentage. Tax law may require records that distinguish the
 business portion of household-related costs; your region's guide under
-[Packages](https://irisbooks.io/docs/en/overlays/) says where.
+[Packages](https://github.com/irisbooks/overlays/blob/main/README.md) says where.
 The 1/4 fraction below is a synthetic owner-reviewed example, not a recommended rate.
 
 Save this request as `raw/allocation-jan.json`:
@@ -1892,7 +1892,7 @@ It does not select a latest ratio or invent proration. Obtain separately
 evidenced charge amounts for each period before calculating; the example does
 not establish a deductible percentage, legal expense allocation or tax-return
 mapping. For your region's evidence requirements, see its guide under
-[Packages](https://irisbooks.io/docs/en/overlays/). Reversals must retain the original rounded shares. To correct an old
+[Packages](https://github.com/irisbooks/overlays/blob/main/README.md). Reversals must retain the original rounded shares. To correct an old
 source, make a separate correction, review it, and keep the source's original
 identity.
 
@@ -2084,7 +2084,7 @@ counterparty bank movement, premature settlement and a repeated payout.
 Real agreements can assign different rights; do not copy these assumptions
 into a sole-tenant, business, disputed or otherwise different arrangement.
 For your region's model agreements and other reference material, see its
-guide under [Packages](https://irisbooks.io/docs/en/overlays/).
+guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 See also: [Core concepts](concepts.md) ·
 [CLI command reference](cli-reference.md).

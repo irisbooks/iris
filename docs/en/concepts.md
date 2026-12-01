@@ -138,50 +138,17 @@ nothing: the cloud keeps the old file for as long as a journal still cites it.
 ## Region rules — packages
 
 The `iris` engine knows double-entry bookkeeping, not any one country's tax
-law. Checks and calculations that differ by region, such as tax and depreciation,
-are distributed as **packages** that a book selects. A package is versioned
-rules and computations (**recipes**) written in a readable form: YAML, and an
-expression language called CEL. Each function is selected
-independently: common functions such as journal balancing, and each region's
-tax and depreciation functions. The public repository holds their sources,
-guides and examples, and the [package docs](https://irisbooks.io/docs/en/overlays/) describe each region's
-packages and what they leave to you. The `iris overlay` command and the
-`overlays:` key use the technical name "overlay".
+law. Checks and calculations that differ by region or by business, such as tax
+and depreciation, come as **packages** that a book selects by exact version,
+under `overlays:` in `config/book.yaml`. A package's calculations (**recipes**)
+record each result with the version and inputs that produced it, and
+`iris validate` checks it again. With no package selected, the universal checks
+(balanced entries, known accounts, dates and amounts) still run; setting a
+book's region never turns a package on by itself.
 
-Your book pins its packages' published versions under `overlays:` in
-`config/book.yaml`, for example:
-
-```yaml
-overlays:
-  - journal-balance@2026.10.1
-  - inventory-disposal@2026.10.1
-```
-
-A region's packages are added to the same list. Each selected function needs
-an exact verified copy inside the Book.
-You and your AI can change the selection, create Book-specific rules and
-contribute improvements to the community.
-
-- **Rules** check your entries through local `iris validate`. The cloud only stores
-  the definitions and results; it does not run the rules.
-- **Recipes** compute region figures — a depreciation schedule, the figures a
-  tax return needs — and record the result together with its source (the package version and the
-  inputs), on the asset file or under `filings/`. `iris validate` re-runs the
-  recipe, so a figure that no longer follows from its inputs is caught.
-- **The pin never moves on its own.** A new version can change what is checked
-  or computed, so moving to it takes an explicit `iris overlay upgrade`, when
-  you decide. Figures recorded under an older version keep being checked
-  against that version.
-
-If `overlays` is omitted or empty, no optional function runs. The universal
-checks (balanced entries, known accounts, dates and amounts) still do. Setting
-a book's region never enables a package by itself.
-
-The published packages are open source (Apache-2.0) at
-[github.com/irisbooks/overlays](https://github.com/irisbooks/overlays), so you
-or your accountant can read the exact rule behind any figure; the tag names
-there are the pins. A book can also add rules of its own in `config/overlays/` — see
-the [Book file-format reference](book-format-reference.md).
+[Packages](packages.md) explains what a package can add, how versions work,
+and how to add, turn off or update one. Each package documents itself in the
+[packages repository](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 ## Sync — the three ways to work
 
@@ -279,8 +246,8 @@ history.
 | Draft / posted | A journal's status. Reports include posted entries only | [Status](#status-the-lifecycle-of-an-entry) |
 | Post | To turn a draft into a posted entry (`iris post`) | [Status](#status-the-lifecycle-of-an-entry) |
 | Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#source-documents-and-cross-references) |
-| Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Region rules](#region-rules-packages) |
-| Recipe | A calculation a package provides; its result is recorded with its inputs | [Region rules](#region-rules-packages) |
+| Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Packages](packages.md#what-a-package-is) |
+| Recipe | A calculation a package provides; its result is recorded with its inputs | [Packages](packages.md#what-a-package-can-add) |
 | Sync | Bringing the files on your computer and the cloud copy into line (`iris sync`) | [Sync](#sync-the-three-ways-to-work) |
 | Link | Tying a book folder on your computer to a cloud book | [Getting started](getting-started.md) |
 | Seal | Locking a year's records and recording who closed it and when (`iris seal`) | [Seals](#seals-closing-a-year-visibly) |

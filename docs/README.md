@@ -10,8 +10,9 @@
 | [`llms-key-facts.md`](llms-key-facts.md) | The overview + key-facts block spliced into the `llms.txt` index | <https://irisbooks.io/llms.txt> |
 | [`en/`](en/) · [`ja/`](ja/) | The user manual (English / Japanese) | <https://irisbooks.io/docs/> |
 
-The region overlays a book pins by `overlay:` (YAML + CEL rules, recipes,
-derivations) are open source in <https://github.com/irisbooks/overlays>.
+The packages a book pins under `overlays:` (YAML + CEL rules, recipes,
+derivations) are open source in <https://github.com/irisbooks/overlays>, which
+also holds their documentation; the manual's package links point there.
 
 Docs are mirrored before each release is published, so a release tag pins the
 documentation that shipped with that binary:

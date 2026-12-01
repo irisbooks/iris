@@ -294,7 +294,7 @@ iris asset depreciate --month 2026-05 --apply  # or that month's entries, if you
 Without `--apply`, `iris asset depreciate` only previews. With it, it writes
 proposed entries (`status: draft`) you review and post like any other. The file format is in the
 [Book file-format reference](book-format-reference.md); a region's methods and
-rules are in its guide under [Packages](https://irisbooks.io/docs/en/overlays/).
+rules are in its guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 ### Depreciation your AI can't get wrong
 
@@ -369,7 +369,7 @@ posted form; create/review drafts and post only within that Book's policy and
 your authority. Tax and reimbursement evidence requirements still apply where
 relevant; per-receipt detail here is a working policy, not a universal legal
 requirement. What your region's law asks for is in its guide under
-[Packages](https://irisbooks.io/docs/en/overlays/).
+[Packages](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 ### Keep the receipt and bank row attached to one business payment
 

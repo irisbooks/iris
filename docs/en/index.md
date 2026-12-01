@@ -39,23 +39,26 @@ guaranteed.
    record your first entry.
 2. [Core concepts](concepts.md) — books, journals, accounts, status,
    reports, sync, seals.
-3. [Bookkeeping with the CLI and your own LLM](cli-and-llm.md) — the
+3. [Packages](packages.md) — how packages add region rules and calculations
+   to a book, and how to add, turn off and update them.
+4. [Bookkeeping with the CLI and your own LLM](cli-and-llm.md) — the
    everyday file-first workflow (no account needed).
-4. [Your books on this computer (iris view)](iris-view.md) — read,
+5. [Your books on this computer (iris view)](iris-view.md) — read,
    post and edit your books on your computer, with no account.
-5. [Using the web app](web-app.md) — journals, reports, files,
+6. [Using the web app](web-app.md) — journals, reports, files,
    activity, settings, collaboration (cloud).
-6. [Receipts by email](email-inbox.md) — your book's receiving address,
+7. [Receipts by email](email-inbox.md) — your book's receiving address,
    the sender allowlist, and the quarantine.
-7. [Your AI on the go (remote connector)](remote-connector.md) — figures,
+8. [Your AI on the go (remote connector)](remote-connector.md) — figures,
    journal reads, and optional receipt capture from your phone (cloud).
-8. [Records, history and year-end](records-and-year-end.md) — correction
+9. [Records, history and year-end](records-and-year-end.md) — correction
    history and search, returns and regional rules, year-end close.
-   Regional rules themselves are documented by the [packages](https://irisbooks.io/docs/en/overlays/).
-9. [CLI command reference](cli-reference.md) — every command and flag.
-10. [Book file-format reference](book-format-reference.md) — the
+   Regional rules themselves are documented by the
+   [packages themselves](https://github.com/irisbooks/overlays/blob/main/README.md).
+10. [CLI command reference](cli-reference.md) — every command and flag.
+11. [Book file-format reference](book-format-reference.md) — the
     folders and file formats of a book.
-11. [Troubleshooting](troubleshooting.md) — validation errors, sync
+12. [Troubleshooting](troubleshooting.md) — validation errors, sync
     rejections, conflicts.
 
 ## A 60-second picture

@@ -349,12 +349,12 @@ existence, date consistency, status values, and the rules of the packages the
 book selected.
 
 ```bash
-iris validate [--v] [--json] [--apply] [path]
+iris validate [--v] [--json] [--apply [--file PATH]] [path]
 ```
 
 `--apply` records the values the selected packages derive for you — reported as
 hints, such as a tax amount a package computes for a line — into the files,
-then validates again.
+then validates again. `--file PATH` (book-relative) records only that file's.
 
 Package checks share input, execution and output limits across the entire Book.
 If a limit is reached, `overlay.checks-incomplete` is an error and `--apply`
@@ -370,19 +370,35 @@ on errors.
 ```text
 { book, bookOk, chartOk, journals, assets, notes,
   errors, warnings, hints, ok,
-  issues[{ severity, file, code?, message }] }
+  issues[{ severity, file, code?, message, references?, source?, recordable? }],
+  checked{ lines, citations, accounts, closedAccounts, filings,
+           holds[{ id, of, unit, failing }],
+           packages[{ source, pin?, rules, suggestions, targets[], found }],
+           reproduced[{ kind, file, ok, … }] } }
 ```
+
+`checked` says what the pass did, so a clean result shows its work. `holds`
+lists iris's own guarantees (`balanced`, `accounts`, `documents`, `months`,
+`closed`, `chart`): `of` records were checked, in `unit`, and `failing` of them
+have a finding that breaks it. `packages` lists each package whose rules or
+suggestions ran, the records they run on, and how many findings it raised.
+`reproduced` lists each balance check (`assertion`), recorded figures
+(`filing`) and depreciation schedule (`schedule`) worked out again, with `ok`
+when it matched.
 
 `code` is a stable catalogue key — `journal.date-required`,
 `chart.alias-shadow-path`, `asset.ikkatsu-cost-range`, and so on. Branch on it
 rather than on `message`, which is translated. `ok` is `errors == 0`; warnings
-and hints affect neither `ok` nor the exit code.
+and hints affect neither `ok` nor the exit code. `source` names the package that
+raised a finding, or `book` for the book's own definitions in `config/overlays/`;
+iris's own checks have none. `recordable` marks a suggestion `--apply` records. The local MCP tool `validate` and the **Checks**
+screen of `iris view` give the same findings in the same shape.
 
 ### iris journal complete
 
 Preview completion of an existing journal, draft or posted, using the
 completions of the book's selected packages. Leave an amount you want
-calculated as `null`; the [package docs](https://irisbooks.io/docs/en/overlays/) describe what each package
+calculated as `null`; the [package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each package
 completes.
 
 ```bash
@@ -551,9 +567,14 @@ would write and changes nothing; `--apply` writes them. It never posts or
 syncs.
 
 With `--json`, `schedule` prints `asOf`, `currency` and `assets` (each with
-cost, opening, period and closing book values and accumulated depreciation as
-decimal strings) for the book's fiscal year, from `periodStart` to `asOf`, plus
-`fiscalYear`.
+its `file`, cost, opening, period and closing book values and accumulated
+depreciation as decimal strings, `disposed` with the disposal date when it was
+sold or scrapped, and `booked` with the year's depreciation drafts and their
+status once `depreciate` wrote them) for the book's fiscal year, from
+`periodStart` to `asOf`, plus `fiscalYear` and `totals`: the year rolled
+forward over every asset (`openingBookValue` + `acquired` − `depreciation` −
+`disposedBookValue` = `closingBookValue`). The **Fixed assets** screen of
+`iris view` shows the same figures.
 `depreciate` prints `cadence`, `fiscalYear`, `date`, `currency`, `applied`
 (whether the drafts were written), the `proposals` (`path`, `asset`, `amount`),
 those `skipped` because they already exist, the `noActivity` count and any
@@ -1265,6 +1286,11 @@ iris diff                # list all pending changes
 iris diff <relpath>      # line-level diff for one file
 iris diff --paths        # names + kind only
 ```
+
+The list also names unresolved sync conflicts. The file itself holds the
+server's version, so it shows no change while your version waits in its
+`.conflicted` sidecar; `iris sync` refuses to run until each one is resolved
+(see `iris conflicts` below). `--json` lists them as `conflicts`.
 
 ### iris conflicts
 
@@ -1996,24 +2022,22 @@ iris docs cli-reference --section iris-sync     # one section + its subsections
 iris docs --json cli-reference --section iris-sync
 ```
 
-The manual is region-agnostic. Regional rules are documented by the packages,
-listed after the chapters as a separate group: `region/<cc>` is a region guide
-(which of the region's packages to select and what they leave to you), and
-`overlay/<id>` is a package's README and English guides. Each such topic starts
-by saying it is a package topic and names the exact package version. A package
-this executable doesn't carry has a short topic from the package index it was
-built with: what the package does, its newest version and the command that adds
-it to a Book. Its README and guides arrive with that download. A Book runs the
-versions it pins, which may differ; read those with `iris overlay guide`.
+The manual is region-agnostic. Regional rules are documented by the packages
+themselves, in the [packages repository](https://github.com/irisbooks/overlays/blob/main/README.md). After the chapters,
+`package-list` lists the packages in the package index this executable was
+built with: each package's newest version, what it does, whether it comes with
+`iris` or downloads when added, and the address of its documentation. The
+complete and latest list is in the repository. A package ID, or a topic shaped
+`overlay/<id>` or `region/<cc>`, exits 2 with that address. A book runs the
+versions it pins; read their guides with `iris overlay guide`.
 
 Flags may precede or follow the topic. A topic returns its section outline by
 default; `--list` explicitly requests the same outline. `--section` reads one
 section and its children; `--full` explicitly reads the chapter. These modes
 cannot be combined. Topic/section lists include word counts. JSON includes
 `version`, `source: "bundled"`, `language: "en"`, `words`, and `topics`,
-`sections` or `markdown` according to the request. Each topic has `kind`
-(`manual` or `overlay`); `overlay` topics add `region` and, for a package, its
-`pin`. Unknown selectors
+`sections` or `markdown` according to the request. Each topic has `kind`:
+`manual` for a chapter, `overlay` for the package list. Unknown selectors
 exit 2 with discovery guidance; they never fall back to the full manual.
 Use `iris <command> --help` for invocation details and current online docs for
 changing cloud access/authorization. Docs are reference, not permission to act.

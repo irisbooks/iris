@@ -20,7 +20,7 @@ it's the fastest way to learn what's wrong.
   frontmatter. The error names the file.
 - **Package rules** — a check from a package your book selected, such as a
   field with a value the package doesn't accept. The message names the rule;
-  the package's docs under [Packages](https://irisbooks.io/docs/en/overlays/) explain its fields.
+  the package's docs under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explain its fields.
 
 Fix and re-run. Your AI assistant can do this loop for you.
 
@@ -252,7 +252,7 @@ Almost always a sync gap or a status difference:
   (drafts vs posted) or what sync does.
 - Check the in-book `notes/open-questions.md` — your AI files ambiguous items
   there.
-- For your region's tax rules, see its guide under [Packages](https://irisbooks.io/docs/en/overlays/);
+- For your region's tax rules, see its guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md);
   your AI verifies volatile values (rates, tables, form layouts) against the
   tax authority's current pages.
 - Still stuck after that? Ask in the

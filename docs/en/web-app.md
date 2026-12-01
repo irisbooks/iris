@@ -186,7 +186,8 @@ Liabilities affect the Net Worth headline; they are not acquisition cost.
 Accounts marked `owner: true` and their descendants are excluded.
 
 The **Settings** tab chooses included books. Each annual book contributes only
-within its own fiscal year. `iris yearend` carries complete opening lots and
+within its own fiscal year. **Books not counted** lists the included books the
+figure leaves out at its date, because their year has ended or hasn't started. `iris yearend` carries complete opening lots and
 costs into the next book, which works independently. Include earlier books for
 their historical periods; missing years remain blank. The year boundary adds
 no purchase or deposit.
@@ -238,23 +239,26 @@ available. These figures are a best-effort portfolio view.
 ## Journals
 
 **Journals** is your transaction list. Each row shows the date, a
-**description** (the first line of the entry's narrative body), the
-counterparty, the amount and the status. On a phone, each entry is a card
+**description** (the first line of the entry's narrative body) with the
+entry's tags, the counterparty, the amount and the status. On a phone, each entry is a card
 and the filters fold behind a **Filters** button. From here you:
 
-- **Filter and search** — by date range, counterparty/payee, free text,
-  status (posted / draft / closed / …), and amount
+- **Filter and search** — by date range, counterparty/payee, free text
+  (which also finds tags), status (posted / draft / closed / …), and amount
   (equals / greater / less).
 - **Export** the filtered list to CSV.
 - **Switch to Journal book** to read the entries the way a paper journal
   book lays them out: posted entries only (a draft isn't in the book yet),
   oldest first, each entry's lines inline with the debit account and amount
   beside the credit account and amount, a line's own memo or else the entry's
-  description, and the counterparty; totals at the end once every entry in
-  the period is loaded. It prints, and its CSV has the same rows.
+  description, and the counterparty, with a line's quantity when it's in a
+  unit; totals at the end once every entry in the period is loaded. It prints,
+  and its CSV has the same rows.
 - **Open an entry** to see its full detail: date, counterparty, status, tags,
   attached source documents (click through to the document), the line-item
-  table with debits/credits and totals, and the narrative body.
+  table with debits/credits, each line's quantity, unit and lot, totals, and
+  the narrative body, formatted. Each line's account opens on **Chart of
+  Accounts**.
 - **Approve a draft** — read the **Source for review** on its detail page, then
   choose **Post**. For several, **Review and post** first displays each selected
   source; then choose **Post these journals**. Approval binds those exact
@@ -339,8 +343,8 @@ on the unusual side.
   receipts and payments by operating, investing and financing activity,
   entries it can't place (unclassified), and cash at the end. A chart without
   sections lists receipts and payments by account instead, in one list. It
-  follows the accounts the chart marks as cash; without one, it says what to
-  mark.
+  follows the accounts the chart marks as cash and names them under the
+  statement; without one, it says what to mark.
 
 Reports open on the book's fiscal year (`fiscal_year` in `config/book.yaml`),
 from its first day to today, clamped to the year's first or last day when
@@ -354,10 +358,14 @@ draft entries exist that aren't counted yet.
 
 ## Accounts
 
-The **Accounts** page shows your chart of accounts grouped by type (asset /
-liability / equity / income / expense). Click any account to open its ledger
-for the fiscal year you are working in, up to today (or a custom range), with
-opening balance when a date filter is applied.
+The **Chart of Accounts** page lists your chart of accounts in the file's order,
+grouped by type (asset / liability / equity / income / expense), with each
+sub-account indented under its parent. Each account shows its code,
+description, section on the statements and balance, and each type its total.
+Click any account to see what the chart says about it and its ledger for the
+fiscal year you are working in, up to today, with the opening balance.
+**Open in the general ledger, with filters** opens it in **General Ledger**,
+where you can choose another range.
 
 ## Files
 

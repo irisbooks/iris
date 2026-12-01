@@ -155,23 +155,26 @@ guaranteed.
    record your first entry.
 2. [Core concepts](https://irisbooks.io/docs/en/concepts/) — books, journals, accounts, status,
    reports, sync, seals.
-3. [Bookkeeping with the CLI and your own LLM](https://irisbooks.io/docs/en/cli-and-llm/) — the
+3. [Packages](https://irisbooks.io/docs/en/packages/) — how packages add region rules and calculations
+   to a book, and how to add, turn off and update them.
+4. [Bookkeeping with the CLI and your own LLM](https://irisbooks.io/docs/en/cli-and-llm/) — the
    everyday file-first workflow (no account needed).
-4. [Your books on this computer (iris view)](https://irisbooks.io/docs/en/iris-view/) — read,
+5. [Your books on this computer (iris view)](https://irisbooks.io/docs/en/iris-view/) — read,
    post and edit your books on your computer, with no account.
-5. [Using the web app](https://irisbooks.io/docs/en/web-app/) — journals, reports, files,
+6. [Using the web app](https://irisbooks.io/docs/en/web-app/) — journals, reports, files,
    activity, settings, collaboration (cloud).
-6. [Receipts by email](https://irisbooks.io/docs/en/email-inbox/) — your book's receiving address,
+7. [Receipts by email](https://irisbooks.io/docs/en/email-inbox/) — your book's receiving address,
    the sender allowlist, and the quarantine.
-7. [Your AI on the go (remote connector)](https://irisbooks.io/docs/en/remote-connector/) — figures,
+8. [Your AI on the go (remote connector)](https://irisbooks.io/docs/en/remote-connector/) — figures,
    journal reads, and optional receipt capture from your phone (cloud).
-8. [Records, history and year-end](https://irisbooks.io/docs/en/records-and-year-end/) — correction
+9. [Records, history and year-end](https://irisbooks.io/docs/en/records-and-year-end/) — correction
    history and search, returns and regional rules, year-end close.
-   Regional rules themselves are documented by the [packages](https://irisbooks.io/docs/en/overlays/).
-9. [CLI command reference](https://irisbooks.io/docs/en/cli-reference/) — every command and flag.
-10. [Book file-format reference](https://irisbooks.io/docs/en/book-format-reference/) — the
+   Regional rules themselves are documented by the
+   [packages themselves](https://github.com/irisbooks/overlays/blob/main/README.md).
+10. [CLI command reference](https://irisbooks.io/docs/en/cli-reference/) — every command and flag.
+11. [Book file-format reference](https://irisbooks.io/docs/en/book-format-reference/) — the
     folders and file formats of a book.
-11. [Troubleshooting](https://irisbooks.io/docs/en/troubleshooting/) — validation errors, sync
+12. [Troubleshooting](https://irisbooks.io/docs/en/troubleshooting/) — validation errors, sync
     rejections, conflicts.
 
 ## A 60-second picture
@@ -490,7 +493,7 @@ settings. Full walk-through in [Using the web app](https://irisbooks.io/docs/en/
 - Review and post on screen → [Your books on this computer](https://irisbooks.io/docs/en/iris-view/)
 - Learn the web app's screens → [Using the web app](https://irisbooks.io/docs/en/web-app/)
 - Close the year and prepare returns → [Records, history and year-end](https://irisbooks.io/docs/en/records-and-year-end/)
-- Your region's tax rules → [Packages](https://irisbooks.io/docs/en/overlays/)
+- Your region's tax rules → [Packages](https://github.com/irisbooks/overlays/blob/main/README.md)
 
 # Core concepts
 
@@ -634,50 +637,17 @@ nothing: the cloud keeps the old file for as long as a journal still cites it.
 ## Region rules — packages
 
 The `iris` engine knows double-entry bookkeeping, not any one country's tax
-law. Checks and calculations that differ by region, such as tax and depreciation,
-are distributed as **packages** that a book selects. A package is versioned
-rules and computations (**recipes**) written in a readable form: YAML, and an
-expression language called CEL. Each function is selected
-independently: common functions such as journal balancing, and each region's
-tax and depreciation functions. The public repository holds their sources,
-guides and examples, and the [package docs](https://irisbooks.io/docs/en/overlays/) describe each region's
-packages and what they leave to you. The `iris overlay` command and the
-`overlays:` key use the technical name "overlay".
+law. Checks and calculations that differ by region or by business, such as tax
+and depreciation, come as **packages** that a book selects by exact version,
+under `overlays:` in `config/book.yaml`. A package's calculations (**recipes**)
+record each result with the version and inputs that produced it, and
+`iris validate` checks it again. With no package selected, the universal checks
+(balanced entries, known accounts, dates and amounts) still run; setting a
+book's region never turns a package on by itself.
 
-Your book pins its packages' published versions under `overlays:` in
-`config/book.yaml`, for example:
-
-```yaml
-overlays:
-  - journal-balance@2026.10.1
-  - inventory-disposal@2026.10.1
-```
-
-A region's packages are added to the same list. Each selected function needs
-an exact verified copy inside the Book.
-You and your AI can change the selection, create Book-specific rules and
-contribute improvements to the community.
-
-- **Rules** check your entries through local `iris validate`. The cloud only stores
-  the definitions and results; it does not run the rules.
-- **Recipes** compute region figures — a depreciation schedule, the figures a
-  tax return needs — and record the result together with its source (the package version and the
-  inputs), on the asset file or under `filings/`. `iris validate` re-runs the
-  recipe, so a figure that no longer follows from its inputs is caught.
-- **The pin never moves on its own.** A new version can change what is checked
-  or computed, so moving to it takes an explicit `iris overlay upgrade`, when
-  you decide. Figures recorded under an older version keep being checked
-  against that version.
-
-If `overlays` is omitted or empty, no optional function runs. The universal
-checks (balanced entries, known accounts, dates and amounts) still do. Setting
-a book's region never enables a package by itself.
-
-The published packages are open source (Apache-2.0) at
-[github.com/irisbooks/overlays](https://github.com/irisbooks/overlays), so you
-or your accountant can read the exact rule behind any figure; the tag names
-there are the pins. A book can also add rules of its own in `config/overlays/` — see
-the [Book file-format reference](https://irisbooks.io/docs/en/book-format-reference/).
+[Packages](https://irisbooks.io/docs/en/packages/) explains what a package can add, how versions work,
+and how to add, turn off or update one. Each package documents itself in the
+[packages repository](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 ## Sync — the three ways to work
 
@@ -775,14 +745,217 @@ history.
 | Draft / posted | A journal's status. Reports include posted entries only | [Status](#status-the-lifecycle-of-an-entry) |
 | Post | To turn a draft into a posted entry (`iris post`) | [Status](#status-the-lifecycle-of-an-entry) |
 | Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#source-documents-and-cross-references) |
-| Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Region rules](#region-rules-packages) |
-| Recipe | A calculation a package provides; its result is recorded with its inputs | [Region rules](#region-rules-packages) |
+| Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Packages](https://irisbooks.io/docs/en/packages/#what-a-package-is) |
+| Recipe | A calculation a package provides; its result is recorded with its inputs | [Packages](https://irisbooks.io/docs/en/packages/#what-a-package-can-add) |
 | Sync | Bringing the files on your computer and the cloud copy into line (`iris sync`) | [Sync](#sync-the-three-ways-to-work) |
 | Link | Tying a book folder on your computer to a cloud book | [Getting started](https://irisbooks.io/docs/en/getting-started/) |
 | Seal | Locking a year's records and recording who closed it and when (`iris seal`) | [Seals](#seals-closing-a-year-visibly) |
 | Reopen | Unlocking a sealed year so it can be amended (`iris reopen`) | [Seals](#seals-closing-a-year-visibly) |
 | Correction and deletion history | The server's record of every change to every file | [The durable history](#the-durable-history-correctiondeletion-record) |
 | MCP | A way for an AI app to call `iris` directly as a tool | [Bookkeeping with the CLI and your own LLM](https://irisbooks.io/docs/en/cli-and-llm/#one-time-setup-connect-your-ai) |
+
+# Packages
+
+Page: https://irisbooks.io/docs/en/packages/
+
+The `iris` engine knows double-entry bookkeeping and nothing about any one
+country's tax law. What differs by region or by business, such as tax,
+depreciation or how a figure is calculated, comes as **packages** that a book
+chooses. This page explains how packages work. What each package does is
+documented by the package itself, in the [packages repository](https://github.com/irisbooks/overlays/blob/main/README.md).
+
+## What a package is
+
+A package is a set of rules and calculations with an exact version, written in
+a form people can read: YAML, and an expression language called
+[CEL](https://cel.dev) that can't read files or reach the network. Some
+packages are **common** and work for any book, such as completing a journal's
+missing amount. Others are for one region's books, such as its tax and
+depreciation rules.
+
+The published packages are open source (Apache-2.0) at
+[github.com/irisbooks/overlays](https://github.com/irisbooks/overlays), so you
+or your accountant can read the exact rule behind any check or figure. Each
+function is a separate package, chosen on its own: you never switch on a whole
+category.
+
+The `iris overlay` command and the `overlays:` key in `config/book.yaml` use
+the technical name "overlay" for packages.
+
+## What a package can add
+
+A package contains only the parts it needs:
+
+| Part | What it does | Where you meet it |
+| --- | --- | --- |
+| Checks | Flag an entry that breaks one of its rules | `iris validate`, and **Checks on the saved entry** in [`iris view`](https://irisbooks.io/docs/en/iris-view/#editing-entries) |
+| Completions | Fill in an amount, or a line, that a journal leaves blank | [`iris journal complete`](https://irisbooks.io/docs/en/cli-reference/#iris-journal-complete), and the entry form in `iris view` |
+| Suggested values | Propose a value for a field, such as a classification, from what the entry already says | Hints from `iris validate`; `iris validate --apply` writes them |
+| Calculations (recipes) | Work out figures, such as a depreciation schedule or the totals for a period, and record them with their source | `iris overlay recipe`; on the asset file or under `filings/` |
+| Reports | Show a calculation over a period as a report | **Reports** in `iris view`, under [From packages](https://irisbooks.io/docs/en/iris-view/#reports-from-packages) |
+| Settings and fields | Book-wide settings, such as a choice between methods, and extra fields on entries or assets | The **Settings** form on the [Packages](https://irisbooks.io/docs/en/iris-view/#packages) screen; `iris overlay list --json` |
+| Tasks and guides | Explain a workflow step by step: what to record, which command to run, and what is left to your judgment | `iris context`, `iris overlay guide` |
+| Tests | Example inputs with the results they must give | `iris overlay test`, and the review before you add or update a package |
+
+A package's checks run next to the universal ones (balanced entries, known
+accounts, dates and amounts), which always run. A package never decides your
+tax status, an election or an eligibility for you: you confirm those and record
+them as facts, and the package's documentation says what it doesn't cover.
+
+## Versions and pins
+
+Each release of a package has an exact version, such as
+`journal-balance@2026.11.1`. Your book lists the versions it uses under
+`overlays:` in `config/book.yaml`:
+
+```yaml
+overlays:
+  - journal-balance@2026.11.1
+  - inventory-disposal@2026.11.2
+```
+
+The book also keeps an exact copy of each of these versions under
+`config/overlay-packages/`, and `iris` runs only those copies. So the book
+works offline, and someone who opens it later runs exactly what you ran.
+
+- **A pin never moves on its own.** You move to a newer version when you
+  decide to, and the review shows what changes first.
+- **A new release adds, never changes.** It may add cases, dates or
+  documentation, but a result an earlier release produced stays the same. A
+  release that corrects an earlier result declares it, and `iris validate`
+  names the records calculated with the corrected release so you can redo
+  them.
+- **No packages, no extra rules.** With `overlays:` empty or left out, only
+  the universal checks run. Setting a book's region never turns a package on
+  by itself.
+
+Every new book starts with the common packages. A package may need another
+one: the Packages screen adds both together after your review, and
+`iris overlay select` refuses a set that leaves one out.
+
+## Add, turn off and update packages
+
+The [Packages](https://irisbooks.io/docs/en/iris-view/#packages) screen of `iris view` does all of this
+with a review first: what turns on or off, which recorded results came from
+these packages and, when adding or updating, the result of the package's own
+tests. Nothing is written until you confirm.
+
+- **Add** a package from **Available to add**. Most come with `iris`; the
+  others are marked **Downloads when added**.
+- **Turn off** a package with its switch. Its copy stays in the book, so the
+  figures recorded with it are still checked.
+- **Update** a package when it shows **Update to** and a newer version. The
+  book keeps the earlier copy, off, for the same reason.
+
+The same with the [`iris overlay`](https://irisbooks.io/docs/en/cli-reference/#iris-overlay) command:
+
+```bash
+iris overlay install --pin <id>@<version>        # copy a version into the book, downloading it if needed; doesn't turn it on
+iris overlay select --pin <id>@<version> ...     # the complete set to turn on; --off turns all off
+iris overlay upgrade --dry-run                   # review newer versions of the selected packages
+iris overlay list                                # what is in effect
+```
+
+`select` and `upgrade` take `--dry-run` to review first. Your AI can run the
+same commands for you.
+
+## Signed releases
+
+The packages every new book starts with come with `iris`. Other packages and
+versions are downloaded from their published release only when you add, read
+or update one, and `iris` checks the release's signature before using it. The
+list of released packages that `iris` shows (the package index) is signed too.
+A copy in the book that no longer matches what was released is reported, and
+never replaced with another version.
+
+## Recorded figures are checked again
+
+When a calculation's result is recorded, on an asset file or under `filings/`,
+the record keeps the package version and the values that produced it.
+`iris validate` calculates every record again with that version, from the copy
+kept in the book, and reports one that no longer follows from your entries.
+This still works after you turn the package off or move to a newer version.
+
+## Your book's own definitions
+
+A book can add its own checks, calculations, suggested values, fields and
+tests in `config/overlays/`, in the same format as the published packages. On
+each computer they run only after you trust them with `iris overlay trust`,
+which shows the files first. A calculation from your own definitions is
+recorded with `book:` and a hash of those files, so a reviewer can tell it apart.
+See [Your book's own package layer](https://irisbooks.io/docs/en/book-format-reference/#your-books-own-package-layer-configoverlays-optional)
+for the layout. Definitions that prove useful beyond one book can be proposed
+to the packages repository.
+
+## Example: completing a journal amount
+
+`journal-balance` is a common package every new book starts with, and it comes
+with `iris`. It has no settings. It adds one completion: when exactly one money
+amount in a journal is blank (`null`), it fills in the amount that balances
+the entry.
+
+A draft recorded from a payout, before:
+
+```markdown
+---
+schema_version: 1
+date: 2026-03-01
+payee: EXAMPLE.COM
+status: draft
+lines:
+  - account: Assets:Bank
+    debit: 97000
+  - account: Expenses:Fees
+    debit: 3000
+  - account: Income:Sales
+    credit: null
+---
+```
+
+Preview the completion, then apply exactly what you reviewed:
+
+```bash
+iris journal complete journals/2026-03/2026-03-01-example-com.md
+iris journal complete --apply --revision <revision-from-preview> journals/2026-03/2026-03-01-example-com.md
+```
+
+After, the blank line reads:
+
+```yaml
+  - account: Income:Sales
+    credit: 100000
+```
+
+The draft stays a draft. In `iris view`, the entry form shows the same amount
+in the blank field as you type, and **Fill in** enters it. The package refuses
+when more than one amount is blank, or when the missing amount would be zero.
+Balancing doesn't prove the entry is right: check the accounts and the
+evidence yourself.
+
+The package's tests are in its `tests/` folder, and its workflow guide in
+`guides/`. `iris overlay test` runs the tests of every package the book uses,
+and `iris overlay guide journal-balance.journal` reads the guide. The
+package's [README](https://github.com/irisbooks/overlays/blob/main/journal-balance/README.md) describes it in full.
+
+## Where package documentation lives
+
+Each package documents itself in the [packages repository](https://github.com/irisbooks/overlays/blob/main/README.md): a README
+that says what it does and what to check before using it, guides for its
+workflows and what they leave to you, and its tests as worked examples. Each
+region also has a guide to which of its packages to choose.
+
+For the versions your book uses:
+
+- the [Packages](https://irisbooks.io/docs/en/iris-view/#packages) screen of `iris view`: choose a
+  package to see what it adds and its own notes
+- `iris overlay list` lists them, and `iris overlay guide <id>` reads a guide
+- `iris context` shows the tasks they support and what each needs
+
+For assistants: `iris docs package-list` lists, offline, the packages in the
+package index the running `iris` embeds, each with its documentation address.
+The repository holds the complete and latest list. In a book, read the pinned
+versions' guides with `iris context --task <task>` and `iris overlay guide`
+rather than a newer copy online.
 
 # Bookkeeping with the CLI and your own LLM
 
@@ -1082,7 +1255,7 @@ iris asset depreciate --month 2026-05 --apply  # or that month's entries, if you
 Without `--apply`, `iris asset depreciate` only previews. With it, it writes
 proposed entries (`status: draft`) you review and post like any other. The file format is in the
 [Book file-format reference](https://irisbooks.io/docs/en/book-format-reference/); a region's methods and
-rules are in its guide under [Packages](https://irisbooks.io/docs/en/overlays/).
+rules are in its guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 ### Depreciation your AI can't get wrong
 
@@ -1179,7 +1352,7 @@ posted form; create/review drafts and post only within that Book's policy and
 your authority. Tax and reimbursement evidence requirements still apply where
 relevant; per-receipt detail here is a working policy, not a universal legal
 requirement. What your region's law asks for is in its guide under
-[Packages](https://irisbooks.io/docs/en/overlays/).
+[Packages](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 ### Keep the receipt and bank row attached to one business payment
 
@@ -1643,8 +1816,13 @@ move `iris` somewhere else, add the launcher again.
 
 ## Choosing a folder
 
-A colored strip above the top bar names the folder you're in. Its menu holds:
+A colored strip above the top bar names the folder you're in. The arrows at
+its left go back and forward between the pages you've opened, since the
+page's own window has no browser bar. Choose the folder's name to open its
+menu, which shows the folder's path and holds:
 
+- **Open in Finder** (**Open in File Explorer** on Windows, **Open folder** on
+  Linux), which opens that folder on your computer.
 - **Recent folders**, to switch to one you've opened before. The **×** beside
   a folder takes it off the list; the folder and its books stay as they are.
 - **Choose a folder**, which opens your system's folder picker. Where there's
@@ -1725,33 +1903,167 @@ bring it back, tick **Show on every book's Overview** in Book settings.
 These screens work as they do in [the web app](https://irisbooks.io/docs/en/web-app/), with figures
 calculated by `iris` from your files:
 
-- **Overview**, **Journals** and each entry's detail.
+- **Overview**, **Checks** (see below), **Journals** and each entry's page (see
+  below).
+- **Fixed assets** (see below), which only this page has.
 - The five reports: **General Ledger**, **Trial Balance**, **Profit & Loss**,
   **Balance Sheet** and **Monthly Trend**.
-- **Chart of Accounts**, **Files** and **Notes**. On Files and Notes,
-  **Open this folder in Finder** (File Explorer on Windows) opens the book's
-  `raw/` or `notes/` folder, to add or tidy files there.
+- **Balance checks** and **Filings** (see below), which only this page has.
+- **Chart of Accounts** (see below).
+- **Files** and **Notes**. On both, **Open this folder in Finder** (File
+  Explorer on Windows) opens the book's `raw/` or `notes/` folder, to add or
+  tidy files there.
 - **Packages**, and the reports the book's packages add under
   **Reports**, which only this page has (see below).
 - **Sync**, which only this page has, for a book linked to the cloud (see
   [Sync a book](#sync-a-book)).
-- **Book settings**, which here shows the book's folder, with a button that
-  opens it in Finder or File Explorer, the **Work on this book with your AI**
-  card, and whether the book has a cloud copy. The web app's book settings
-  (**Book access**, **Inbound email**, **Posting approval**) belong to the cloud
-  copy and stay there.
+- **Book settings**, which here starts with **About this book**: what the
+  book's settings files say, in words. That's the book's currency, fiscal year
+  and drafts; whether the year is closed and whether posting needs approval
+  (both as of the last sync); whether lines must use the chart's accounts;
+  units; opening inventory; packages, the settings they declare and the values
+  they keep; other settings in `config/book.yaml`; last year's figures; and the
+  categorization rules your AI suggests accounts from. Below it are the book's
+  folder, with a button that opens it in Finder or File Explorer, the **Work on
+  this book with your AI** card, and whether the book has a cloud copy. The web
+  app's book settings (**Book access**, **Inbound email**, **Posting
+  approval**) belong to the cloud copy and stay there.
 - **Dashboard** and **Net Worth** across books, when the folder holds more than
   one. They include every book in the folder.
 
 When you or your AI change a file, the page updates within a few seconds. There
 is no **Run aggregation** step. As everywhere, reports count posted entries
-only.
+only; on this page, **Include drafts** on a report counts drafts too, as
+`iris report --include-drafts` does, and says so while it's on. **Journals**
+shows each entry's tags, and searching the list finds them; in the journal
+layout, a line in a unit shows its quantity.
 
 Screens that need the cloud copy aren't here: **Activity**, deleted journals,
 **Year-end** and an entry's **History**. Use the web app for those.
 
 The **help** icon at the top right opens this page of the manual on
 irisbooks.io, in your browser. Everything else on the page works offline.
+
+## Fixed assets
+
+**Fixed assets**, under **Journals** in the sidebar, lists the assets in the
+book's `assets/` folder with the figures `iris asset schedule` gives: when each
+was acquired, its method and useful life, its cost, and its book value at the
+start of the fiscal year, this year's depreciation and its book value at the
+end. Above the list, the year is rolled forward over every asset: opening book
+value, plus what was acquired, less depreciation and the book value of what was
+sold or scrapped, equals the closing book value. **Booked** says whether this
+year's depreciation has its draft yet, and links to it.
+
+Choose an asset to see its file in words, this year's figures, how its schedule
+was calculated, its whole schedule by fiscal year, any other fields it carries
+and the checks on it. A schedule recorded by a package names the package and the
+inputs it ran with, and says whether working it out again today still matches.
+
+**Propose FY*nnnn* depreciation** does what `iris asset depreciate` does for
+the whole year: it shows one draft per asset, dated the fiscal year's last day,
+and writes nothing until you choose **Write *n* drafts**. The drafts then wait in **Journals**
+to be posted. If the files change after the preview, writing is refused and the
+preview shown again. Nothing is proposed while an asset has an error, in a
+sealed year, or in a year that already has monthly depreciation drafts; the page
+says which. Add or change an asset by editing its file, or ask your AI.
+
+## An entry's page
+
+Choose an entry in **Journals** to see it as its file has it. Each line shows
+its account (choose it to open the account in **Chart of Accounts**), its
+amount and description, and for a line in a unit, its quantity, unit and lot.
+Under a line are the other fields it carries. Each shows its value, the words a
+package gives for a value it lists, and the package that declares the field; a
+field no package declares is shown as written. A field a package worked out
+has **How it was worked out**: the package and preparation point that filled
+it, the version, and the inputs and parameters it used, which `iris validate`
+works out again from those. The entry's text is formatted, and a `[[name]]` in
+it opens the entry, fixed asset or note it names. Fields the entry itself
+carries beyond its date, payee, status, tags, documents and lines are listed
+under **Other fields on this entry** the same way. **Checks on this entry**
+lists its findings, and **Source for review** shows the file itself.
+
+## Checks
+
+**Checks**, under each book's **Overview** in the sidebar, lists everything
+`iris validate` finds in the book: iris's own checks, such as an account missing
+from the chart of accounts, and the rules and suggestions of the book's
+packages. These are the same findings, in the same words, that your AI gets
+from `iris validate`. The number beside **Checks** counts the errors, or the
+warnings when there are none.
+
+Each finding names the entry or file it's about (choose it to open it), says
+which check raised it (**iris**, a package by its name, or **This book's own
+packages** for definitions in `config/overlays/`), and gives its code. Narrow the
+list by severity (**Errors**, **Warnings**, **Suggestions**) or by where the
+findings are. An entry's own page lists its findings under **Checks on this
+entry**, posted entries and entries in a sealed year included.
+
+Below the findings, or in their place when there are none, **What was
+checked** shows the pass's work: when it ran and the last file change it came
+after; what it read (entries, lines, cited documents, accounts, fixed assets,
+recorded figures, balance checks); iris's own guarantees, such as every entry
+balancing and every cited document being in `raw/`, each with how many records
+it covered; the rules and suggestions each package ran; and the balance checks,
+recorded figures and depreciation schedules it worked out again from their
+recorded inputs, each matching or not. `iris validate --json` reports the same
+under `checked`.
+
+To fix a finding, edit the file, or ask your AI: when Claude Code or Codex is
+installed, **Fix with Claude Code** (or **Fix with Codex**) starts a session in
+the book's folder with a first message about the findings. Suggestions a
+package can fill in (a value it derives) can be recorded here: **Review
+suggestions** shows each value and the line it goes on, and **Record** writes
+exactly those, as `iris validate --apply` does; an entry's page offers its own
+(`--apply --file`). A suggestion on an entry in a closed year, or on a posted
+entry while posting needs approval, is shown but left for the files. If the
+files change after the review, recording is refused and the review shown again.
+
+## Chart of accounts
+
+**Chart of Accounts** lists the accounts in `config/chart-of-accounts.yaml` in
+the file's order, grouped by type, with each sub-account indented under the
+account it belongs to. Each account shows its code, its description, the
+section the statements place it in, and its balance, counting posted entries as
+**Trial Balance** does, on today's date or the fiscal year's last day if that's
+earlier. Each type shows its total. Short labels say what else the file sets: an
+account deducted from another, a cash account, the owner's own money, the
+account year-end closes the year's profit into, other names journals may use,
+the date an account stopped being used, and what the book's packages keep for
+the account, such as a package setting that names it.
+
+Choose an account to read the same in sentences under **About this account**,
+above its ledger for the fiscal year so far. **Open in the general ledger, with
+filters** opens it in **General Ledger**, where you can change the dates. The
+web app's **Chart of Accounts** shows the same; what packages keep for an
+account is on this page only. To change an account, edit the file, or ask your
+AI.
+
+## Balance checks
+
+**Balance checks**, under **Reports**, compares each balance saved in
+`config/balance-assertions.yaml`, read off a statement or a count, with what
+the books say on that date: the balance observed, the balance recorded and the
+difference. Entries can balance and still leave an account wrong, and this is
+where that shows. Each check also says whether its document is still the one
+the balance was read from; choose the document to open it, or the account to
+open its ledger up to that date. These are the results `iris reconcile`
+reports, and `iris validate` counts a failed check as an error.
+
+## Filings
+
+**Filings**, under **Reports**, lists every set of figures recorded under
+`filings/`: what it is, its period, when it was recorded, and its figures.
+Each says whether the book still gives the same figures, as `iris validate`
+finds when it works them out again from the journals. **How it was recorded**
+shows the package and version that recorded them, the recipe and the
+parameters it ran with. Records of a package the book no longer uses are
+listed too. **Open the report** opens a package report the book still has.
+
+Below them, **Documents your AI prepared** lists the files in `compiled/`, such
+as a filled-in return. Choose one to read it here. These files stay on this
+computer and aren't synced.
 
 ## Posting drafts
 
@@ -1831,11 +2143,16 @@ then post the correction. The posted entry stays exactly as it was.
 
 ## Packages
 
-**Packages** lists the [packages](https://irisbooks.io/docs/en/concepts/#region-rules-packages) this book
+**Packages** lists the [packages](https://irisbooks.io/docs/en/packages/) this book
 keeps a copy of, grouped as common or by region, above the **Core checks** that
 always run. A package that needs another is shown under it. Choose one to see
 what it adds to the book: checks, calculations, suggested values, completions,
-fields, tasks and guides, and the package's own notes.
+inventory policies (how it allocates cost when a holding is sold or used up),
+fields, tasks and guides, and the package's own notes. Each task says what it
+covers and what it leaves to your judgment, and each guide opens in full: the
+same text your AI reads. The book's own packages in `config/overlays/` are
+listed above, and once you trust them on this computer, **Show what it defines**
+lists their definitions the same way.
 
 To turn a package on or off, use its switch or **Turn on** / **Turn off**. The
 page first shows what would change: the packages that go with it (a package
@@ -2362,7 +2679,8 @@ Liabilities affect the Net Worth headline; they are not acquisition cost.
 Accounts marked `owner: true` and their descendants are excluded.
 
 The **Settings** tab chooses included books. Each annual book contributes only
-within its own fiscal year. `iris yearend` carries complete opening lots and
+within its own fiscal year. **Books not counted** lists the included books the
+figure leaves out at its date, because their year has ended or hasn't started. `iris yearend` carries complete opening lots and
 costs into the next book, which works independently. Include earlier books for
 their historical periods; missing years remain blank. The year boundary adds
 no purchase or deposit.
@@ -2414,23 +2732,26 @@ available. These figures are a best-effort portfolio view.
 ## Journals
 
 **Journals** is your transaction list. Each row shows the date, a
-**description** (the first line of the entry's narrative body), the
-counterparty, the amount and the status. On a phone, each entry is a card
+**description** (the first line of the entry's narrative body) with the
+entry's tags, the counterparty, the amount and the status. On a phone, each entry is a card
 and the filters fold behind a **Filters** button. From here you:
 
-- **Filter and search** — by date range, counterparty/payee, free text,
-  status (posted / draft / closed / …), and amount
+- **Filter and search** — by date range, counterparty/payee, free text
+  (which also finds tags), status (posted / draft / closed / …), and amount
   (equals / greater / less).
 - **Export** the filtered list to CSV.
 - **Switch to Journal book** to read the entries the way a paper journal
   book lays them out: posted entries only (a draft isn't in the book yet),
   oldest first, each entry's lines inline with the debit account and amount
   beside the credit account and amount, a line's own memo or else the entry's
-  description, and the counterparty; totals at the end once every entry in
-  the period is loaded. It prints, and its CSV has the same rows.
+  description, and the counterparty, with a line's quantity when it's in a
+  unit; totals at the end once every entry in the period is loaded. It prints,
+  and its CSV has the same rows.
 - **Open an entry** to see its full detail: date, counterparty, status, tags,
   attached source documents (click through to the document), the line-item
-  table with debits/credits and totals, and the narrative body.
+  table with debits/credits, each line's quantity, unit and lot, totals, and
+  the narrative body, formatted. Each line's account opens on **Chart of
+  Accounts**.
 - **Approve a draft** — read the **Source for review** on its detail page, then
   choose **Post**. For several, **Review and post** first displays each selected
   source; then choose **Post these journals**. Approval binds those exact
@@ -2515,8 +2836,8 @@ on the unusual side.
   receipts and payments by operating, investing and financing activity,
   entries it can't place (unclassified), and cash at the end. A chart without
   sections lists receipts and payments by account instead, in one list. It
-  follows the accounts the chart marks as cash; without one, it says what to
-  mark.
+  follows the accounts the chart marks as cash and names them under the
+  statement; without one, it says what to mark.
 
 Reports open on the book's fiscal year (`fiscal_year` in `config/book.yaml`),
 from its first day to today, clamped to the year's first or last day when
@@ -2530,10 +2851,14 @@ draft entries exist that aren't counted yet.
 
 ## Accounts
 
-The **Accounts** page shows your chart of accounts grouped by type (asset /
-liability / equity / income / expense). Click any account to open its ledger
-for the fiscal year you are working in, up to today (or a custom range), with
-opening balance when a date filter is applied.
+The **Chart of Accounts** page lists your chart of accounts in the file's order,
+grouped by type (asset / liability / equity / income / expense), with each
+sub-account indented under its parent. Each account shows its code,
+description, section on the statements and balance, and each type its total.
+Click any account to see what the chart says about it and its ledger for the
+fiscal year you are working in, up to today, with the opening balance.
+**Open in the general ledger, with filters** opens it in **General Ledger**,
+where you can choose another range.
 
 ## Files
 
@@ -3105,7 +3430,7 @@ accountant, or an auditor:
 | --- | --- | --- |
 | **Correction/deletion history** | The server records every change to every file, deletions included — who changed it, when, and what it was before | `iris api history`; the web app **Activity** timeline and per-journal **History** panel (cloud) |
 | **Search** | Find journals by date, amount, and counterparty, in any combination — and by status, account, or tag | `iris search`; the filters on the web app **Journals** page |
-| **Ledger ↔ journal** | Every ledger row names the journal file it came from | `iris report ledger`; the web app **Accounts** ledger |
+| **Ledger ↔ journal** | Every ledger row names the journal file it came from | `iris report ledger`; the web app's **Chart of Accounts** ledger |
 | **Journal ↔ source document** | Every journal cites its receipts, invoices, and statements, and you can walk that link both ways | `iris references <path>`; the **Cited by** panel on the **Files** screen |
 
 The ledger link comes from the design rather than from a separate feature.
@@ -3141,7 +3466,7 @@ the book folder and of its record from `iris api history --all --json`
 The engine handles the universal, stable parts: double-entry math, the fields
 recorded on each line, totals and data exports. Regional rules — tax
 classifications, depreciation methods, the figures a return needs — come only
-from the [packages](https://irisbooks.io/docs/en/overlays/) your book selects. Where the catalog has packages
+from the [packages](https://github.com/irisbooks/overlays/blob/main/README.md) your book selects. Where the catalog has packages
 for your region, its region guide there says which to select and what they
 leave to you; a book whose region has none gets the universal checks only.
 
@@ -3607,12 +3932,12 @@ existence, date consistency, status values, and the rules of the packages the
 book selected.
 
 ```bash
-iris validate [--v] [--json] [--apply] [path]
+iris validate [--v] [--json] [--apply [--file PATH]] [path]
 ```
 
 `--apply` records the values the selected packages derive for you — reported as
 hints, such as a tax amount a package computes for a line — into the files,
-then validates again.
+then validates again. `--file PATH` (book-relative) records only that file's.
 
 Package checks share input, execution and output limits across the entire Book.
 If a limit is reached, `overlay.checks-incomplete` is an error and `--apply`
@@ -3628,19 +3953,35 @@ on errors.
 ```text
 { book, bookOk, chartOk, journals, assets, notes,
   errors, warnings, hints, ok,
-  issues[{ severity, file, code?, message }] }
+  issues[{ severity, file, code?, message, references?, source?, recordable? }],
+  checked{ lines, citations, accounts, closedAccounts, filings,
+           holds[{ id, of, unit, failing }],
+           packages[{ source, pin?, rules, suggestions, targets[], found }],
+           reproduced[{ kind, file, ok, … }] } }
 ```
+
+`checked` says what the pass did, so a clean result shows its work. `holds`
+lists iris's own guarantees (`balanced`, `accounts`, `documents`, `months`,
+`closed`, `chart`): `of` records were checked, in `unit`, and `failing` of them
+have a finding that breaks it. `packages` lists each package whose rules or
+suggestions ran, the records they run on, and how many findings it raised.
+`reproduced` lists each balance check (`assertion`), recorded figures
+(`filing`) and depreciation schedule (`schedule`) worked out again, with `ok`
+when it matched.
 
 `code` is a stable catalogue key — `journal.date-required`,
 `chart.alias-shadow-path`, `asset.ikkatsu-cost-range`, and so on. Branch on it
 rather than on `message`, which is translated. `ok` is `errors == 0`; warnings
-and hints affect neither `ok` nor the exit code.
+and hints affect neither `ok` nor the exit code. `source` names the package that
+raised a finding, or `book` for the book's own definitions in `config/overlays/`;
+iris's own checks have none. `recordable` marks a suggestion `--apply` records. The local MCP tool `validate` and the **Checks**
+screen of `iris view` give the same findings in the same shape.
 
 ### iris journal complete
 
 Preview completion of an existing journal, draft or posted, using the
 completions of the book's selected packages. Leave an amount you want
-calculated as `null`; the [package docs](https://irisbooks.io/docs/en/overlays/) describe what each package
+calculated as `null`; the [package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each package
 completes.
 
 ```bash
@@ -3816,9 +4157,14 @@ would write and changes nothing; `--apply` writes them. It never posts or
 syncs.
 
 With `--json`, `schedule` prints `asOf`, `currency` and `assets` (each with
-cost, opening, period and closing book values and accumulated depreciation as
-decimal strings) for the book's fiscal year, from `periodStart` to `asOf`, plus
-`fiscalYear`.
+its `file`, cost, opening, period and closing book values and accumulated
+depreciation as decimal strings, `disposed` with the disposal date when it was
+sold or scrapped, and `booked` with the year's depreciation drafts and their
+status once `depreciate` wrote them) for the book's fiscal year, from
+`periodStart` to `asOf`, plus `fiscalYear` and `totals`: the year rolled
+forward over every asset (`openingBookValue` + `acquired` − `depreciation` −
+`disposedBookValue` = `closingBookValue`). The **Fixed assets** screen of
+`iris view` shows the same figures.
 `depreciate` prints `cadence`, `fiscalYear`, `date`, `currency`, `applied`
 (whether the drafts were written), the `proposals` (`path`, `asset`, `amount`),
 those `skipped` because they already exist, the `noActivity` count and any
@@ -4530,6 +4876,11 @@ iris diff                # list all pending changes
 iris diff <relpath>      # line-level diff for one file
 iris diff --paths        # names + kind only
 ```
+
+The list also names unresolved sync conflicts. The file itself holds the
+server's version, so it shows no change while your version waits in its
+`.conflicted` sidecar; `iris sync` refuses to run until each one is resolved
+(see `iris conflicts` below). `--json` lists them as `conflicts`.
 
 ### iris conflicts
 
@@ -5324,24 +5675,22 @@ iris docs cli-reference --section iris-sync     # one section + its subsections
 iris docs --json cli-reference --section iris-sync
 ```
 
-The manual is region-agnostic. Regional rules are documented by the packages,
-listed after the chapters as a separate group: `region/<cc>` is a region guide
-(which of the region's packages to select and what they leave to you), and
-`overlay/<id>` is a package's README and English guides. Each such topic starts
-by saying it is a package topic and names the exact package version. A package
-this executable doesn't carry has a short topic from the package index it was
-built with: what the package does, its newest version and the command that adds
-it to a Book. Its README and guides arrive with that download. A Book runs the
-versions it pins, which may differ; read those with `iris overlay guide`.
+The manual is region-agnostic. Regional rules are documented by the packages
+themselves, in the [packages repository](https://github.com/irisbooks/overlays/blob/main/README.md). After the chapters,
+`package-list` lists the packages in the package index this executable was
+built with: each package's newest version, what it does, whether it comes with
+`iris` or downloads when added, and the address of its documentation. The
+complete and latest list is in the repository. A package ID, or a topic shaped
+`overlay/<id>` or `region/<cc>`, exits 2 with that address. A book runs the
+versions it pins; read their guides with `iris overlay guide`.
 
 Flags may precede or follow the topic. A topic returns its section outline by
 default; `--list` explicitly requests the same outline. `--section` reads one
 section and its children; `--full` explicitly reads the chapter. These modes
 cannot be combined. Topic/section lists include word counts. JSON includes
 `version`, `source: "bundled"`, `language: "en"`, `words`, and `topics`,
-`sections` or `markdown` according to the request. Each topic has `kind`
-(`manual` or `overlay`); `overlay` topics add `region` and, for a package, its
-`pin`. Unknown selectors
+`sections` or `markdown` according to the request. Each topic has `kind`:
+`manual` for a chapter, `overlay` for the package list. Unknown selectors
 exit 2 with discovery guidance; they never fall back to the full manual.
 Use `iris <command> --help` for invocation details and current online docs for
 changing cloud access/authorization. Docs are reference, not permission to act.
@@ -5752,7 +6101,7 @@ one from the fiscal year, journal path and original line index within this book�
 inventory. Changing the book’s cloud ID does not change that lot ID.
 
 An opening can also hold `allocation_cost` and `allocation_policy`. A
-package's inventory policy writes them, and its [docs](https://irisbooks.io/docs/en/overlays/) describe them.
+package's inventory policy writes them, and its [docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe them.
 They never replace acquisition cost or recorded carrying value.
 
 For assistants: never replace a recorded carrying value or acquisition cost
@@ -5790,7 +6139,7 @@ book-layer compatibility and settings before showing the proposed pins.
 the latest release of every pinned member together.
 
 The function catalog holds common functions and each region's functions; the
-[package docs](https://irisbooks.io/docs/en/overlays/) describe what each does and list its versions and
+[package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each does and list its versions and
 dependencies.
 Categories only organize the catalog for browsing and distribution; you cannot
 switch a whole category on or off.
@@ -6021,7 +6370,7 @@ there so the entry links its evidence rather than only mentioning it.
 **Package fields on a line.** A selected package can define fields on journal
 lines, such as a tax classification block. iris keeps them on the file, and the
 package's rules check them. `iris overlay list --json` lists each field with its
-accepted values; the package's page under [Packages](https://irisbooks.io/docs/en/overlays/) explains them.
+accepted values; the package's page under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explains them.
 
 For assistants: `closed` is derived, never written to frontmatter, and never
 a value of `status`. A journal dated in a sealed fiscal year keeps its stored
@@ -6105,7 +6454,7 @@ account. Ordinary validation and approved reports use the recorded ledger;
 computed comparisons stay unapproved.
 
 A journal amount left as `null` is filled in only by a selected package's
-completion; the [package docs](https://irisbooks.io/docs/en/overlays/) describe what each package completes
+completion; the [package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each package completes
 and the inputs it needs. Preview and apply a completion with
 [`iris journal complete`](https://irisbooks.io/docs/en/cli-reference/#iris-journal-complete).
 
@@ -6964,7 +7313,7 @@ value is JPY 1,054,000, with the same quantities and acquisition costs.
 for repeated purchases, tax-advantaged accounts — is regional; a generic FIFO
 or moving-average label is not a tax determination, and a unit symbol, a note
 or a successful validation does not establish an account's tax status. See
-your region's guide under [Packages](https://irisbooks.io/docs/en/overlays/). Tax-return mapping and
+your region's guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md). Tax-return mapping and
 automatic product/regime classification remain outside this management example.
 
 ## Business/private expense allocation
@@ -6974,7 +7323,7 @@ business fraction. It returns exact amounts without changing files or posting
 entries. Confirm the basis and treatment first; an account name cannot establish
 a business percentage. Tax law may require records that distinguish the
 business portion of household-related costs; your region's guide under
-[Packages](https://irisbooks.io/docs/en/overlays/) says where.
+[Packages](https://github.com/irisbooks/overlays/blob/main/README.md) says where.
 The 1/4 fraction below is a synthetic owner-reviewed example, not a recommended rate.
 
 Save this request as `raw/allocation-jan.json`:
@@ -7414,7 +7763,7 @@ It does not select a latest ratio or invent proration. Obtain separately
 evidenced charge amounts for each period before calculating; the example does
 not establish a deductible percentage, legal expense allocation or tax-return
 mapping. For your region's evidence requirements, see its guide under
-[Packages](https://irisbooks.io/docs/en/overlays/). Reversals must retain the original rounded shares. To correct an old
+[Packages](https://github.com/irisbooks/overlays/blob/main/README.md). Reversals must retain the original rounded shares. To correct an old
 source, make a separate correction, review it, and keep the source's original
 identity.
 
@@ -7606,7 +7955,7 @@ counterparty bank movement, premature settlement and a repeated payout.
 Real agreements can assign different rights; do not copy these assumptions
 into a sole-tenant, business, disputed or otherwise different arrangement.
 For your region's model agreements and other reference material, see its
-guide under [Packages](https://irisbooks.io/docs/en/overlays/).
+guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md).
 
 See also: [Core concepts](https://irisbooks.io/docs/en/concepts/) ·
 [CLI command reference](https://irisbooks.io/docs/en/cli-reference/).
@@ -7635,7 +7984,7 @@ it's the fastest way to learn what's wrong.
   frontmatter. The error names the file.
 - **Package rules** — a check from a package your book selected, such as a
   field with a value the package doesn't accept. The message names the rule;
-  the package's docs under [Packages](https://irisbooks.io/docs/en/overlays/) explain its fields.
+  the package's docs under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explain its fields.
 
 Fix and re-run. Your AI assistant can do this loop for you.
 
@@ -7867,7 +8216,7 @@ Almost always a sync gap or a status difference:
   (drafts vs posted) or what sync does.
 - Check the in-book `notes/open-questions.md` — your AI files ambiguous items
   there.
-- For your region's tax rules, see its guide under [Packages](https://irisbooks.io/docs/en/overlays/);
+- For your region's tax rules, see its guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md);
   your AI verifies volatile values (rates, tables, form layouts) against the
   tax authority's current pages.
 - Still stuck after that? Ask in the
