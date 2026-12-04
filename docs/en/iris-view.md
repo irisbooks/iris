@@ -154,7 +154,9 @@ calculated by `iris` from your files:
 - **Fixed assets** (see below), which only this page has.
 - The five reports: **General Ledger**, **Trial Balance**, **Profit & Loss**,
   **Balance Sheet** and **Monthly Trend**.
-- **Balance checks** and **Filings** (see below), which only this page has.
+- **Balance checks**, **Filings** and **Grouped Totals** (see below), which only
+  this page has.
+- **Next Year**, which only this page has (see below).
 - **Chart of Accounts** (see below).
 - **Files** and **Notes**. On both, **Open this folder in Finder** (File
   Explorer on Windows) opens the book's `raw/` or `notes/` folder, to add or
@@ -206,12 +208,15 @@ was calculated, its whole schedule by fiscal year, any other fields it carries
 and the checks on it. A schedule recorded by a package names the package and the
 inputs it ran with, and says whether working it out again today still matches.
 
-**Propose FY*nnnn* depreciation** does what `iris asset depreciate` does for
-the whole year: it shows one draft per asset, dated the fiscal year's last day,
-and writes nothing until you choose **Write *n* drafts**. The drafts then wait in **Journals**
-to be posted. If the files change after the preview, writing is refused and the
-preview shown again. Nothing is proposed while an asset has an error, in a
-sealed year, or in a year that already has monthly depreciation drafts; the page
+**Propose FY*nnnn* depreciation** does what `iris asset depreciate` does. Under
+**Period**, choose the whole year for one draft per asset dated the fiscal
+year's last day, or one of the year's months for that month's draft per asset,
+dated the month's last day. It writes nothing until you choose
+**Write *n* drafts**. The drafts then wait in **Journals** to be posted. If the
+files change after the preview, writing is refused and the preview shown again.
+A year is depreciated once or month by month, not both: when the year already
+has entries of the other kind, the page lists them instead of proposing.
+Nothing is proposed while an asset has an error or in a sealed year; the page
 says which. Add or change an asset by editing its file, or ask your AI.
 
 ## An entry's page
@@ -310,6 +315,29 @@ listed too. **Open the report** opens a package report the book still has.
 Below them, **Documents your AI prepared** lists the files in `compiled/`, such
 as a filled-in return. Choose one to read it here. These files stay on this
 computer and aren't synced.
+
+## Grouped totals
+
+**Grouped Totals**, under **Reports**, adds up every line in a period by what
+you choose: account, payee, month, unit, or any other field the lines carry.
+Choose a second and a third key to split each group further. Each row gives
+its debits, its credits, the net (debits less credits) and how many lines it
+counts; lines with no value for a key are grouped as **(none)**, so nothing
+drops out of the total. Choose an account to open its ledger for the same
+period. **Include drafts**, **Print** and **Download CSV** work as on the
+other reports. These are the figures `iris report sum` gives.
+
+## Next year's book
+
+**Next Year**, under **Manage**, shows what `iris yearend` would do before you
+run it: the folder of the next year's book, and whether it is created or
+brought up to date; the opening balances it would write there, account by
+account; the entries already dated in the next year, which move to its book;
+and this year's drafts, which the opening balances leave out. For a book
+linked to the cloud it also says what happens there. If the next year's book
+can't be made yet, the page says why. The page changes nothing: to go ahead,
+run the command it shows, or ask your AI. See
+[Records, history and year-end](records-and-year-end.md).
 
 ## Posting drafts
 

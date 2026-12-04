@@ -484,7 +484,9 @@ source and uses those same hashes. A changed file requires a fresh review;
 approval never fetches and posts an unseen replacement. Ordinary browser record
 creation, editing, deletion and recovery are unavailable. Make corrections in a
 local client under the owner's posting policy.
-Validates each file is non-empty and balanced first. A journal dated inside a
+Checks each file first: it must have lines, balance, and use only accounts
+listed in the chart of accounts. A file that fails stays a draft, and the
+message names the line. A journal dated inside a
 sealed fiscal year is refused (*"FY \<n\> is sealed (closed period) — run
 `iris reopen` to amend it, then re-seal"*).
 
@@ -908,6 +910,8 @@ visible rather than dropped. `--from/--to` take arbitrary inclusive dates.
 over; `pl` and `sum` run from the year's first day to that same date (today, or the
 year's last day once the year is over). So last
 year's book, opened in February to file its return, shows last year in full.
+A book whose year hasn't begun yet reads as of that year's first day, so next
+year's book shows its opening balances.
 Give only `--to` and the range starts on
 the first day of that date's fiscal year; give only `--from` and it runs
 through today. An entry dated after today stays out until its date arrives.

@@ -187,7 +187,11 @@ Accounts marked `owner: true` and their descendants are excluded.
 
 The **Settings** tab chooses included books. Each annual book contributes only
 within its own fiscal year. **Books not counted** lists the included books the
-figure leaves out at its date, because their year has ended or hasn't started. `iris yearend` carries complete opening lots and
+figure leaves out at its date, because their year has ended or hasn't started.
+It also lists a book that couldn't be counted, with what to do: a book whose
+files aren't in the cloud yet (sync it), one the cloud was still reading (run
+aggregation again in a few minutes), or one with a file that can't be read
+(fix the file named, then sync). The other books stay counted. `iris yearend` carries complete opening lots and
 costs into the next book, which works independently. Include earlier books for
 their historical periods; missing years remain blank. The year boundary adds
 no purchase or deposit.
@@ -202,7 +206,9 @@ book value and show a coverage warning. Missing acquisition basis or disposal
 policy leaves cost blank; book-value revaluations do not become acquisition cost.
 The chart samples weekly and includes the selected endpoint. Expand the date/value
 table for exact displayed observations, or download the DuckDB file for your own
-SQL and pivot analysis. Acquisition cost uses the posted ledger.
+SQL and pivot analysis. The remote connector's `get_networth_download` links
+the same file; `iris analytics export` builds one from your local book folders.
+Acquisition cost uses the posted ledger.
 
 Expand **Additional fields** to inspect saved journal-line, asset or book-setting
 values in this report. Choose a record type, then use **Find fields** to list

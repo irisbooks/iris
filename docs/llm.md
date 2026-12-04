@@ -1908,7 +1908,9 @@ calculated by `iris` from your files:
 - **Fixed assets** (see below), which only this page has.
 - The five reports: **General Ledger**, **Trial Balance**, **Profit & Loss**,
   **Balance Sheet** and **Monthly Trend**.
-- **Balance checks** and **Filings** (see below), which only this page has.
+- **Balance checks**, **Filings** and **Grouped Totals** (see below), which only
+  this page has.
+- **Next Year**, which only this page has (see below).
 - **Chart of Accounts** (see below).
 - **Files** and **Notes**. On both, **Open this folder in Finder** (File
   Explorer on Windows) opens the book's `raw/` or `notes/` folder, to add or
@@ -1960,12 +1962,15 @@ was calculated, its whole schedule by fiscal year, any other fields it carries
 and the checks on it. A schedule recorded by a package names the package and the
 inputs it ran with, and says whether working it out again today still matches.
 
-**Propose FY*nnnn* depreciation** does what `iris asset depreciate` does for
-the whole year: it shows one draft per asset, dated the fiscal year's last day,
-and writes nothing until you choose **Write *n* drafts**. The drafts then wait in **Journals**
-to be posted. If the files change after the preview, writing is refused and the
-preview shown again. Nothing is proposed while an asset has an error, in a
-sealed year, or in a year that already has monthly depreciation drafts; the page
+**Propose FY*nnnn* depreciation** does what `iris asset depreciate` does. Under
+**Period**, choose the whole year for one draft per asset dated the fiscal
+year's last day, or one of the year's months for that month's draft per asset,
+dated the month's last day. It writes nothing until you choose
+**Write *n* drafts**. The drafts then wait in **Journals** to be posted. If the
+files change after the preview, writing is refused and the preview shown again.
+A year is depreciated once or month by month, not both: when the year already
+has entries of the other kind, the page lists them instead of proposing.
+Nothing is proposed while an asset has an error or in a sealed year; the page
 says which. Add or change an asset by editing its file, or ask your AI.
 
 ## An entry's page
@@ -2064,6 +2069,29 @@ listed too. **Open the report** opens a package report the book still has.
 Below them, **Documents your AI prepared** lists the files in `compiled/`, such
 as a filled-in return. Choose one to read it here. These files stay on this
 computer and aren't synced.
+
+## Grouped totals
+
+**Grouped Totals**, under **Reports**, adds up every line in a period by what
+you choose: account, payee, month, unit, or any other field the lines carry.
+Choose a second and a third key to split each group further. Each row gives
+its debits, its credits, the net (debits less credits) and how many lines it
+counts; lines with no value for a key are grouped as **(none)**, so nothing
+drops out of the total. Choose an account to open its ledger for the same
+period. **Include drafts**, **Print** and **Download CSV** work as on the
+other reports. These are the figures `iris report sum` gives.
+
+## Next year's book
+
+**Next Year**, under **Manage**, shows what `iris yearend` would do before you
+run it: the folder of the next year's book, and whether it is created or
+brought up to date; the opening balances it would write there, account by
+account; the entries already dated in the next year, which move to its book;
+and this year's drafts, which the opening balances leave out. For a book
+linked to the cloud it also says what happens there. If the next year's book
+can't be made yet, the page says why. The page changes nothing: to go ahead,
+run the command it shows, or ask your AI. See
+[Records, history and year-end](https://irisbooks.io/docs/en/records-and-year-end/).
 
 ## Posting drafts
 
@@ -2680,7 +2708,11 @@ Accounts marked `owner: true` and their descendants are excluded.
 
 The **Settings** tab chooses included books. Each annual book contributes only
 within its own fiscal year. **Books not counted** lists the included books the
-figure leaves out at its date, because their year has ended or hasn't started. `iris yearend` carries complete opening lots and
+figure leaves out at its date, because their year has ended or hasn't started.
+It also lists a book that couldn't be counted, with what to do: a book whose
+files aren't in the cloud yet (sync it), one the cloud was still reading (run
+aggregation again in a few minutes), or one with a file that can't be read
+(fix the file named, then sync). The other books stay counted. `iris yearend` carries complete opening lots and
 costs into the next book, which works independently. Include earlier books for
 their historical periods; missing years remain blank. The year boundary adds
 no purchase or deposit.
@@ -2695,7 +2727,9 @@ book value and show a coverage warning. Missing acquisition basis or disposal
 policy leaves cost blank; book-value revaluations do not become acquisition cost.
 The chart samples weekly and includes the selected endpoint. Expand the date/value
 table for exact displayed observations, or download the DuckDB file for your own
-SQL and pivot analysis. Acquisition cost uses the posted ledger.
+SQL and pivot analysis. The remote connector's `get_networth_download` links
+the same file; `iris analytics export` builds one from your local book folders.
+Acquisition cost uses the posted ledger.
 
 Expand **Additional fields** to inspect saved journal-line, asset or book-setting
 values in this report. Choose a record type, then use **Find fields** to list
@@ -3316,6 +3350,16 @@ Nothing you change on the connector affects them.
   the reporting date of its aggregation, and holdings use today. Net Worth's
   `diagnostics` name positions on the unusual side (`UNUSUAL_SIGN`), contra
   accounts aside.
+- **Download Net Worth as a DuckDB file** — `get_networth_download` returns a
+  link to the Net Worth DuckDB file the web app's Net Worth page offers, for
+  SQL and pivot analysis. Open the link within 5 minutes (`expiresAt`); ask
+  again for a fresh one. Alongside the link, the assistant learns which books
+  the file covers and which it leaves out (with the reason), how amounts are
+  stored (whole numbers in the currency's smallest unit, which it converts
+  before quoting), the tables and example queries, so it can write queries for
+  you. The file covers every book included in Net Worth, so a connection
+  limited to some books gets no link. `snapshot.status: "refreshing"` means a
+  newer file is being made; ask again shortly for it.
 - **Look up what the book's packages define** — `get_book_context` lists the
   packages the book selects, with their tasks, fields, guides and examples; pass
   a package and a task, field, guide or example to read one. It is reference
@@ -4067,7 +4111,9 @@ source and uses those same hashes. A changed file requires a fresh review;
 approval never fetches and posts an unseen replacement. Ordinary browser record
 creation, editing, deletion and recovery are unavailable. Make corrections in a
 local client under the owner's posting policy.
-Validates each file is non-empty and balanced first. A journal dated inside a
+Checks each file first: it must have lines, balance, and use only accounts
+listed in the chart of accounts. A file that fails stays a draft, and the
+message names the line. A journal dated inside a
 sealed fiscal year is refused (*"FY \<n\> is sealed (closed period) — run
 `iris reopen` to amend it, then re-seal"*).
 
@@ -4498,6 +4544,8 @@ visible rather than dropped. `--from/--to` take arbitrary inclusive dates.
 over; `pl` and `sum` run from the year's first day to that same date (today, or the
 year's last day once the year is over). So last
 year's book, opened in February to file its return, shows last year in full.
+A book whose year hasn't begun yet reads as of that year's first day, so next
+year's book shows its opening balances.
 Give only `--to` and the range starts on
 the first day of that date's fiscal year; give only `--from` and it runs
 through today. An entry dated after today stays out until its date arrives.
@@ -5009,7 +5057,9 @@ scrape a licensed market-data feed such as JPX/TSE. Net Worth values units at
 recorded prices (`basis: price`) and everything else at book value
 (`basis: book`). A book counts only inside its own fiscal year; `excluded`
 lists the others with `year_ended` / `year_not_started`, and after a year ends
-`iris yearend` brings the business back in. Resolve a price conflict only with
+`iris yearend` brings the business back in. A book listed as `unreadable`
+couldn't be read (`detail` says what failed); the other books are still
+counted, so tell the user the total leaves that book out and fix the file named. `not_synced` means the book's files aren't in the cloud (run `iris sync` in its folder); `catching_up` means the cloud was still reading them (run aggregation in the web app again in a few minutes). Resolve a price conflict only with
 the user's choice.
 
 #### Prices and settings for a folder of books

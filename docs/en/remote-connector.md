@@ -80,6 +80,16 @@ Nothing you change on the connector affects them.
   the reporting date of its aggregation, and holdings use today. Net Worth's
   `diagnostics` name positions on the unusual side (`UNUSUAL_SIGN`), contra
   accounts aside.
+- **Download Net Worth as a DuckDB file** — `get_networth_download` returns a
+  link to the Net Worth DuckDB file the web app's Net Worth page offers, for
+  SQL and pivot analysis. Open the link within 5 minutes (`expiresAt`); ask
+  again for a fresh one. Alongside the link, the assistant learns which books
+  the file covers and which it leaves out (with the reason), how amounts are
+  stored (whole numbers in the currency's smallest unit, which it converts
+  before quoting), the tables and example queries, so it can write queries for
+  you. The file covers every book included in Net Worth, so a connection
+  limited to some books gets no link. `snapshot.status: "refreshing"` means a
+  newer file is being made; ask again shortly for it.
 - **Look up what the book's packages define** — `get_book_context` lists the
   packages the book selects, with their tasks, fields, guides and examples; pass
   a package and a task, field, guide or example to read one. It is reference
