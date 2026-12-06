@@ -417,8 +417,11 @@ fields:
     type: unit
 ```
 
-The stored values stay plain strings, so expressions read them as before. The
-book's checks report a reference the book doesn't define, and
+The stored values stay plain strings, so expressions read them as before. With
+`strict_accounts: false`, an account setting may also name an unlisted account
+under a recognized top-level name, as a journal line may, and `account_types`
+applies to the type it takes. The book's checks report a reference the book
+doesn't define, and
 [`iris view`](iris-view.md#packages) offers the chart or the units instead of a
 text box. Reference types take no `enum`, and a published package that uses
 them declares `requires_bindings: 7`.
@@ -548,9 +551,8 @@ decimals. At `scale: 0` (JPY) write whole yen (`1000` = ¥1000, no decimals);
 at `scale: 2` write dollars-and-cents (`12.34` = $12.34, and bare `12` =
 $12.00, not $0.12). Internally everything is integer minor units.
 
-**Validation:** debits equal credits; every account exists in the chart (or
-matches an alias); the date matches the filename; status is valid; YAML parses,
-with no YAML anchors, aliases (`*name`) or merge keys (`<<`): write repeated
+**Validation:** debits equal credits; every account is a path the chart
+lists; the date matches the filename; status is valid; YAML parses, with no YAML anchors, aliases (`*name`) or merge keys (`<<`): write repeated
 values out in full.
 Reports include **only `posted`** entries. A body that names a file under
 `raw/` the entry doesn't list in `attachments` gets a warning: add the file
@@ -679,7 +681,8 @@ double entry still balances, but reconciliation reports `980`, `990`, `-10`.
 - `date` is inclusive and must fall in the Book's fiscal year. Record opening
   balances in that year; included journals from another year are refused.
 - `account` is one exact declared chart path, with no automatic child-account
-  rollup. Expected balances use its normal direction: assets/expenses are
+  rollup. With `strict_accounts: false` it may also be an unlisted account
+  under a recognized top-level name, as on a journal line. Expected balances use its normal direction: assets/expenses are
   debit-positive; liabilities/equity/income are credit-positive.
 - `measure: amount` uses the Book's currency and amount precision. For a foreign
   denomination or fund units, use `measure: quantity` and that exact `unit`.
@@ -717,7 +720,6 @@ accounts:
     section: current          # optional — where the statements place it
     cash: true                # optional — a cash account
     code: "1010"              # optional external code
-    aliases: [bank, 銀行, Assets:Bank]
     description: Sales are paid in here; card bills are paid from it   # optional — what the account is for
   - path: 資産:普通預金:旧口座
     type: asset
@@ -729,7 +731,6 @@ accounts:
   - path: 収益:売上
     type: income
     section: sales
-    aliases: [sales]
   - path: 資本:引出金
     type: equity
     owner: true               # the owner's own money — left out of Net Worth
@@ -741,9 +742,9 @@ accounts:
     contra: 資産:建物          # optional — a contra account and what it is deducted from
 ```
 
-The account's normal side is derived from its `type`. `aliases` let journals
-reference an account by another name or language. Add accounts here before
-referencing them in a journal.
+The account's normal side is derived from its `type`. A journal names an
+account by its `path` only; `code` is shown on reports, never matched. Add
+accounts here before referencing them in a journal.
 
 Reports list accounts in the order this file lists them: the trial balance,
 profit and loss, balance sheet, the account list and their CSV exports. List
@@ -752,7 +753,23 @@ current before non-current. When an account has a `code`, reports show it: in
 the trial balance's code column and as `code` on each report row.
 
 With `strict_accounts: false`, a journal can use an account the chart doesn't
-list. Reports place it next to its closest relatives in the chart:
+list, as long as its path starts with one of the top-level names that give it
+its type: `Assets:`, `Liabilities:`, `Equity:`, `Income:`, `Expenses:`, or
+`資産:`, `負債:`, `純資産:`, `資本:`, `収益:`, `費用:` (the English names in any
+case). The same goes for an asset's accounts, an account a package setting
+names, and the `account` of a balance assertion. `iris validate`, posting and
+a sync refuse one that starts with anything else. `iris validate` names each
+unlisted account it accepts once, as a hint, so a misspelt account still shows
+up; a sync warns about each journal or asset that uses one.
+
+Such an account takes its type from its nearest listed parent, else from its
+top-level name. When the chart uses sections, it takes its section from its
+nearest listed parent; with none, the statements show it as unclassified
+until you add it, or a parent, to the chart. Account lists, such as the Chart
+of Accounts screen and the ledger's account picker, show it marked as not in
+the chart.
+
+Reports place it next to its closest relatives in the chart:
 
 - above the listed accounts beneath it, when it is their parent;
 - otherwise after the last listed account that shares the most leading path

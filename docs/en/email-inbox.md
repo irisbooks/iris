@@ -29,9 +29,10 @@ suppliers and services whose mail you want in the book.
 A message is only ingested when **all** of these hold:
 
 1. **The sender is on the book's allowlist** (see below).
-2. **The sending server checks out** — the three checks that a sender is
-   genuine (SPF, DKIM, and DMARC) must all pass, so a message with a forged
-   "From:" never enters your book.
+2. **The sending server checks out** — the domain in "From:" must vouch for
+   the message through DMARC, which passes when SPF or DKIM confirms the
+   message really came from that domain. A message with a forged "From:"
+   never enters your book.
 3. **The virus scan is clean** — every message is scanned (GuardDuty malware
    protection) before it is saved to your book.
 
@@ -93,7 +94,7 @@ iris api inbox quarantine <book-id>
 | Reason | Meaning |
 | --- | --- |
 | `sender_not_allowlisted` | The sender is not on the allowlist. Add it and have the message sent again. |
-| `auth_fail` | SPF/DKIM/DMARC verification failed — possibly spoofed, or mangled by an auto-forwarding rule. |
+| `auth_fail` | The sender's domain did not pass DMARC — possibly spoofed, mangled by an auto-forwarding rule, or sent from a domain that publishes no DMARC policy or one set only to monitor (`p=none`). |
 | `malware` | The virus scan found a threat. The message was not saved to your book. |
 | `scan_failed` | The scan could not complete (e.g. password-protected archive). Remove the password and send it again. |
 | `ingest_failed` | The message met all three conditions, but saving it to the book failed. Send it again. |

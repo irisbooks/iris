@@ -567,10 +567,16 @@ liability / equity / income / expense). Journals reference accounts by path.
 The "normal side" of an account (whether debits increase it) is derived from
 its type — you don't declare it.
 
-You can give accounts **aliases** so journals can reference them in another
-language or a shorter name. Don't invent account paths inside a journal — add
-the account to the chart first (or ask your AI to propose it in
+A journal names an account by its path and nothing else: not by its `code`,
+not by a shorter name. Don't invent account paths inside a journal — add the
+account to the chart first (or ask your AI to propose it in
 `notes/open-questions.md`).
+
+To rename an account, add the new path to the chart, change the journals that
+use the old path, then remove the old account. A book that syncs to the cloud
+does this in two syncs: the cloud refuses to remove an account that journal
+lines still use, so sync the changed journals first, then remove the old
+account and sync again.
 
 ## Status — the lifecycle of an entry
 
@@ -2028,15 +2034,15 @@ files change after the review, recording is refused and the review shown again.
 ## Chart of accounts
 
 **Chart of Accounts** lists the accounts in `config/chart-of-accounts.yaml` in
-the file's order, grouped by type, with each sub-account indented under the
-account it belongs to. Each account shows its code, its description, the
+the file's order, grouped by type, with each sub-account listed under the
+account it belongs to and joined to it by a line. Each account shows its code, its description, the
 section the statements place it in, and its balance, counting posted entries as
 **Trial Balance** does, on today's date or the fiscal year's last day if that's
 earlier. Each type shows its total. Short labels say what else the file sets: an
 account deducted from another, a cash account, the owner's own money, the
-account year-end closes the year's profit into, other names journals may use,
-the date an account stopped being used, and what the book's packages keep for
-the account, such as a package setting that names it.
+account year-end closes the year's profit into, the date an account stopped
+being used, and what the book's packages keep for the account, such as a
+package setting that names it.
 
 Choose an account to read the same in sentences under **About this account**,
 above its ledger for the fiscal year so far. **Open in the general ledger, with
@@ -2887,8 +2893,9 @@ draft entries exist that aren't counted yet.
 
 The **Chart of Accounts** page lists your chart of accounts in the file's order,
 grouped by type (asset / liability / equity / income / expense), with each
-sub-account indented under its parent. Each account shows its code,
-description, section on the statements and balance, and each type its total.
+sub-account listed under its parent and joined to it by a line. Each account
+shows its code, description, section on the statements and balance, and each
+type its total.
 Click any account to see what the chart says about it and its ledger for the
 fiscal year you are working in, up to today, with the opening balance.
 **Open in the general ledger, with filters** opens it in **General Ledger**,
@@ -3032,9 +3039,8 @@ the Books list above) hold what belongs to that book:
   entries and local posting are refused (`APPROVAL_REQUIRED`). Review and approve
   exact draft sources in Web. The current Web supports approval only; correcting
   or demoting posted content while this gate is enabled remains unavailable.
-  A chart-of-accounts change that would move posted lines to another account
-  (a removed account's migration, or an old name kept as an alias), or change
-  the type or cash marking of an account posted lines use, is refused the same
+  A chart-of-accounts change that would move posted lines to another account,
+  or change the type or cash marking of an account posted lines use, is refused the same
   way. Only the owner can change this setting, from this page.
 
 - **Inbound email** — the book's receiving address, the allowed-senders
@@ -3191,9 +3197,10 @@ suppliers and services whose mail you want in the book.
 A message is only ingested when **all** of these hold:
 
 1. **The sender is on the book's allowlist** (see below).
-2. **The sending server checks out** — the three checks that a sender is
-   genuine (SPF, DKIM, and DMARC) must all pass, so a message with a forged
-   "From:" never enters your book.
+2. **The sending server checks out** — the domain in "From:" must vouch for
+   the message through DMARC, which passes when SPF or DKIM confirms the
+   message really came from that domain. A message with a forged "From:"
+   never enters your book.
 3. **The virus scan is clean** — every message is scanned (GuardDuty malware
    protection) before it is saved to your book.
 
@@ -3255,7 +3262,7 @@ iris api inbox quarantine <book-id>
 | Reason | Meaning |
 | --- | --- |
 | `sender_not_allowlisted` | The sender is not on the allowlist. Add it and have the message sent again. |
-| `auth_fail` | SPF/DKIM/DMARC verification failed — possibly spoofed, or mangled by an auto-forwarding rule. |
+| `auth_fail` | The sender's domain did not pass DMARC — possibly spoofed, mangled by an auto-forwarding rule, or sent from a domain that publishes no DMARC policy or one set only to monitor (`p=none`). |
 | `malware` | The virus scan found a threat. The message was not saved to your book. |
 | `scan_failed` | The scan could not complete (e.g. password-protected archive). Remove the password and send it again. |
 | `ingest_failed` | The message met all three conditions, but saving it to the book failed. Send it again. |
@@ -4007,14 +4014,16 @@ on errors.
 `checked` says what the pass did, so a clean result shows its work. `holds`
 lists iris's own guarantees (`balanced`, `accounts`, `documents`, `months`,
 `closed`, `chart`): `of` records were checked, in `unit`, and `failing` of them
-have a finding that breaks it. `packages` lists each package whose rules or
+have a finding that breaks it. A book with `strict_accounts: false` reports
+`accountsPrefixed` in place of `accounts`: every line's account is in the chart
+or starts with a recognized top-level name. `packages` lists each package whose rules or
 suggestions ran, the records they run on, and how many findings it raised.
 `reproduced` lists each balance check (`assertion`), recorded figures
 (`filing`) and depreciation schedule (`schedule`) worked out again, with `ok`
 when it matched.
 
 `code` is a stable catalogue key — `journal.date-required`,
-`chart.alias-shadow-path`, `asset.ikkatsu-cost-range`, and so on. Branch on it
+`chart.duplicate-path`, `asset.ikkatsu-cost-range`, and so on. Branch on it
 rather than on `message`, which is translated. `ok` is `errors == 0`; warnings
 and hints affect neither `ok` nor the exit code. `source` names the package that
 raised a finding, or `book` for the book's own definitions in `config/overlays/`;
@@ -4112,8 +4121,10 @@ approval never fetches and posts an unseen replacement. Ordinary browser record
 creation, editing, deletion and recovery are unavailable. Make corrections in a
 local client under the owner's posting policy.
 Checks each file first: it must have lines, balance, and use only accounts
-listed in the chart of accounts. A file that fails stays a draft, and the
-message names the line. A journal dated inside a
+listed in the chart of accounts (with `strict_accounts: false`, also accounts
+under a recognized top-level name; see
+[the chart of accounts](https://irisbooks.io/docs/en/book-format-reference/#chart-of-accounts-configchart-of-accountsyaml)).
+A file that fails stays a draft, and the message names the line. A journal dated inside a
 sealed fiscal year is refused (*"FY \<n\> is sealed (closed period) — run
 `iris reopen` to amend it, then re-seal"*).
 
@@ -4904,6 +4915,11 @@ the one your AI reads after every edit:
   `files`. Other passes leave it out.
 - `newRejections` / `allRejections` — attention records, the same shape
   `iris sync issues list --json` returns
+- `queueLeft` — files not sent yet: a request failed, or the cloud answered
+  that the book was busy with other writes (another device or person syncing
+  at the same moment). Sync waits and sends busy files again a few times; the
+  next `iris sync` sends whatever is still queued. Nothing in these files was
+  refused, so they are not rejections.
 - `blockedByConflicts` — canonical paths with an unresolved `.conflicted`
   sidecar. **Non-empty means the whole pass was a no-op**: nothing was pushed
   or pulled, so merge or resolve first.
@@ -6266,8 +6282,11 @@ fields:
     type: unit
 ```
 
-The stored values stay plain strings, so expressions read them as before. The
-book's checks report a reference the book doesn't define, and
+The stored values stay plain strings, so expressions read them as before. With
+`strict_accounts: false`, an account setting may also name an unlisted account
+under a recognized top-level name, as a journal line may, and `account_types`
+applies to the type it takes. The book's checks report a reference the book
+doesn't define, and
 [`iris view`](https://irisbooks.io/docs/en/iris-view/#packages) offers the chart or the units instead of a
 text box. Reference types take no `enum`, and a published package that uses
 them declares `requires_bindings: 7`.
@@ -6409,9 +6428,8 @@ decimals. At `scale: 0` (JPY) write whole yen (`1000` = ¥1000, no decimals);
 at `scale: 2` write dollars-and-cents (`12.34` = $12.34, and bare `12` =
 $12.00, not $0.12). Internally everything is integer minor units.
 
-**Validation:** debits equal credits; every account exists in the chart (or
-matches an alias); the date matches the filename; status is valid; YAML parses,
-with no YAML anchors, aliases (`*name`) or merge keys (`<<`): write repeated
+**Validation:** debits equal credits; every account is a path the chart
+lists; the date matches the filename; status is valid; YAML parses, with no YAML anchors, aliases (`*name`) or merge keys (`<<`): write repeated
 values out in full.
 Reports include **only `posted`** entries. A body that names a file under
 `raw/` the entry doesn't list in `attachments` gets a warning: add the file
@@ -6550,7 +6568,8 @@ double entry still balances, but reconciliation reports `980`, `990`, `-10`.
 - `date` is inclusive and must fall in the Book's fiscal year. Record opening
   balances in that year; included journals from another year are refused.
 - `account` is one exact declared chart path, with no automatic child-account
-  rollup. Expected balances use its normal direction: assets/expenses are
+  rollup. With `strict_accounts: false` it may also be an unlisted account
+  under a recognized top-level name, as on a journal line. Expected balances use its normal direction: assets/expenses are
   debit-positive; liabilities/equity/income are credit-positive.
 - `measure: amount` uses the Book's currency and amount precision. For a foreign
   denomination or fund units, use `measure: quantity` and that exact `unit`.
@@ -6588,7 +6607,6 @@ accounts:
     section: current          # optional — where the statements place it
     cash: true                # optional — a cash account
     code: "1010"              # optional external code
-    aliases: [bank, 銀行, Assets:Bank]
     description: Sales are paid in here; card bills are paid from it   # optional — what the account is for
   - path: 資産:普通預金:旧口座
     type: asset
@@ -6600,7 +6618,6 @@ accounts:
   - path: 収益:売上
     type: income
     section: sales
-    aliases: [sales]
   - path: 資本:引出金
     type: equity
     owner: true               # the owner's own money — left out of Net Worth
@@ -6612,9 +6629,9 @@ accounts:
     contra: 資産:建物          # optional — a contra account and what it is deducted from
 ```
 
-The account's normal side is derived from its `type`. `aliases` let journals
-reference an account by another name or language. Add accounts here before
-referencing them in a journal.
+The account's normal side is derived from its `type`. A journal names an
+account by its `path` only; `code` is shown on reports, never matched. Add
+accounts here before referencing them in a journal.
 
 Reports list accounts in the order this file lists them: the trial balance,
 profit and loss, balance sheet, the account list and their CSV exports. List
@@ -6623,7 +6640,23 @@ current before non-current. When an account has a `code`, reports show it: in
 the trial balance's code column and as `code` on each report row.
 
 With `strict_accounts: false`, a journal can use an account the chart doesn't
-list. Reports place it next to its closest relatives in the chart:
+list, as long as its path starts with one of the top-level names that give it
+its type: `Assets:`, `Liabilities:`, `Equity:`, `Income:`, `Expenses:`, or
+`資産:`, `負債:`, `純資産:`, `資本:`, `収益:`, `費用:` (the English names in any
+case). The same goes for an asset's accounts, an account a package setting
+names, and the `account` of a balance assertion. `iris validate`, posting and
+a sync refuse one that starts with anything else. `iris validate` names each
+unlisted account it accepts once, as a hint, so a misspelt account still shows
+up; a sync warns about each journal or asset that uses one.
+
+Such an account takes its type from its nearest listed parent, else from its
+top-level name. When the chart uses sections, it takes its section from its
+nearest listed parent; with none, the statements show it as unclassified
+until you add it, or a parent, to the chart. Account lists, such as the Chart
+of Accounts screen and the ledger's account picker, show it marked as not in
+the chart.
+
+Reports place it next to its closest relatives in the chart:
 
 - above the listed accounts beneath it, when it is their parent;
 - otherwise after the last listed account that shares the most leading path
@@ -8024,9 +8057,10 @@ it's the fastest way to learn what's wrong.
 - **Unbalanced entry** — debits don't equal credits. Fix the amounts so they
   sum to the same total.
 - **Unknown account** — a journal references an account not in
-  `config/chart-of-accounts.yaml`. Add the account to the chart, or use an
-  existing account's alias. A path that exists only inside a journal is not an
-  account.
+  `config/chart-of-accounts.yaml`. Add the account to the chart, or use the
+  path of an existing account. A path that exists only inside a journal is not an
+  account, unless the book sets `strict_accounts: false`; then it must start
+  with a recognized top-level name such as `Expenses:`.
 - **Date mismatch** — the `date:` field doesn't match the `YYYY-MM-DD` prefix
   of the filename. Make them agree.
 - **Bad status** — `status` must be `draft` or `posted`.
@@ -8070,7 +8104,9 @@ the version there with `check_update`.
 `iris validate` checks the *files* on your computer. When a sync sends them,
 the server runs further checks and refuses a file when:
 
-- a journal uses an account the server's chart of accounts doesn't have;
+- a journal uses an account the server's chart of accounts doesn't have (with
+  `strict_accounts: false`, one that also doesn't start with a recognized
+  top-level name);
 - a journal references a `raw/` file that hasn't been uploaded yet;
 - a `raw/` file was deleted or moved while journals still cite its old path;
 - the server can't read the file as a record, or the change isn't allowed.

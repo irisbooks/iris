@@ -366,8 +366,9 @@ draft entries exist that aren't counted yet.
 
 The **Chart of Accounts** page lists your chart of accounts in the file's order,
 grouped by type (asset / liability / equity / income / expense), with each
-sub-account indented under its parent. Each account shows its code,
-description, section on the statements and balance, and each type its total.
+sub-account listed under its parent and joined to it by a line. Each account
+shows its code, description, section on the statements and balance, and each
+type its total.
 Click any account to see what the chart says about it and its ledger for the
 fiscal year you are working in, up to today, with the opening balance.
 **Open in the general ledger, with filters** opens it in **General Ledger**,
@@ -511,9 +512,8 @@ the Books list above) hold what belongs to that book:
   entries and local posting are refused (`APPROVAL_REQUIRED`). Review and approve
   exact draft sources in Web. The current Web supports approval only; correcting
   or demoting posted content while this gate is enabled remains unavailable.
-  A chart-of-accounts change that would move posted lines to another account
-  (a removed account's migration, or an old name kept as an alias), or change
-  the type or cash marking of an account posted lines use, is refused the same
+  A chart-of-accounts change that would move posted lines to another account,
+  or change the type or cash marking of an account posted lines use, is refused the same
   way. Only the owner can change this setting, from this page.
 
 - **Inbound email** — the book's receiving address, the allowed-senders

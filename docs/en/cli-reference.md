@@ -380,14 +380,16 @@ on errors.
 `checked` says what the pass did, so a clean result shows its work. `holds`
 lists iris's own guarantees (`balanced`, `accounts`, `documents`, `months`,
 `closed`, `chart`): `of` records were checked, in `unit`, and `failing` of them
-have a finding that breaks it. `packages` lists each package whose rules or
+have a finding that breaks it. A book with `strict_accounts: false` reports
+`accountsPrefixed` in place of `accounts`: every line's account is in the chart
+or starts with a recognized top-level name. `packages` lists each package whose rules or
 suggestions ran, the records they run on, and how many findings it raised.
 `reproduced` lists each balance check (`assertion`), recorded figures
 (`filing`) and depreciation schedule (`schedule`) worked out again, with `ok`
 when it matched.
 
 `code` is a stable catalogue key — `journal.date-required`,
-`chart.alias-shadow-path`, `asset.ikkatsu-cost-range`, and so on. Branch on it
+`chart.duplicate-path`, `asset.ikkatsu-cost-range`, and so on. Branch on it
 rather than on `message`, which is translated. `ok` is `errors == 0`; warnings
 and hints affect neither `ok` nor the exit code. `source` names the package that
 raised a finding, or `book` for the book's own definitions in `config/overlays/`;
@@ -485,8 +487,10 @@ approval never fetches and posts an unseen replacement. Ordinary browser record
 creation, editing, deletion and recovery are unavailable. Make corrections in a
 local client under the owner's posting policy.
 Checks each file first: it must have lines, balance, and use only accounts
-listed in the chart of accounts. A file that fails stays a draft, and the
-message names the line. A journal dated inside a
+listed in the chart of accounts (with `strict_accounts: false`, also accounts
+under a recognized top-level name; see
+[the chart of accounts](book-format-reference.md#chart-of-accounts-configchart-of-accountsyaml)).
+A file that fails stays a draft, and the message names the line. A journal dated inside a
 sealed fiscal year is refused (*"FY \<n\> is sealed (closed period) — run
 `iris reopen` to amend it, then re-seal"*).
 
@@ -1270,6 +1274,11 @@ the one your AI reads after every edit:
   `files`. Other passes leave it out.
 - `newRejections` / `allRejections` — attention records, the same shape
   `iris sync issues list --json` returns
+- `queueLeft` — files not sent yet: a request failed, or the cloud answered
+  that the book was busy with other writes (another device or person syncing
+  at the same moment). Sync waits and sends busy files again a few times; the
+  next `iris sync` sends whatever is still queued. Nothing in these files was
+  refused, so they are not rejections.
 - `blockedByConflicts` — canonical paths with an unresolved `.conflicted`
   sidecar. **Non-empty means the whole pass was a no-op**: nothing was pushed
   or pulled, so merge or resolve first.

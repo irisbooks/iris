@@ -274,15 +274,15 @@ files change after the review, recording is refused and the review shown again.
 ## Chart of accounts
 
 **Chart of Accounts** lists the accounts in `config/chart-of-accounts.yaml` in
-the file's order, grouped by type, with each sub-account indented under the
-account it belongs to. Each account shows its code, its description, the
+the file's order, grouped by type, with each sub-account listed under the
+account it belongs to and joined to it by a line. Each account shows its code, its description, the
 section the statements place it in, and its balance, counting posted entries as
 **Trial Balance** does, on today's date or the fiscal year's last day if that's
 earlier. Each type shows its total. Short labels say what else the file sets: an
 account deducted from another, a cash account, the owner's own money, the
-account year-end closes the year's profit into, other names journals may use,
-the date an account stopped being used, and what the book's packages keep for
-the account, such as a package setting that names it.
+account year-end closes the year's profit into, the date an account stopped
+being used, and what the book's packages keep for the account, such as a
+package setting that names it.
 
 Choose an account to read the same in sentences under **About this account**,
 above its ledger for the fiscal year so far. **Open in the general ledger, with

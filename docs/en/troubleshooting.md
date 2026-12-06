@@ -10,9 +10,10 @@ it's the fastest way to learn what's wrong.
 - **Unbalanced entry** — debits don't equal credits. Fix the amounts so they
   sum to the same total.
 - **Unknown account** — a journal references an account not in
-  `config/chart-of-accounts.yaml`. Add the account to the chart, or use an
-  existing account's alias. A path that exists only inside a journal is not an
-  account.
+  `config/chart-of-accounts.yaml`. Add the account to the chart, or use the
+  path of an existing account. A path that exists only inside a journal is not an
+  account, unless the book sets `strict_accounts: false`; then it must start
+  with a recognized top-level name such as `Expenses:`.
 - **Date mismatch** — the `date:` field doesn't match the `YYYY-MM-DD` prefix
   of the filename. Make them agree.
 - **Bad status** — `status` must be `draft` or `posted`.
@@ -56,7 +57,9 @@ the version there with `check_update`.
 `iris validate` checks the *files* on your computer. When a sync sends them,
 the server runs further checks and refuses a file when:
 
-- a journal uses an account the server's chart of accounts doesn't have;
+- a journal uses an account the server's chart of accounts doesn't have (with
+  `strict_accounts: false`, one that also doesn't start with a recognized
+  top-level name);
 - a journal references a `raw/` file that hasn't been uploaded yet;
 - a `raw/` file was deleted or moved while journals still cite its old path;
 - the server can't read the file as a record, or the change isn't allowed.

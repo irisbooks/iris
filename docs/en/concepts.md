@@ -68,10 +68,16 @@ liability / equity / income / expense). Journals reference accounts by path.
 The "normal side" of an account (whether debits increase it) is derived from
 its type — you don't declare it.
 
-You can give accounts **aliases** so journals can reference them in another
-language or a shorter name. Don't invent account paths inside a journal — add
-the account to the chart first (or ask your AI to propose it in
+A journal names an account by its path and nothing else: not by its `code`,
+not by a shorter name. Don't invent account paths inside a journal — add the
+account to the chart first (or ask your AI to propose it in
 `notes/open-questions.md`).
+
+To rename an account, add the new path to the chart, change the journals that
+use the old path, then remove the old account. A book that syncs to the cloud
+does this in two syncs: the cloud refuses to remove an account that journal
+lines still use, so sync the changed journals first, then remove the old
+account and sync again.
 
 ## Status — the lifecycle of an entry
 

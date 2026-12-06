@@ -361,12 +361,14 @@ iris validate [--v] [--json] [--apply [--file PATH]] [path]
 `checked` は検証が何をしたかを示し、問題がないときもその中身がわかるようにします。
 `holds` は iris 自身の保証（`balanced`、`accounts`、`documents`、`months`、
 `closed`、`chart`）で、`unit` 単位で `of` 件を確かめ、そのうち `failing` 件に
-保証を破る指摘があります。`packages` はルールや提案を実行したパッケージごとの、
+保証を破る指摘があります。`strict_accounts: false` の帳簿では、`accounts` の代わりに
+`accountsPrefixed` を返します。すべての行の勘定科目が、勘定科目表にあるか、
+認識される最上位の名前で始まっていることを表します。`packages` はルールや提案を実行したパッケージごとの、
 対象と指摘の件数です。`reproduced` はもう一度計算した残高照合（`assertion`）、
 記録した数値（`filing`）、償却スケジュール（`schedule`）で、一致すれば `ok` です。
 
 `code` は安定したカタログキーです（`journal.date-required`、
-`chart.alias-shadow-path`、`asset.ikkatsu-cost-range` など）。`message` は翻訳
+`chart.duplicate-path`、`asset.ikkatsu-cost-range` など）。`message` は翻訳
 されるので、分岐にはコードを使ってください。`ok` は `errors == 0` と同義で、
 警告とヒントは `ok` にも終了コードにも影響しません。`source` は指摘を出した
 パッケージの名前で、`config/overlays/` にある帳簿独自の定義なら `book` です。
@@ -464,8 +466,10 @@ Web アプリでは保存済みのソースを確認してから承認します�
 ブラウザでの通常の記録の作成・編集・削除・復元はできません。修正は、オーナーが
 定めた記帳方針に従ってローカルクライアントで行います。
 事前に各ファイルを確認します。明細があること、貸借が一致していること、
-勘定科目表にある科目だけを使っていることが条件です。条件を満たさない
-ファイルは下書きのまま残り、メッセージに該当の行が示されます。日付が締め済み
+勘定科目表にある科目だけを使っていることが条件です（`strict_accounts: false` の
+帳簿では、種類を表す最上位の名前で始まる科目も使えます。
+[勘定科目表](book-format-reference.md#勘定科目表-configchart-of-accountsyaml)を参照）。
+条件を満たさないファイルは下書きのまま残り、メッセージに該当の行が示されます。日付が締め済み
 会計年度に入っている仕訳は拒否されます（*"FY \<n\> is sealed (closed period) —
 run `iris reopen` to amend it, then re-seal"*）。
 
@@ -1198,6 +1202,11 @@ push を始める前に、このフォルダとクラウドを比べた結果を
 注意です。その同期で送る証憑ファイルが `files` に入ります。それ以外のパスでは省略されます。
 - `newRejections` / `allRejections` — 要対応レコード。`iris sync issues list
   --json` と同じ形です
+- `queueLeft` — まだ送れていないファイルの数。リクエストが失敗したか、帳簿への
+  ほかの書き込み（別の端末や別の人が同時に同期している場合など）が続いていて、
+  クラウドが受け付けられなかったファイルです。混雑で受け付けられなかったファイルは、
+  同期が少し待ってから数回送り直します。残ったファイルは次の `iris sync` で送られます。
+  内容が拒否されたわけではないので、要対応レコードにはなりません
 - `blockedByConflicts` — 未解決の `.conflicted` サイドカーがある正規パス。
   **空でなければ、その回の同期全体が no-op** です。push も pull も起きていないので、
   先にマージするか解決してください
