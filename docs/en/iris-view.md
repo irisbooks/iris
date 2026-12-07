@@ -183,8 +183,10 @@ When you or your AI change a file, the page updates within a few seconds. There
 is no **Run aggregation** step. As everywhere, reports count posted entries
 only; on this page, **Include drafts** on a report counts drafts too, as
 `iris report --include-drafts` does, and says so while it's on. **Journals**
-shows each entry's tags, and searching the list finds them; in the journal
-layout, a line in a unit shows its quantity.
+shows each entry's tags, and searching the list finds them. Its filters are
+the web app's: dates, counterparty, status, an amount range, account and tag
+(see [Journals](web-app.md#journals)). In the journal layout, a line in a unit
+shows its quantity.
 
 Screens that need the cloud copy aren't here: **Activity**, deleted journals,
 **Year-end** and an entry's **History**. Use the web app for those.
@@ -345,8 +347,7 @@ Open a draft, read it, and choose **Post**. To post several, select them in
 **Journals**, choose **Review and post**, read each one, then choose
 **Post these journals**.
 
-Posting changes only `status: draft` to `status: posted`, the same as
-`iris post --local`, and never syncs. On a linked book the page says "Posted on
+Posting changes only `status: draft` to `status: posted` and never syncs. On a linked book the page says "Posted on
 this computer. It reaches the cloud at your next sync." When you're signed in,
 **Sync now** beside it syncs the book.
 
@@ -460,8 +461,9 @@ an archive.
 have yet. Most come with your version of `iris`. Others are listed in the
 package index, the signed list of every released package that comes with
 `iris`; these are marked **Downloads when added**. Listing them downloads
-nothing. **Check for packages** downloads the newest package index from
-IrisBooks (never a package itself) and says what it adds to the list. The date
+nothing. **Check for packages**, at the top of the list, downloads the newest
+package index from IrisBooks (never a package itself) and says what it adds to
+the list. The date
 beside it is when the list on this computer was published;
 `iris overlay upgrade` downloads the same list.
 
@@ -489,6 +491,11 @@ Its settings in `config/book.yaml` stay as they are; the review says if the
 newer version doesn't accept them. The book keeps the earlier version's copy,
 off, so figures recorded with it are still checked. To move to a particular
 version, use `iris overlay upgrade --to`.
+
+While any package that's on has a newer version, **Update all** appears at the
+top of the list with how many there are. It lists each package with its
+current and newer version, then shows one review for all of them together, and
+applies them as a single change.
 
 The book's own definitions in `config/overlays/` appear at the top; they run
 only after you trust them with `iris overlay trust`.
@@ -639,8 +646,8 @@ settled. **Compare** shows the two versions. Then choose one:
 - **Keep the cloud's** deletes this computer's version, after asking you to
   confirm. This can't be undone.
 
-The choice does what `iris conflicts resolve` does. To combine both versions by
-hand instead, see [Sync conflicts](troubleshooting.md#sync-conflicts).
+To combine both versions by hand instead, see
+[Sync conflicts](troubleshooting.md#sync-conflicts).
 
 Files the cloud refused, such as an entry it couldn't read, are listed on the
 Sync page with the reason. Fix them, then sync again. See
@@ -685,10 +692,7 @@ with both prices, and Net Worth uses the cloud's until you choose.
 more than one price is listed, **Keep this computer's for all** and
 **Keep the cloud's for all** make the same choice for every one of them. If any
 of them changed since the page showed them, your choice isn't applied and the
-list shows them again. Your
-assistant can choose for you, or you can run
-[`iris price conflicts`](cli-reference.md#iris-price) and then
-`iris price resolve`.
+list shows them again.
 
 A folder's own prices never sync. For the units they price, they're still used
 instead of your synced prices.
@@ -712,10 +716,7 @@ open. An **Update available** label then appears at the top of the page when
 there's a newer version. Nothing installs until you choose **Update to …**. The
 setting is yours on this computer, so it covers every folder you open.
 
-If your AI app runs IrisBooks for you, restart that app after updating so it
-uses the new version too. A copy installed as an extension in your AI app is
-updated from that app's extension settings; the About section links to the
-download. A development build can't update itself.
+A development build can't update itself.
 
 A book that a newer version of `iris` worked on still opens, and shows what your
 version can read. A notice names the book, and the version at the bottom of the

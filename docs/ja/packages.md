@@ -34,8 +34,8 @@
 | 値の提案 | 仕訳に書かれた内容から、区分などの項目の値を提案する | `iris validate` のヒント。`iris validate --apply` で書き込む |
 | 計算（レシピ） | 償却表や期間の集計値などの数値を計算し、出どころと一緒に記録する | `iris overlay recipe`。記録先は資産ファイルか `filings/` |
 | レポート | 期間を決めた計算をレポートとして表示する | `iris view` の**レポート**の[パッケージのレポート](iris-view.md#パッケージのレポート) |
-| 設定と項目 | 方式の選択などの帳簿全体の設定と、仕訳や資産に加える項目 | [パッケージ](iris-view.md#パッケージ)画面の**設定**のフォーム、`iris overlay list --json` |
-| タスクとガイド | 何を記録し、どのコマンドを実行し、何があなたの判断に残るかを、手順として説明する | `iris context`、`iris overlay guide` |
+| 設定と項目 | 方式の選択などの帳簿全体の設定と、仕訳や資産に加える項目 | [パッケージ](iris-view.md#パッケージ)画面の**設定**のフォーム、`iris status --packages` |
+| タスクとガイド | 何を記録し、どのコマンドを実行し、何があなたの判断に残るかを、手順として説明する | `iris status`、`iris overlay guide` |
 | テスト | 入力の例と、その入力で出るべき結果 | `iris overlay test`、パッケージの追加・更新前の確認画面 |
 
 パッケージのチェックは、常に動く基本のチェック（貸借の一致、勘定科目の存在、日付、
@@ -92,7 +92,7 @@ overlays:
 iris overlay install --pin <id>@<version>        # その版を帳簿にコピー（必要ならダウンロード）。オンにはしない
 iris overlay select --pin <id>@<version> ...     # オンにするパッケージをすべて指定。--off ですべてオフ
 iris overlay upgrade --dry-run                   # 選択中のパッケージの新しいバージョンを確認
-iris overlay list                                # いま有効なもの
+iris status --packages                           # いま有効なもの
 ```
 
 `select` と `upgrade` は `--dry-run` で先に確認できます。同じコマンドを AI に
@@ -183,5 +183,6 @@ iris journal complete --apply --revision <revision-from-preview> journals/2026-0
 
 - `iris view` の[パッケージ](iris-view.md#パッケージ)画面：パッケージを選ぶと、
   追加される内容とパッケージ自身の説明が表示されます
-- `iris overlay list` で一覧を表示し、`iris overlay guide <id>` でガイドを読めます
-- `iris context` で、対応する作業と、それぞれに必要な入力を確認できます
+- `iris status` で、タスクとガイドを含む一覧と、このパソコンにあるパッケージ一覧に載った
+  新しいバージョンを表示し、`iris overlay guide <id>` でガイドを読めます
+- `iris status --task <id>` で、その作業に必要な入力を確認できます

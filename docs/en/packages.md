@@ -35,8 +35,8 @@ A package contains only the parts it needs:
 | Suggested values | Propose a value for a field, such as a classification, from what the entry already says | Hints from `iris validate`; `iris validate --apply` writes them |
 | Calculations (recipes) | Work out figures, such as a depreciation schedule or the totals for a period, and record them with their source | `iris overlay recipe`; on the asset file or under `filings/` |
 | Reports | Show a calculation over a period as a report | **Reports** in `iris view`, under [From packages](iris-view.md#reports-from-packages) |
-| Settings and fields | Book-wide settings, such as a choice between methods, and extra fields on entries or assets | The **Settings** form on the [Packages](iris-view.md#packages) screen; `iris overlay list --json` |
-| Tasks and guides | Explain a workflow step by step: what to record, which command to run, and what is left to your judgment | `iris context`, `iris overlay guide` |
+| Settings and fields | Book-wide settings, such as a choice between methods, and extra fields on entries or assets | The **Settings** form on the [Packages](iris-view.md#packages) screen; `iris status --packages` |
+| Tasks and guides | Explain a workflow step by step: what to record, which command to run, and what is left to your judgment | `iris status`, `iris overlay guide` |
 | Tests | Example inputs with the results they must give | `iris overlay test`, and the review before you add or update a package |
 
 A package's checks run next to the universal ones (balanced entries, known
@@ -95,7 +95,7 @@ The same with the [`iris overlay`](cli-reference.md#iris-overlay) command:
 iris overlay install --pin <id>@<version>        # copy a version into the book, downloading it if needed; doesn't turn it on
 iris overlay select --pin <id>@<version> ...     # the complete set to turn on; --off turns all off
 iris overlay upgrade --dry-run                   # review newer versions of the selected packages
-iris overlay list                                # what is in effect
+iris status --packages                           # what is in effect
 ```
 
 `select` and `upgrade` take `--dry-run` to review first. Your AI can run the
@@ -190,6 +190,7 @@ For the versions your book uses:
 
 - the [Packages](iris-view.md#packages) screen of `iris view`: choose a
   package to see what it adds and its own notes
-- `iris overlay list` lists them, and `iris overlay guide <id>` reads a guide
-- `iris context` shows the tasks they support and what each needs
+- `iris status` lists them with their tasks and guides, and any newer version
+  in the package index on this computer; `iris overlay guide <id>` reads a guide
+- `iris status --task <id>` shows what a task needs
 

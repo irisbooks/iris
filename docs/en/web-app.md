@@ -80,8 +80,12 @@ remains available for language changes and logging out. The **Settings** gear
 and language icon beside it are visible directly in the top bar, including on
 phones. You can set up passkeys and an authenticator before syncing a book.
 
-The recommended creation workflow is through your AI and local files.
-**Add new book** remains available for explicitly creating a cloud book.
+The web app doesn't create books. A book is born as a folder on a computer
+(`iris init`, or **Create a book** in [`iris view`](iris-view.md)), and
+`iris api books new` inside that folder puts it online; after the first
+`iris sync` it appears here. A book someone shares with you appears once you
+accept the invitation. See
+[Put your book online](getting-started.md#2-put-your-book-online).
 
 ## Layout
 
@@ -98,11 +102,11 @@ The sidebar stays available on both global and book pages:
   Book settings.
 - **Closed books** groups closed and archived books. A direct link to one
   opens its group and sections automatically.
-- **Manage books** opens the full **My Books** directory; **Add new book**
-  starts book creation. Both are available with one book as well.
+- **Manage books** opens the full **My Books** directory, with one book as
+  well.
 
 The top bar names the current global page: **Dashboard**, **Net Worth**,
-**Manage books**, **Settings**, or **Add new book**. Inside a book, it shows
+**Manage books** or **Settings**. Inside a book, it shows
 the book's name and fiscal year; the year links to its **Year-end** screen.
 The top bar stays visible as you scroll, with the sidebar or mobile drawer
 directly below it.
@@ -159,8 +163,8 @@ page shows the time left. If a refresh fails, the last completed figures stay
 on screen with a warning. The next daily aggregation becomes available after
 midnight UTC, once any running job and the wait have finished.
 
-If your books don't all use the same currency, set a base currency
-(`iris api config set --base-currency JPY`). The consolidated P&L then shows
+If your books don't all use the same currency, set a base currency under
+**Settings → Reporting currency**. The consolidated P&L then shows
 **Conversion rates** — one row per other currency, with the rate it used and
 the date you recorded it. Each rate is editable: type a different one and the
 total recalculates immediately. That edit changes the view only and is not
@@ -250,8 +254,10 @@ entry's tags, the counterparty, the amount and the status. On a phone, each entr
 and the filters fold behind a **Filters** button. From here you:
 
 - **Filter and search** — by date range, counterparty/payee, free text
-  (which also finds tags), status (posted / draft / closed / …), and amount
-  (equals / greater / less).
+  (which also finds tags), status (posted / draft / closed), amount (a
+  minimum and a maximum of the entry's total, both inclusive), account (any
+  line whose account path contains the text, ignoring case, so a parent
+  account also finds its sub-accounts) and tag (the exact name).
 - **Export** the filtered list to CSV.
 - **Switch to Journal book** to read the entries the way a paper journal
   book lays them out: posted entries only (a draft isn't in the book yet),
@@ -290,8 +296,10 @@ deleted, or posted — the year has to be reopened first (from the
 [**Year-end**](#year-end) screen, or `iris reopen`).
 
 The **Deleted** view (from the Journals list) lists soft-deleted entries with
-who deleted them and when — deletions are recorded, not erased. Download a historical
-version for inspection; restore through permitted local/CLI operations.
+who deleted them and when — deletions are recorded, not erased. To read what a
+deleted entry said, open its deletion on the [**Activity**](#activity) screen
+and choose **View diff**; a live entry's earlier versions are in its **History**
+panel. Restore through permitted local/CLI operations.
 
 ## Reports
 
@@ -568,8 +576,7 @@ password. Until then the Grants list shows it as *Invited, not yet accepted*,
 with the address masked (for example `t******@e******.com`), and you can cancel
 it there. You can have up to 20 book invitations open at once; one stops
 counting when it's accepted or expires, not when you cancel it. Change or
-revoke a member's role anytime. (Owners can also manage grants from the CLI —
-see [`iris api grants`](cli-reference.md#iris-api-grants).)
+revoke a member's role anytime.
 
 Only the invited person can accept, and only through the link in their email.
 No CLI command, token or AI assistant can accept an invitation for you.
@@ -591,9 +598,8 @@ A PAT is a long-lived credential for scripts and the CLI, scoped by role
 Settings), copy it **once** (it
 won't be shown again), and use it as `IRIS_API_TOKEN`. A token expires after
 90 days unused — each use renews it, up to one year from creation. Tokens show
-their last-used time and expiry, and you can revoke any token immediately — here in
-Settings, or from the CLI with `iris api token list` / `iris api token revoke`
-(Full-access PATs can revoke tokens too; creating one stays web-only).
+their last-used time and expiry, and you can revoke any token immediately here in
+Settings.
 You can hold up to 50 active tokens at once; revoke one to create another.
 Select the books the token may access. Your role on each book remains the
 upper bound; listings and reports include only permitted books. **Allow creating

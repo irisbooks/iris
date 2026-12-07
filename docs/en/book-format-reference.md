@@ -42,18 +42,17 @@ Notes:
   entry covers.
 - The folder is only a cache of the date **in** the file — the file is
   authoritative. Other layouts won't corrupt anything (reports, seals,
-  and exports read dates, not folders), and `iris organize` moves
-  misplaced journals back to the canonical layout.
+  and exports read dates, not folders), and `iris validate` names a
+  journal whose folder doesn't match its date, so you can move it back.
 - The filename is the entry's permanent identity. Files you or your AI
-  write follow `YYYY-MM-DD-<payee>-NN.md`; older server-created entries use
-  `YYYY-MM-DD-<payee>-jNNN.md`, keeping the payee's own script. Both are
-  valid, and the separate numbering means they never collide. Current web and
-  remote connector access cannot create journals; author changes locally and sync.
+  write follow `YYYY-MM-DD-<payee>-NN.md`; entries the server creates, such
+  as those the remote connector adds, use `YYYY-MM-DD-<payee>-jNNN.md`,
+  keeping the payee's own script. Both are valid, and the separate numbering
+  means they never collide. The web app creates no journals.
 - `.iris/` holds the local book ID and sync state; it's machine-local and
   never synced. It carries its own `.gitignore`, so if you keep the book in
-  git, none of it is committed. The book's root `.gitignore` leaves out
-  `.mcp.json` for the same reason: it records where iris and this book are
-  on this computer.
+  git, none of it is committed. The book's root `.gitignore` also leaves out
+  `.mcp.json`, an AI app's file that holds paths on one computer.
 
 ## `config/book.yaml`
 
@@ -81,7 +80,7 @@ units:                          # non-currency units (forex, crypto, metals, sha
     name: "Bitcoin"
 
 # Settings blocks a package defines sit at the top level too;
-# `iris overlay list --json` shows their fields.
+# `iris status --packages` shows their fields.
 ```
 
 `units` is optional and starts empty in new books. Known currencies use
@@ -368,14 +367,12 @@ are omitted from a later binary.
 
 ## Discover field choices and workflow guides
 
-`iris overlay list --json` exposes pins, rules (including `when` and `assert`),
-parameter schemas, field definitions, tasks and guide IDs. Start with the
-compact `iris context` / local MCP `get_book_context` for a domain task; technical
-inspection remains available. Guide `#section` selectors match the bundled
-manual's heading conventions. `iris overlay example <task> <file#case>` and MCP
-`read_overlay_example` return actual checked fixture cases. Local MCP provides the
-same information through `describe_overlay`; a parent-folder server also takes
-`book`. These definitions describe the versions this book actually uses.
+`iris status` lists the tasks, recipes and guides; `iris status --task <id>`
+shows what one task needs. `iris status --packages --json` exposes pins, rules
+(including `when` and `assert`), parameter schemas, field definitions, tasks
+and guide IDs. Guide `#section` selectors match the bundled manual's heading
+conventions. `iris overlay example <task> <file#case>` returns actual checked
+fixture cases. These definitions describe the versions this book actually uses.
 
 Published packages may include an optional `fields.yaml`:
 
@@ -427,7 +424,7 @@ text box. Reference types take no `enum`, and a published package that uses
 them declares `requires_bindings: 7`.
 
 A package's `guides/*.md` describes its workflow. Read a discovered guide with
-`iris overlay guide <id> [path]` or local MCP `read_overlay_guide` (`guide`).
+`iris overlay guide <id> [path]`.
 The text is reference data from the pinned package; it does not grant authority
 to edit or submit anything.
 
@@ -558,9 +555,15 @@ Reports include **only `posted`** entries. A body that names a file under
 `raw/` the entry doesn't list in `attachments` gets a warning: add the file
 there so the entry links its evidence rather than only mentioning it.
 
+**Todos in the body.** A Markdown task item in the body, `- [ ] text`, is a
+todo for that entry. Each one still open gets a warning from `iris validate`;
+mark it done (`- [x] text`) or delete it once it is done. Use them for what
+an entry still waits on, such as a receipt to come; the
+[remote connector](remote-connector.md) adds one to each entry it writes.
+
 **Package fields on a line.** A selected package can define fields on journal
 lines, such as a tax classification block. iris keeps them on the file, and the
-package's rules check them. `iris overlay list --json` lists each field with its
+package's rules check them. `iris status --packages` lists each field with its
 accepted values; the package's page under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explains them.
 
 ## Defaults and inferred values
@@ -948,19 +951,13 @@ summary or partial CSV. New recipe executions record table primitive version 2; 
 version-1 records replay their original arithmetic within the same host limits.
 Replay never substitutes the latest version for missing or unknown provenance.
 
-MCP table tools take amounts the way the asset file writes them: decimal
-strings in the book currency (`"1500000"`, `"1234.56"`), with `scale` set to
-the destination Book's scale. A number is refused rather than guessed at. The
-result gives each row's `amount` and the `total` as decimal strings, with the
-YAML to paste, which reads back as the same amounts. The result reports the
-scale used.
-
 Your AI assistant builds the table for you. When a selected package has a
-**recipe** for the method (`list_recipes` shows it), it runs that with the
-published rates as inputs and the recipe composes the table and
-writes it, with its provenance, onto the file (`iris overlay recipe`, or the
-matching MCP tool). For a method no recipe covers it composes the arithmetic
-from the calculator tools (see [CLI and your AI](cli-and-llm.md)). Once
+**recipe** for the method (`iris status` lists it), it runs that with the
+published rates as inputs (`iris overlay recipe`), and the recipe composes the
+table and writes it, with its provenance, onto the file. For a method no
+package covers, it writes a recipe for the book from the same table
+calculations (see [Your book's own package layer](#your-books-own-package-layer-configoverlays-optional)
+and [CLI and your AI](cli-and-llm.md#fixed-assets-and-depreciation)). Once
 written, the table is what the books, the reports and the CSV export all use.
 
 iris checks that the table is well-formed:
@@ -1047,7 +1044,7 @@ shows up as an error until you re-run the recipe (or revert the correction).
 Your AI fills the government form from `figures`; it never re-adds lines by
 hand. Filings sync and are sealed with the book, unlike `compiled/`.
 
-New local CLI/MCP filings record `source.journal_paths: book-relative-v1`.
+New local filings record `source.journal_paths: book-relative-v1`.
 Their ledger paths and factual input hashes use Book-relative forward-slash
 paths, so copying or moving the whole Book preserves replay. The host writes
 this provenance; do not change it manually. Filings made without the field
@@ -1107,9 +1104,8 @@ keeps native integrity and access guards without executing the layer.
 Only the book's Owner can change these files. The first time
 a machine meets a version of this layer it shows the files and asks once
 (`iris overlay trust` records the answer); until then only the published
-packages apply. `iris overlay list` and published MCP recipe tools remain
-available; the CLI and MCP `describe_overlay.issues` report
-`overlay.book-layer-untrusted`. Book-local settings are checked when the layer
+packages apply. `iris status --packages` and the published packages' recipes remain
+available, and the CLI reports `overlay.book-layer-untrusted`. Book-local settings are checked when the layer
 is trusted. A recipe from your layer records `book:<hash>` as its source,
 so a reviewer can see a schedule came from a book-specific recipe.
 
@@ -1341,10 +1337,9 @@ iris networth --as-of 2026-08-31 .
 ```
 
 A price is user-scoped, outside the Book. Recording it neither registers the
-unit nor creates a holding, posts a journal or changes its cost. Local CLI and
-local MCP `get_networth` use pending local prices immediately. Single-book MCP
-uses `books: ["."]`; parent mode uses the selected child folder. Both require
-explicit local folders and read posted entries.
+unit nor creates a holding, posts a journal or changes its cost. Local
+`iris networth` uses pending local prices immediately. It reads the posted
+entries of the local folders you give it.
 
 Check independent quantities and cash before relying on valuation. Save the
 following as `config/balance-assertions.yaml`; its hashes bind the exact CSV
@@ -1447,8 +1442,7 @@ that the Book's sync was accepted.
 
 | Surface | Inputs and freshness |
 | --- | --- |
-| Local CLI / local MCP | Current posted local files plus effective local prices, including pending captures; reruns reread them. |
-| Single-book `iris api networth --book-id …` | Accepted cloud projections and the caller's accepted prices; excludes unsynced local inputs. |
+| Local CLI | Current posted local files plus effective local prices, including pending captures; reruns reread them. |
 | Web Net Worth / remote MCP | A frozen analytics generation. Check generation/snapshot `generatedAt`, selected source revisions and each `priceDate`; a price correction can wait for automatic daily generation or an authorized Web refresh. The previous successful report can remain visible during regeneration. |
 
 The SQL fixture checks that correcting the August price to JPY 1.6 leaves the
@@ -1464,53 +1458,14 @@ automatic product/regime classification remain outside this management example.
 
 ## Business/private expense allocation
 
-Use `iris allocation` to split a documented gross expense charge by an explicit
-business fraction. It returns exact amounts without changing files or posting
-entries. Confirm the basis and treatment first; an account name cannot establish
-a business percentage. Tax law may require records that distinguish the
-business portion of household-related costs; your region's guide under
-[Packages](https://github.com/irisbooks/overlays/blob/main/README.md) says where.
+Split a documented gross expense charge by an explicit business fraction, and
+record the split in a note both Books cite. Confirm the basis and treatment
+first; an account name cannot establish a business percentage. Tax law may
+require records that distinguish the business portion of household-related
+costs; your region's guide under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) says where.
 The 1/4 fraction below is a synthetic owner-reviewed example, not a recommended rate.
 
-Save this request as `raw/allocation-jan.json`:
-
-```json
-{
-  "schema_version": 1,
-  "gross_amount": "10001",
-  "currency": "JPY",
-  "scale": 0,
-  "charge_kind": "expense",
-  "period": {
-    "from": "2026-01-01",
-    "through": "2026-01-31"
-  },
-  "source": {
-    "path": "raw/rent.csv",
-    "sha": "sha256:e5a22bf56e640afc4880a0ef16dd353c3c56ead85111cd715d9b21dbe3652454",
-    "locator": "L2"
-  },
-  "basis": {
-    "id": "home-office-q1",
-    "description": "One of four measured area units; synthetic owner-reviewed example",
-    "numerator": 1,
-    "denominator": 4,
-    "period": {
-      "from": "2026-01-01",
-      "through": "2026-03-31"
-    },
-    "rounding": "floor",
-    "evidence": {
-      "path": "raw/area.csv",
-      "sha": "sha256:b6303be8397f238136d4d6c925a41b20f5ffe70c0e737aeb3fb006876dc635de",
-      "locator": "L2"
-    }
-  }
-}
-```
-
-The source hashes refer to these exact synthetic CSV bytes, including their final
-newlines. `L2` means physical line 2. Both source files stay in `raw/`:
+Keep the charge and its basis in `raw/`. `L2` means physical line 2:
 
 `raw/rent.csv`:
 
@@ -1526,25 +1481,18 @@ id,effective_from,effective_through,business_area_units,total_area_units,roundin
 home-office-q1,2026-01-01,2026-03-31,1,4,floor
 ```
 
-```bash
-iris allocation --schema
-iris allocation --input raw/allocation-jan.json
-```
-
-The result is gross `10001`, business `2500`, private `7501` JPY. Amounts are
-exact decimal strings. `evidenceVerification: unchecked` means the calculator
-has not opened the evidence files; review those sources separately. Retain the
-request, calculation version, input hash and result in your Book's notes.
-`inputSha` hashes the parsed request in canonical field order; formatting changes
-preserve it.
+Work the split once for the whole charge: the business share is the gross
+times the fraction, rounded as the basis states, and the private share is the
+exact remainder. Here floor(10,001 × 1/4) gives business JPY 2,500 and private
+JPY 7,501. Record the gross, fraction, rounding, both shares and both sources
+in a note, `notes/allocation-january.md` below.
 
 All dates are inclusive. The whole charge period must fit inside one basis
-period; a mid-period change needs an explicit source split first. Supply scale,
-fraction and rounding: `floor` drops the business fraction of one minor unit,
-`half_up` rounds a half up, and `ceil` rounds a nonzero fraction up. The private
-share is always the exact remainder. Never independently round both shares or
-allocate an already allocated amount again. The denominator is 1..1,000,000,000;
-the numerator is 0..denominator. There is no default rate or rounding.
+period; a mid-period change needs an explicit source split first. State the
+rounding with the basis: `floor` drops the business fraction of one minor unit,
+`half_up` rounds a half up, and `ceil` rounds a nonzero fraction up. Never
+independently round both shares or allocate an already allocated amount again.
+There is no default rate or rounding.
 
 For two management Books owned by the same person, the paying personal Book can
 record the following, using the Book's actual chart paths:
@@ -1600,14 +1548,13 @@ check those totals separately, since a duplicated expense and reimbursement
 misclassified as income can leave net profit apparently correct. Use
 `iris reconcile` for each Book's independently evidenced bank/clearing observations.
 
-For `charge_kind: depreciation`, supply an already calculated **gross schedule
+To split depreciation, start from the already calculated **gross schedule
 charge**. Keep the acquisition payment, original acquisition cost, method and
-schedule book values intact. This calculator does not choose a depreciation
-regime, allocate acquisition cost, decide asset ownership or automate mixed-use
-asset posting. The existing asset task retains that limit. A full reversal
-reverses the original recorded shares; partial refunds need a separate explicit
-treatment. Neither tax eligibility nor posting/sync authority follows from a
-successful calculation.
+schedule book values intact. The split does not choose a depreciation regime,
+allocate acquisition cost or decide asset ownership, and iris does not post
+mixed-use assets automatically. A full reversal reverses the original recorded
+shares; partial refunds need a separate explicit treatment. Neither tax
+eligibility nor posting/sync authority follows from the arithmetic.
 
 ### Mixed-use equipment with a full acquisition basis
 
@@ -1659,7 +1606,7 @@ For the worked example, `raw/gross-depreciation.csv` is a retained compact snaps
 of those native figures and the asset source hash. It is generated calculation
 support, not an original supplier or bank statement. Tests compare its figures
 with the actual engine and native export. `raw/use.csv` holds the assumed use
-basis. These exact synthetic bytes match the request's hashes:
+basis:
 
 `raw/gross-depreciation.csv`:
 
@@ -1675,52 +1622,13 @@ id,effective_from,effective_through,business_use_units,total_use_units,rounding
 equipment-2026,2026-05-01,2026-12-31,3,5,floor
 ```
 
-Save the request as `raw/allocation-depreciation.json` and calculate the split:
-
-```json
-{
-  "schema_version": 1,
-  "gross_amount": "40008",
-  "currency": "JPY",
-  "scale": 0,
-  "charge_kind": "depreciation",
-  "period": {
-    "from": "2026-05-01",
-    "through": "2026-12-31"
-  },
-  "source": {
-    "path": "raw/gross-depreciation.csv",
-    "sha": "sha256:bb3d3bea2f8047617501c95b6328d76f2c98a5c29e9c0d389c9bf8cf2716172f",
-    "locator": "L2"
-  },
-  "basis": {
-    "id": "equipment-2026",
-    "description": "Three of five recorded use units; synthetic owner-reviewed annual charge",
-    "numerator": 3,
-    "denominator": 5,
-    "period": {
-      "from": "2026-05-01",
-      "through": "2026-12-31"
-    },
-    "rounding": "floor",
-    "evidence": {
-      "path": "raw/use.csv",
-      "sha": "sha256:69bf6934a2e83cf7712fb7fc2d5afd90aad2809232f99b52c3502a5a10729c3a",
-      "locator": "L2"
-    }
-  }
-}
-```
-
-```bash
-iris allocation --input raw/allocation-depreciation.json
-```
-
-The result is business `24004`, private `16004` JPY. This is **one annual rounding
-operation**. Allocating and flooring each JPY 5,001 monthly charge would instead
-give JPY 24,000 business expense. Record the chosen charge grain and keep it
-consistent; never silently substitute monthly rounding for the annual choice.
-A basis change inside the charge period requires an explicit split first.
+Split the annual gross charge once: floor(40,008 × 3/5) gives business
+JPY 24,004 and private JPY 16,004, recorded in `notes/equipment-allocation.md`.
+This is **one annual rounding operation**. Allocating and flooring each JPY 5,001
+monthly charge would instead give JPY 24,000 business expense. Record the chosen
+charge grain and keep it consistent; never silently substitute monthly rounding
+for the annual choice. A basis change inside the charge period requires an
+explicit split first.
 
 After keeping the gross depreciation once, author this separate reclassification
 in the business Book, using the actual account paths and counterpart Book ID:
@@ -1760,8 +1668,8 @@ attachments:
 ```
 
 Both entries above show the fixture's final posted form. Author/review drafts and
-post only under the Book's policy. These references are passive data; the
-calculator creates no entries and writes neither Book. No bank moves for this
+post only under the Book's policy. These references are passive data; nothing
+writes the other Book for you. No bank moves for this
 private-use recognition, and accumulated depreciation is not credited again.
 
 The checked closing figures are:
@@ -1778,14 +1686,14 @@ The business asset remains gross cost 240,049 less accumulated depreciation
 separate/consolidated income and expense totals. Structural validation and bank
 reconciliation alone can still pass if the purchase is expensed again or the
 private reclassification is repeated; the complete fixture's controls reject
-those mistakes. Retain the request, result and references, review the ledger,
+those mistakes. Retain the note and references, review the ledger,
 and run `iris validate` / `iris reconcile` before authorized sync. Tax-return
 mapping and automatic mixed-use asset posting remain unsupported.
 
 ### Update a home-office basis from its effective date
 
 Extend the earlier January rent example with a separately evidenced April
-charge. Keep January's `raw/area.csv`, request, note, bank observations and
+charge. Keep January's `raw/area.csv`, note, bank observations and
 journals unchanged. Its 1/4 basis ends March 31. The newly measured 1/3 basis
 starts April 1 and has its own source path, hash and inclusive effective period:
 
@@ -1799,51 +1707,9 @@ period_from,period_through,supplier,gross_amount,currency
 2026-04-01,2026-04-30,Synthetic landlord,10001,JPY
 ```
 
-Save the explicit request as `raw/allocation-april.json` in both Books:
-
-```json
-{
-  "schema_version": 1,
-  "gross_amount": "10001",
-  "currency": "JPY",
-  "scale": 0,
-  "charge_kind": "expense",
-  "period": {
-    "from": "2026-04-01",
-    "through": "2026-04-30"
-  },
-  "source": {
-    "path": "raw/rent-april.csv",
-    "sha": "sha256:b84be0483163d0b181009ef285f5b55d851ff53da0d728b8ba6cc2c9265c2636",
-    "locator": "L2"
-  },
-  "basis": {
-    "id": "home-office-april",
-    "description": "One of three newly measured area units; effective April 1 only",
-    "numerator": 1,
-    "denominator": 3,
-    "period": {
-      "from": "2026-04-01",
-      "through": "2026-12-31"
-    },
-    "rounding": "floor",
-    "evidence": {
-      "path": "raw/area-april.csv",
-      "sha": "sha256:04f1cbc2994f0866b4db28bd52707223dbfa8e6ec41d7e1132ce38a700594d64",
-      "locator": "L2"
-    }
-  }
-}
-```
-
-Run the same pure calculator; it returns gross 10,001, business 3,333,
-private 6,668 and `evidenceVerification: unchecked`. Verify the cited source
-bytes and facts separately, and retain the result/input hash in
-`notes/allocation-april.md`. Personal pays the full 10,001 on April 10:
-
-```bash
-iris allocation --input raw/allocation-april.json
-```
+Split April's charge by the April basis: floor(10,001 × 1/3) gives business
+3,333 and private 6,668. Record it in `notes/allocation-april.md` in both Books.
+Personal pays the full 10,001 on April 10:
 
 `personal/journals/2026-04/2026-04-10-rent.md`:
 
@@ -1903,10 +1769,10 @@ iris reconcile /path/to/personal
 iris report pl --from 2026-01-01 --to 2026-04-30 /path/to/personal
 ```
 
-The pure calculator rejects April's basis for January, January's expired basis
-for April, and a whole charge spanning March 15–April 15 under either basis.
-It does not select a latest ratio or invent proration. Obtain separately
-evidenced charge amounts for each period before calculating; the example does
+Never apply April's basis to January, January's expired basis to April, or
+either basis to a whole charge spanning March 15–April 15. Don't pick the
+latest ratio or invent proration: obtain separately evidenced charge amounts
+for each period before splitting; the example does
 not establish a deductible percentage, legal expense allocation or tax-return
 mapping. For your region's evidence requirements, see its guide under
 [Packages](https://github.com/irisbooks/overlays/blob/main/README.md). Reversals must retain the original rounded shares. To correct an old
@@ -1918,7 +1784,7 @@ sources and eight observations per Book. The checks cover:
 
 - the January files are unchanged;
 - the new dated evidence;
-- the exact results;
+- the recorded splits;
 - the full cash movements;
 - each Book's expense total.
 

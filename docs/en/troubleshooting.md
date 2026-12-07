@@ -28,14 +28,9 @@ Fix and re-run. Your AI assistant can do this loop for you.
 ## "I posted an entry but it's not in my reports"
 
 Reports include **only `posted`** entries. If a transaction is missing from
-`iris balance`, the P&L, or the balance sheet, its status is almost certainly
-still `draft`. Post it:
-
-```bash
-iris post journals/2026-05/2026-05-04-example-com-01.md
-```
-
-…or edit the `status:` field to `posted` and re-validate.
+the trial balance, the P&L, or the balance sheet, its status is almost certainly
+still `draft`. Post it: set its `status:` to `posted`, run `iris validate`,
+and run `iris sync` if the book is linked to the cloud.
 
 ## "iris: command not found"
 
@@ -49,8 +44,9 @@ The shell cannot find `iris` on its `PATH`. Check in this order:
 
 Install only if `iris` is actually missing; see [getting started](getting-started.md).
 A book folder does not contain the `iris` executable. An assistant working in
-a sandbox can use the host's MCP server instead, if it can reach one; check
-the version there with `check_update`.
+a sandbox needs `iris` installed in that sandbox too. For a book that is
+online, Claude's apps can use the [remote connector](remote-connector.md)
+instead.
 
 ## Sync rejections (needs-attention)
 
@@ -64,17 +60,11 @@ the server runs further checks and refuses a file when:
 - a `raw/` file was deleted or moved while journals still cite its old path;
 - the server can't read the file as a record, or the change isn't allowed.
 
-When files have been refused, `iris validate` may end with a note like *"N
-file(s) blocked in the sync queue"*. The files are not damaged; *sending*
-them was refused.
+When files have been refused, `iris validate` ends with a note naming each
+refused file and the reason, field by field; the summary `iris sync` prints
+names them too. The files are not damaged; *sending* them was refused.
 
-First read why:
-
-```bash
-iris sync issues list      # the reason, field by field
-```
-
-Then fix the cause. It is usually one of these:
+Read the reason, then fix the cause. It is usually one of these:
 
 - add the missing account to `config/chart-of-accounts.yaml`;
 - make sure the referenced `raw/...` document is in the folder and synced;
@@ -83,21 +73,12 @@ Then fix the cause. It is usually one of these:
 
 Even when a move is refused, the moved file has already reached the cloud.
 Once you change the journals and sync, the copy left at the old path goes too.
-You don't need `iris sync issues retry`.
 
-**If you fixed the rejected journal itself, you are done.** `iris` holds a
-rejected file back only until its content changes, so the next sync sends it
-again. Fixing the chart of accounts or adding a missing `raw/` document also
-takes nothing but a sync: once that file is accepted, the journals waiting on
-it go up in the same sync.
-
-If you made the fix on another computer or in the web app, this computer's
-journal is unchanged, so tell `iris` to send it again:
-
-```bash
-iris sync issues retry            # resend every rejected file
-iris sync issues retry --path <relpath>   # just one file
-```
+**Every sync sends the refused files again**, so once the cause is fixed — in
+the file itself, in the chart of accounts, by adding a missing `raw/`
+document, or on another computer or in the web app — the next `iris sync`
+sends them, with nothing to clear first. A file that is still refused is listed
+again with the current reason.
 
 ## Capacity limits (`CAPACITY_EXCEEDED`)
 
@@ -113,21 +94,15 @@ If you and someone else (or you on another device) changed the same file, the
 two changes can collide when you sync: a conflict. The **server's version
 keeps the original file name**, and your version is saved beside it as
 `<file>.conflicted`. `iris sync` refuses to proceed while any `.conflicted`
-file exists, so neither version is lost.
-
-```bash
-iris conflicts list
-```
+file exists, so neither version is lost. `iris diff` lists them.
 
 Resolve each one. The usual way is to **merge by hand**: open the original
 file and copy in whatever you need from the `.conflicted` file. Then delete
 the `.conflicted` file and run `iris sync` again. To take one side wholesale
-instead:
-
-```bash
-iris conflicts resolve <path> --keep mine     # keep your version (replaces the server's)
-iris conflicts resolve <path> --keep cloud    # keep the server's version (discards yours)
-```
+instead, copy the `.conflicted` file over the original before deleting it (to
+keep yours), or just delete it (to keep the server's).
+[iris view](iris-view.md#when-a-file-changed-in-both-places) does either with
+a click.
 
 ## `iris sync` exits with code 3
 
@@ -141,16 +116,30 @@ the same command again will not sync it. There are three causes; the summary
   `Remote: deleted on the server`.
   - To keep working locally, set `book_id` in `config/book.yaml` back to your
     local id. `iris status` prints it.
-  - To reconnect to the cloud, create a new book with
-    `iris api books new --no-link`, then link it with
-    `iris api books link --force <id>`. The folder still points at the deleted
-    id, so `new` without `--no-link` refuses.
+  - To put it online again, run `iris api books new` in the folder. It creates
+    a new cloud book and switches the folder to it; then run `iris sync` to
+    push the files.
 - **forbidden** — your access was revoked, or you left the book. Your
   credential is valid, but you no longer have access to this book. To use it
   again, ask the book's owner to re-invite you, then accept through the link
   in the invitation email. If the access was removed on purpose, there is nothing to fix.
 - **auth_expired** — your session has expired. Sign in again
   (`iris api login`) and run `iris sync` again.
+
+## Putting a book online stopped partway
+
+If `iris api books new` created the cloud book but could not write its ID
+into `config/book.yaml`, it says so. Run `iris api books new` again in the
+same folder: it returns the same cloud book rather than creating a second one.
+`iris yearend` reports the same failure for next year's book; run it again
+with the same `--to`.
+
+If next year's book already has a cloud copy that your folder is not linked
+to, for example one `iris yearend` created on another computer, don't create
+another. Download it with `iris clone <book-id>`, then run
+`iris yearend --to <that folder>` in this year's book: it refreshes that book
+instead of creating a new one. An Owner can delete an unwanted extra copy in
+the web app (the book's Settings → Danger zone).
 
 ## A cloud command reports a network error
 
@@ -189,9 +178,9 @@ in its `errorDetail` field.
 
 ## "I need to change a sealed year"
 
-A sealed fiscal year is **locked**: `iris post` refuses journals dated in it
-("FY \<n\> is sealed (closed period) — run `iris reopen` to amend it, then
-re-seal"). The server also rejects changes to those journals and to `config/`,
+A sealed fiscal year is **locked**: posting from `iris view` refuses journals
+dated in it ("FY \<n\> is sealed (closed period) — run `iris reopen` to amend
+it, then re-seal"). The server also rejects changes to those journals and to `config/`,
 `assets/`, `filings/`, `compiled/` until reopening. `raw/` and `notes/` remain
 writable. Local files remain editable, but locked changes cannot sync.
 To amend the accounting records, reopen the year first:

@@ -88,16 +88,16 @@ Every journal carries a `status`:
 | `draft` | A draft. Being entered or still uncertain. Not on the books yet. |
 | `posted` | On the books. Included in reports by default. |
 
-By default, **`iris balance`, the P&L, and the balance sheet include only
+By default, **the trial balance, the P&L, and the balance sheet include only
 `posted` entries.** To preview local drafts, add `--include-drafts`; this selects
 read-only comparison mode without posting anything. The output identifies the
-draft scope. Promote reviewed entries with [`iris post`](cli-reference.md#iris-post)
-or by editing the field.
+draft scope. Post reviewed entries by setting the field to `posted`, or with
+**Post** in [`iris view`](iris-view.md).
 
 (You'll also see entries marked `closed` — that's any entry whose date falls
 in a sealed fiscal year. It's derived, never stored in the file, and it sits
 beside the status rather than replacing it: a sealed entry is still `posted`,
-and the web app, `iris search`, `iris view` and both MCP servers report
+and the web app, `iris view` and the remote connector report
 `closed: true` next to that. Reopening the year clears the mark. The web app
 additionally shows an `incomplete` marker for drafts that aren't ready.)
 
@@ -106,7 +106,7 @@ additionally shows an `incomplete` marker for drafts that aren't ready.)
 IrisBooks never stores a "balance sheet file". Reports are derived from your
 posted journals every time you ask:
 
-- **Trial balance** (試算表) — `iris balance` or `iris report tb`
+- **Trial balance** (試算表) — `iris report tb`
 - **Profit & loss** (損益計算書) — `iris report pl`
 - **Balance sheet** (貸借対照表) — `iris report bs`
 - **General ledger** (元帳) for one account — `iris report ledger --account …`
@@ -122,8 +122,8 @@ Anything under `raw/` — bank CSVs, receipt photos, PDF invoices — is the
 `attachments` entry, and you can walk that link in both directions:
 
 - From a journal, see which documents it cites.
-- From a document, see which journals cite it (`iris references <path>`, or the
-  **Cited by** panel on the **Files** screen).
+- From a document, see which journals cite it (search the book for its path,
+  or the **Cited by** panel on the **Files** screen).
 
 With it, you, your accountant or an auditor can go from any entry to its
 evidence and back. For the book's other record-keeping features (correction
@@ -132,8 +132,8 @@ history, search), see [Records, history and year-end](records-and-year-end.md).
 Journals point at documents by path. So when you move or rename a cited
 document, change the old path to the new one everywhere it is written:
 
-- the `attachments` of each journal that cites it (`iris references <old path>`
-  lists them)
+- the `attachments` of each journal that cites it (search the book for the old
+  path to find them)
 - the parse cache under `notes/raw/`: its `source:` line and the cache's own
   file name
 - any `evidence` path in `config/balance-assertions.yaml`
@@ -165,15 +165,16 @@ just use more or fewer of the features:
   locally, and can read, post and edit on screen with
   [`iris view`](iris-view.md). Maximum privacy, zero network.
 - **Files + Cloud.** Your local files plus a cloud mirror (sign in with
-  `iris api login`). You edit locally and run `iris sync` to push and pull.
+  `iris api login`, then put the book online with `iris api books new`). You
+  edit locally and run `iris sync` to push and pull.
   The web app, multi-device access, collaboration, and timestamped history
   all live on the cloud side.
 - **Cloud-only access.** You can view and review the cloud copy without a
   local folder. For bookkeeping work, accountants should also use files plus
   their own AI, with a separate work folder/session for each client.
 
-Sync is **explicit**: nothing uploads until you (or your AI) run `iris sync`,
-or `iris post`. Web-app changes are written directly to the cloud.
+Sync is **explicit**: nothing uploads until you (or your AI) run `iris sync`.
+Web-app changes are written directly to the cloud.
 There is no background watcher silently
 shipping your files. An owner and accountant can each sync their own copy of
 the same book, then use web for viewing and review.
@@ -201,9 +202,9 @@ need to keep can be deleted on its own.
 At year-end you **seal** a fiscal year: the server records who closed it and
 when. The lock covers the whole book except `raw/` evidence, `notes/`, and
 `AGENTS.md`: every journal, whatever its date, and the book's `config/`,
-`assets/`, `filings/`, and `compiled/` files. `iris post` refuses sealed-year
-journals; the server rejects writes in this scope from sync, the web app,
-and the remote connector. Entries are marked `closed` everywhere.
+`assets/`, `filings/`, and `compiled/` files. `iris view` refuses to post
+sealed-year journals; the server rejects writes in this scope from sync, the
+web app, and the remote connector. Entries are marked `closed` everywhere.
 `raw/` evidence, `notes/`, and `AGENTS.md` remain writable. Local files can
 still be edited, but changes in the locked scope cannot be pushed until you
 reopen the year. A year cannot be sealed while it has drafts, or while the book
@@ -250,16 +251,16 @@ history.
 | Book | A folder holding one business's (or household's) records for one fiscal year | [Files are your books](#files-are-your-books) |
 | Journal (entry) | The record of one transaction; one file each | [Journals](#journals-your-transactions) |
 | Draft / posted | A journal's status. Reports include posted entries only | [Status](#status-the-lifecycle-of-an-entry) |
-| Post | To turn a draft into a posted entry (`iris post`) | [Status](#status-the-lifecycle-of-an-entry) |
+| Post | To turn a draft into a posted entry (`status: posted`) | [Status](#status-the-lifecycle-of-an-entry) |
 | Source document | A receipt, statement or other file an entry is based on, kept under `raw/` | [Source documents and cross-references](#source-documents-and-cross-references) |
 | Package | A set of checks, calculations and guides a book selects, by exact version. The `iris overlay` command and the `overlays:` key use the technical name "overlay" | [Packages](packages.md#what-a-package-is) |
 | Recipe | A calculation a package provides; its result is recorded with its inputs | [Packages](packages.md#what-a-package-can-add) |
 | Sync | Bringing the files on your computer and the cloud copy into line (`iris sync`) | [Sync](#sync-the-three-ways-to-work) |
-| Link | Tying a book folder on your computer to a cloud book | [Getting started](getting-started.md) |
+| Link | Tying a book folder on your computer to its cloud copy; `iris api books new` does it when the book goes online | [Getting started](getting-started.md) |
 | Seal | Locking a year's records and recording who closed it and when (`iris seal`) | [Seals](#seals-closing-a-year-visibly) |
 | Reopen | Unlocking a sealed year so it can be amended (`iris reopen`) | [Seals](#seals-closing-a-year-visibly) |
 | Correction and deletion history | The server's record of every change to every file | [The durable history](#the-durable-history-correctiondeletion-record) |
-| MCP | A way for an AI app to call `iris` directly as a tool | [Bookkeeping with the CLI and your own LLM](cli-and-llm.md#one-time-setup-connect-your-ai) |
+| MCP | A way for an AI app to call tools on a service; the remote connector uses it to reach a book that is online | [Your AI on the go (remote connector)](remote-connector.md) |
 
 Next: [Bookkeeping with the CLI and your own LLM](cli-and-llm.md),
 [Your books on this computer](iris-view.md) or

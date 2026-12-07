@@ -157,17 +157,17 @@ the book's **Overview** in `iris view` can start a session in the book's
 folder for you. See
 [Work on a book with your AI](iris-view.md#work-on-a-book-with-your-ai).
 
-MCP is a way for an AI app to call `iris` directly as a tool. To connect over
-MCP, or to add guide files the book is missing, run:
+Run this once in the book:
 
 ```bash
 iris onboard
 ```
 
-This registers the `iris` MCP server (`iris mcp serve`) with your MCP-capable
-apps (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, VS Code) and
-writes a Claude Code skill that tells your assistant how to work in the book.
-See [One-time setup: connect your AI](cli-and-llm.md#one-time-setup-connect-your-ai).
+It adds any guide files the book is missing and writes a Claude Code skill
+that tells your assistant how to work in the book. See
+[One-time setup: connect your AI](cli-and-llm.md#one-time-setup-connect-your-ai).
+Claude's apps without a terminal (Cowork, claude.ai, mobile) reach a book that
+is online through the [remote connector](remote-connector.md).
 
 ### 5. The everyday loop
 
@@ -177,7 +177,7 @@ See [One-time setup: connect your AI](cli-and-llm.md#one-time-setup-connect-your
 # 3. Check the structure and the math
 iris validate
 # 4. See where you stand
-iris balance
+iris report tb
 iris report pl --from 2026-04-01 --to 2026-06-30
 ```
 
@@ -219,59 +219,50 @@ sign in to the [web app](https://irisbooks.io/app/) with that email address.
 If someone invited you to a book, accept it through the link in that
 invitation email.
 
-### 2. Create a book
+### 2. Put your book online
 
-If you have no books yet, the app opens the **New book** wizard. Fill in the
-following and the book is created in the cloud:
-
-- A name for the book.
-- Its region. There is no default. Choosing one fills in the region's
-  currency, which you can change.
-- The fiscal year the book covers.
-- The month its fiscal year starts. It is January unless you pick another.
-
-The new book already contains its `config/book.yaml`, a starter chart of
-accounts and `AGENTS.md`, so `iris clone <book-id>` gives you a working folder
-on your computer right away.
-
-Region and the fiscal-year start can't be changed once the first journal is
-posted. The review step shows the dates your first fiscal year covers, so
-check them there.
-
-If you already have a book on your computer, from Path A for example, don't
-create a new one here. Choose **Already have an IrisBooks book on your
-computer?** in the wizard and link that book to the cloud in step 3 below.
-After linking and syncing, use **Refresh book list** to open it.
-
-### 3. Link an existing local book (optional)
-
-If you have a book on your computer from Path A, you can tie it to a cloud
-book (link it) so the two sync. Run these inside the book folder:
+A book starts on your computer (Path A), and you put it online from there.
+While you have no books in the cloud, the web app shows how to set one up with
+iris: a message you can copy to your AI assistant, a link to the setup guide
+and a **Refresh book list** button. Run these inside the book folder:
 
 ```bash
 iris api login                 # sign in
-iris api books new             # create the cloud book and link this folder to it
+iris api whoami                # check which account you are signed in to
+iris api books new             # create the cloud copy of this book
 iris sync                      # send the files on your computer to the cloud
 ```
 
 `iris api books new` creates the cloud book from the folder's own settings
-(name, fiscal year, region, …) and links the folder to it. That's why
-`iris sync` works straight afterwards.
-
-If you already created the book in the web app, don't run `new`. Run
-`iris api books link <book-id>` with the id the app showed you instead;
-running `new` would give you a second book.
+(name, fiscal year, region, …) and writes its ID into `config/book.yaml`.
+That's why `iris sync` works straight afterwards. Then choose **Refresh book
+list** in the web app to open the book. Without a terminal, **Put this book
+online** in `iris view` does the same (see
+[Put a book online](iris-view.md#put-a-book-online)).
 
 `iris api login` signs in through a browser, so the computer running the CLI
 needs one. Where there is none, such as a server or an assistant's VM, run
 `iris api login --device`, approve on your own phone, then run
 `iris api login --device-complete`. Either way, check which account you are
-signed in to with `iris api whoami` before creating, linking or syncing a
-book. See [login modes and account profiles](cli-reference.md#iris-api-login).
+signed in to with `iris api whoami` before putting a book online or syncing
+it. See [login modes and account profiles](cli-reference.md#iris-api-login).
 
 Now the same book is reachable from both the CLI and the web app. See
 [Core concepts → Sync](concepts.md#sync-the-three-ways-to-work) for
 what syncing does and doesn't change.
+
+### 3. Use the book on another computer (optional)
+
+A book that is already online, whether yours or one shared with you, comes to
+another computer with `iris clone`:
+
+```bash
+iris api books list            # the books this account can open
+iris clone <book-id>           # download one into a folder of its own
+```
+
+If the book was shared with you, sign in with the email address that received
+the invitation.
 
 ### 4. Work in the app
 

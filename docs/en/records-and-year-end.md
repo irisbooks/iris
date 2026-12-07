@@ -12,9 +12,9 @@ accountant, or an auditor:
 | Feature | What it does | Where |
 | --- | --- | --- |
 | **Correction/deletion history** | The server records every change to every file, deletions included — who changed it, when, and what it was before | `iris api history`; the web app **Activity** timeline and per-journal **History** panel (cloud) |
-| **Search** | Find journals by date, amount, and counterparty, in any combination — and by status, account, or tag | `iris search`; the filters on the web app **Journals** page |
+| **Search** | Find journals by date, amount, and counterparty, in any combination — and by status, account, or tag | The filters on the **Journals** list in [`iris view`](iris-view.md) and the web app |
 | **Ledger ↔ journal** | Every ledger row names the journal file it came from | `iris report ledger`; the web app's **Chart of Accounts** ledger |
-| **Journal ↔ source document** | Every journal cites its receipts, invoices, and statements, and you can walk that link both ways | `iris references <path>`; the **Cited by** panel on the **Files** screen |
+| **Journal ↔ source document** | Every journal cites its receipts, invoices, and statements, and you can walk that link both ways | A text search of the book for the document's path; the **Cited by** panel on the **Files** screen |
 
 The ledger link comes from the design rather than from a separate feature.
 The journal files are the only source: the general ledger, trial balance, and
@@ -140,8 +140,8 @@ What an auditor, an accountant or a tax authority asks for is already in the
 book:
 
 - **The books.** The book folder itself (plain markdown and YAML), or the
-  year as CSVs with `iris export` in its book (from the cloud copy:
-  `iris api export <book-id>`).
+  year as CSVs with `iris export` in its book (for a cloud book, sync or
+  `iris clone` it first).
 - **The correction/deletion record**, as a file:
 
   ```bash
@@ -152,7 +152,7 @@ book:
   what changed, who changed it and when — including corrections made after
   the year was closed
   (marked `post_seal_period`). See
-  [iris api history](cli-reference.md#iris-api-balance-holdings-history).
+  [iris api history](cli-reference.md#iris-api-history).
 - **Access.** Or invite your accountant into the book, where the history is
   visible entry by entry — see
   [Collaboration and roles](web-app.md#collaboration-and-roles).

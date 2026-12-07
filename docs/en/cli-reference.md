@@ -10,8 +10,7 @@ installation. Command placement does not imply that it is offline.
 - Per-book cloud commands (`iris api …`) accept `--book-id ID`, their positional
   cloud ID, or `IRIS_BOOK`. Account commands need no book selector. Cloud access
   requires `iris api login` or `IRIS_API_TOKEN`.
-- `clone`, `sync`, `seal` and `reopen` use the network. `post` syncs the whole linked
-  book after posting; `--local` skips that sync. Linked `yearend` creates/syncs
+- `clone`, `sync`, `seal` and `reopen` use the network. Linked `yearend` creates/syncs
   the next cloud book unless `--local` is chosen. `price sync`, package downloads
   and `update` also use the network.
 
@@ -25,9 +24,9 @@ without a book or login, writes to stdout and exits 0. Flags may precede or foll
 literal. Boolean values use `--flag=true` or `--flag=false`; a separate value
 (`--json false`) is refused with that hint.
 
-Calculations and repairs (`journal complete`, `organize`, `overlay recipe`,
-and derived values in `validate`) write only with `--apply`.
-Recipes also need `--out PATH`. Action commands such as `post`, `yearend`, `overlay select`,
+Calculations (`journal complete`, `overlay recipe`, and derived values in
+`validate`) write only with `--apply`.
+Recipes also need `--out PATH`. Action commands such as `yearend`, `overlay select`,
 `overlay upgrade`, and `seal` perform their named action; `--dry-run` previews
 it. `yearend` carries balances into the next book; `seal` separately locks
 the current year, and `reopen` unlocks it for amendments.
@@ -36,15 +35,15 @@ Commands print their result as text; most accept `--json` to print the same
 result as one JSON document instead. The text is rendered from that JSON, so
 both hold the same values under the same names: values as `name: value`, lists
 of records as aligned tables with amounts on the right, nested records
-indented. `allocation --schema` prints its request's JSON Schema. Successful data goes to stdout;
+indented. Successful data goes to stdout;
 errors go to stderr. Exit 0 means success, 1 an operation/check failure, 2 invalid
 arguments/setup, and 3 a terminal sync disconnect.
 
-The command names are `journal complete`, `references`, and `sync issues`.
-The former `autocomplete`, `show`, and `attention` names are removed. Folder
-selectors use `--book-path`; the former ambiguous `--book` flag is removed.
-Closing previews use `seal --dry-run`; calculation writes use `validate
---apply` and `overlay recipe --out PATH --apply`.
+A name that is not a command prints `iris: unknown command "<name>"` and the
+command list (`unknown subcommand` and that command's list one level down) and
+exits 2; a close misspelling adds a "Did you mean" guess. An unknown flag exits
+2 with the command's usage. The commands and flags are exactly those
+`iris --help` and `iris <command> --help` list.
 
 Results printed with `--json` share one convention: dates are
 `YYYY-MM-DD` strings, and the document is pretty-printed with a two-space
@@ -58,17 +57,13 @@ decimal places the book uses). Quantities are decimals at their unit's scale
 already. The output shapes below are written as key skeletons — `?` marks a
 key that is omitted when empty.
 
-JSON result fields use **lowerCamelCase** across CLI commands and local MCP
-results: `fiscalYear`, `commonCompletions`, `referenceData`, `newPath`, `localSha`,
+JSON result fields use **lowerCamelCase** across CLI commands: `fiscalYear`, `commonCompletions`, `referenceData`, `localSha`,
 `detectedAt`, `versionId` and `sizeBytes`. This replaces the former snake_case
 result keys; update scripts to use the new names.
 
 Dictionary keys, package fields, recipe parameters, source documents and JSON
-input schemas retain their declared names. For example, allocation results use
-`grossAmount` and `inputSha`, while the embedded `input` keeps the versioned
-request's `schema_version` and `gross_amount` so it can be replayed. CLI flags,
-MCP input arguments, saved Book files, REST and remote MCP wire schemas keep
-their documented spelling.
+input schemas retain their declared names. CLI flags, saved Book files, REST
+and remote MCP wire schemas keep their documented spelling.
 
 ## Books and fiscal years
 
@@ -94,42 +89,33 @@ iris init [flags] <path>
 | `--fiscal-year` | The fiscal year the book covers (YYYY; default: the one holding today) — e.g. last year's, when you're catching up on its filing |
 | `--sample` | Seed ~40 demo journals for the business chart; unavailable with personal setup |
 | `--posting` | Posting policy written into AGENTS.md: `approve` (default — you review and post) / `auto` (your assistant posts everything that validates) |
-| `--book-id` | Pre-link to an existing server book (advanced) |
 
-The interactive wizard, parent-MCP `create_book` and explicit Web/API creation
-use the same static planner. Every new book starts with the common packages,
+`iris init` never contacts the cloud, even when you are signed in: a book is
+born as a local folder. To put it online, run [`iris api books new`](#iris-api-books)
+inside it.
+
+The interactive wizard, `iris init` with flags and **Create a book** in
+[`iris view`](iris-view.md) use the same static planner. Every new book starts with the common packages,
 which iris carries, so creating a book needs no network. Personal setup uses
 household accounts. A business book is also suggested its region's packages.
 iris doesn't carry those, so init prints the two commands that add them:
 `iris overlay install` downloads and verifies the copies, and
-`iris overlay select` turns on the complete set. Parent-MCP `create_book` returns
-the same commands as `regionPackages`. The exact package copies are stored in
+`iris overlay select` turns on the complete set. The exact package copies are stored in
 the book before the config that selects them is written. The config's
 `creation` marker records the initial preset/version; edits, clone and year-end
 use the actual Book files without reapplying it. Setup guidance leaves tax
 applicability, evidence and account mappings for explicit decisions.
-Init also prints the selected/resolved package sources and up to three task
-links from the shared context resolver. An older package without task metadata says that its task list is limited;
+Init also prints the selected/resolved package sources and up to three tasks,
+each with its `iris status --task` command. An older package without task metadata says that its task list is limited;
 init never shows a newer release's task as if it belonged to the older one.
-
-For a fresh cloud book, `iris api books new --preset personal --name "Household"
---fy 2026 --region JP` uses the same choice. `--chart` and `--language`
-are available for fresh creation. When connecting an existing local book, its
-actual config/chart/policy are retained and preset overrides are refused.
-A retried cloud creation keeps the seed files and hashes the server stored the
-first time. Before attaching, the server checks those seed files and their
-history, and only then replaces the cloud book's config, chart and policy
-with the local book's.
 
 ### iris clone
 
 Download a cloud book to this computer. `iris init` creates a new book;
-`iris clone` fetches one that already exists in the cloud. Requires
-sign-in. Works immediately on a brand-new book created in the web app or
-with `iris api books new` outside a book folder — those are born with
-`config/book.yaml`, a starter chart of accounts and `AGENTS.md`. (A cloud book created
-from inside a local book starts empty and receives that folder's files on its
-first `iris sync`.) Cloning preserves the synced `AGENTS.md`, including its
+`iris clone` fetches one that already exists in the cloud, for example on a
+second computer or for your accountant. Requires sign-in. A cloud book holds
+the files its folder pushed with `iris sync`. Cloning preserves the synced
+`AGENTS.md`, including its
 posting policy. Missing contracts in older books are filled before the clone
 is published; local `CLAUDE.md` and `README.md` entry files are added when absent.
 Existing custom files are preserved.
@@ -158,29 +144,88 @@ reports `error` (and `errorDetail` for a failed request) the way
 
 ### iris status
 
-Print a book's identity, fiscal-year start, archive flags, and how many
-`draft` drafts exist.
+What the book is and what can be done in it, in one screen. It reads this
+folder and what this computer already has, and never connects or logs in.
 
 ```bash
-iris status [--json] [path]
+iris status [--json] [path]                                    # everything, in one screen
+iris status --task <task-id> [--record <file>] [--json] [path]  # one task in detail
+iris status --record journals/2026-10/entry.md [--json] [path]  # one journal or asset record's context
+iris status --packages [--json] [path]                         # the selected packages in full
 ```
+
+The screen shows, in order:
+
+- **Identity**: the name; the Book ID, or the Local ID marked `(not online)`;
+  region, language, currency and fiscal year.
+- **Seal state**: `not online (no cloud seal)`, or the cloud's state as of the
+  last sync, with `Checked at:` and the reminder that `iris sync` (network)
+  refreshes it.
+- **Drafts**: how many `draft` journals the book has.
+- **Packages**: the selected versions; `Not selected:` copies the book keeps
+  but doesn't use; `Local layer:` the book's own `config/overlays/`. `Index:`
+  is the package index on this computer, either built into `iris` (with its
+  serial and date) or the one `iris overlay upgrade` or `iris view` last
+  fetched. `Newer:` lists newer versions of packages the book has, and
+  `Not in book:` the newest version of each package for the book's region, or
+  for every region, that the book doesn't have.
+- **Tasks** (ID and title), **Recipes** and **Guides** (their IDs), and
+  **Diagnostics** in full.
+- **Next**: `iris status --task <ID>`, `iris status --packages`,
+  `iris overlay upgrade --dry-run` (network: fetches the newest package index
+  and lists updates) and, for an online book, `iris sync` (network).
+
+`--task` takes an ID from the task list and shows that task: its summary, the
+fields it reads or asks for, the operations (recipes, completions,
+derivations) and rules that serve it, what it covers, what stays your
+judgment, its guide and its examples. The task must exist in the exact package
+version the book selects; an older version without task metadata says its
+task list is limited instead of borrowing a newer release's. Add `--record`
+with a file under `journals/` or `assets/` to see that record's values against
+the task's fields; `--record` alone shows the context for that one record. If
+a file changes while it is being read, the command stops; run it again.
+
+`--packages` shows the selected packages in full: pins, fields with their
+accepted values, rules, recipes with their `--set` parameters, derivations,
+completions and guides. With `--json` it adds rule conditions and assertions
+and parameter schemas. It can't be combined with `--task` or `--record`.
+
+What `iris status` shows is reference data, not validation, an eligibility
+verdict or permission to change or post. A missing package copy is reported,
+never installed. An archive folder shows its archive marker and skips the
+packages.
 
 **Output shape** (`--json`):
 
 ```text
-{ name, bookId, region, language, currency, fiscalStartMonth,
+{ name, bookId, region, language, currency, fiscalYear, fiscalStartMonth,
   archived, archive?{ sourceBookId, fiscalYear },
   draftCount?, remoteDeleted?, packageContext?,
-  sealStatus{ fiscalYear, state, source, checkedAt?, sealId?, sealedAt?, supersedesSealId?, reason? } }
+  sealStatus{ fiscalYear, state, source, checkedAt?, sealId?, sealedAt?, supersedesSealId?, reason? },
+  context?, contextError?, packages?,
+  packageIndex?{ source, serial, issued?, fetchedAt?, updates[{ pin, newer }],
+    notInBook[], refresh, error? } }
 ```
 
+`--json` alone prints all of it. With `--task`, `--record` or `--packages`, it
+prints only that part: `--task` and `--record` the shape of `context`, and
+`--packages` the shape of `packages`.
+
 `archive` appears only inside an archive folder, `draftCount` only when the
-drafts could be counted, and `remoteDeleted` only when the server reports the
-book gone.
+drafts could be counted, and `remoteDeleted` only when a sync found the cloud
+book deleted. The files stay in the folder; run `iris api books new` in it to
+put it online again as a new cloud book.
+
+`packageContext` is the short summary `iris init` also prints: selected and
+resolved packages, up to three tasks and the diagnostic count. `context` holds
+the requested, available and enabled packages, the task list, diagnostics and
+the revision of each file read; `contextError` says why it couldn't be read.
+`packageIndex.source` is `built-in` or `fetched`; `updates` and `notInBook`
+are the `Newer:` and `Not in book:` lines; `refresh` is the command that
+fetches a newer index (network).
 
 `sealStatus` is the last seal state this computer saw for the fiscal year.
-`iris status` never connects or logs in, so it shows saved data; run
-`iris sync` to refresh it.
+`iris status` shows saved data; run `iris sync` to refresh it.
 
 - `closed` and `reopened` include the active seal ID, the original close time
   and the superseded seal ID when known; an old closed flag can lack the IDs
@@ -197,12 +242,16 @@ book gone.
 A clone reads the seals before it finishes. Local unsynced files may differ
 from the sealed sources.
 
-Live status includes selected/resolved package sources, up to three actual
-task links and context diagnostic counts. `packageContext` carries that compact
-summary in JSON. It is an offline read using the same resolver as `iris context`,
-not validation or an eligibility verdict. A missing copy is diagnosed without
-installation; archived status skips the live lookup. Use `iris context` for the
-full task index, source errors and metadata limits.
+The [remote connector](remote-connector.md)'s
+`get_book_status(book_id, package?, task?, field?, guide?, example?)` reads a
+bounded reference subset from synced Book copies. It returns stored
+selection/settings, declared field/task metadata, accepted hashes and the checked
+Book revision/time. An exact package source is required for a guide; an example
+also requires its declaring task. Package and `book:<hash>` sources are read
+without compiling their expressions. Compatibility, applicability, requiredness
+conditions, execution plans, validation and replay remain
+unevaluated. Missing tax settings stay missing. Unsynced local changes are excluded;
+references do not authorize actions. Current grant/token checks apply to each read.
 
 ### iris yearend
 
@@ -263,16 +312,14 @@ It takes no year: a book covers one fiscal year, and the next book covers the
 year after it.
 
 ```bash
-iris yearend [--to PATH] [--carry notes,raw] [--yes] [--local | --link-existing BOOK_ID] [--dry-run] [--json] [path]
+iris yearend [--to PATH] [--carry notes,raw] [--local] [--yes] [--dry-run] [--json] [path]
 ```
 
-`--link-existing BOOK_ID` reuses an untouched next-year cloud starter you own.
-It checks the target before local moves and attaches config/chart/AGENTS.md before moving
-entries. The existing target keeps its grants and inbound address; the preview
-sets `copyGrants` and `transferInbox` to false. It creates no cloud book and
-cannot be combined with `--local`. Re-running against the same linked successor
-verifies its cloud settings and seals, then refreshes it. The successor syncs
-successfully before the old linked book syncs its removals.
+Re-running against a next-year book that is already online verifies its cloud
+settings and seals, then refreshes it. The new book syncs successfully before
+the old book syncs its removals. If the cloud book was created but its ID could
+not be written into the new folder, run `iris yearend` again with the same
+`--to`: it returns the same cloud book rather than creating another.
 
 `--dry-run` prints a preview of opening balances, moves and cloud actions, plus
 the count of unposted drafts excluded. It writes nothing. `--json` prints that
@@ -320,7 +367,7 @@ and nothing unresolved); a blocked preview still exits 0. Sealing adds `seal`
 (`id`, `periodKey`, `sealedAt`, …).
 
 Run it in the linked book's folder or pass `--book-path`; it closes that book's
-cloud copy. Local MCP's `seal` tool does the same for the selected book.
+cloud copy.
 
 ### iris reopen
 
@@ -346,7 +393,7 @@ iris reopen [--json] [path]
 
 Validate a book's structure and entries: YAML, double-entry balance, account
 existence, date consistency, status values, and the rules of the packages the
-book selected.
+book selected. Open todos (`- [ ]` items) in a journal's body are warnings.
 
 ```bash
 iris validate [--v] [--json] [--apply [--file PATH]] [path]
@@ -393,8 +440,8 @@ when it matched.
 rather than on `message`, which is translated. `ok` is `errors == 0`; warnings
 and hints affect neither `ok` nor the exit code. `source` names the package that
 raised a finding, or `book` for the book's own definitions in `config/overlays/`;
-iris's own checks have none. `recordable` marks a suggestion `--apply` records. The local MCP tool `validate` and the **Checks**
-screen of `iris view` give the same findings in the same shape.
+iris's own checks have none. `recordable` marks a suggestion `--apply` records. The **Checks**
+screen of `iris view` gives the same findings in the same shape.
 
 ### iris journal complete
 
@@ -458,8 +505,7 @@ and then calculating. The result includes
 `preparationPlan` and `preparationTrace` with exact providers, consumed inputs
 and proposed values. Apply saves per-field provenance in `preparation_source`;
 ordinary `iris validate` can replay it from retained Book definitions. Preparation
-preserves authored values and requires balanced source postings. The same preview
-and revision guard are available through local MCP `complete_journal`.
+preserves authored values and requires balanced source postings.
 
 Completions come only from the packages the book selects, each from an exact
 Book copy under `config/overlay-packages/`; new Books select the common ones.
@@ -467,61 +513,11 @@ Omitted or empty selections enable none, and embedded releases and caches never
 supply a fallback. A specialist package or a trusted Book-local completion can
 replace a common completion with the same ID.
 
-`iris overlay list --json` and local MCP `describe_overlay` list completions.
+`iris status --packages` lists completions.
 Trusted book-local or selected published `completions/*.yaml` definitions can
 choose native `balance` or `inventory` primitives. A matching ID replaces the
 common definition; conflicting active proposals fail. Unavailable or untrusted
 selected policy must be repaired before completing a journal.
-
-### iris post
-
-Promote journals from `draft` to `posted`, then sync the entire linked book,
-including other pending changes. Use `--local` to post without syncing. If the
-book owner turned on **posting approval** (web app → Settings), posting is
-web-only: `iris post` refuses locally and the server rejects any pushed
-status flip with `APPROVAL_REQUIRED`.
-Web approval displays the stored source and submits only `status: posted` with
-that reviewed file's hash. Bulk approval first displays every selected
-source and uses those same hashes. A changed file requires a fresh review;
-approval never fetches and posts an unseen replacement. Ordinary browser record
-creation, editing, deletion and recovery are unavailable. Make corrections in a
-local client under the owner's posting policy.
-Checks each file first: it must have lines, balance, and use only accounts
-listed in the chart of accounts (with `strict_accounts: false`, also accounts
-under a recognized top-level name; see
-[the chart of accounts](book-format-reference.md#chart-of-accounts-configchart-of-accountsyaml)).
-A file that fails stays a draft, and the message names the line. A journal dated inside a
-sealed fiscal year is refused (*"FY \<n\> is sealed (closed period) — run
-`iris reopen` to amend it, then re-seal"*).
-
-```bash
-iris post [--dry-run] [--local] [--json] <file>...
-iris post [--dry-run] [--local] [--json] --all
-```
-
-`--json` prints one object: `journals` (each with its book-relative `path`,
-`result` — `posted`, `wouldPost`, `alreadyPosted` or `failed` — and for a
-failure `reason` and `error`), `counts` of each result, and `sync`, whose
-`status` is `synced` (the pass in the `iris sync --json` shape under `result`),
-`dryRun`, `local`, `skipped` (with `reason`) or `error`. Exit codes stay the
-same, and the object is printed whatever the exit code once journals were
-considered. A post can exit 0 while its sync pass was incomplete, so check
-`sync.result.status`.
-
-`--all` posts every `draft` draft in the book instead of naming files —
-including drafts you didn't author, such as other collaborators' entries and
-generated depreciation. Drafts that fail validation are reported
-and left as drafts. This is the ritual for books with the `auto` posting
-policy.
-
-Posting edits `status` in the source document, retaining other fields,
-attachments, quantities, annotations and Markdown. YAML indentation may change;
-scripts must parse YAML rather than match its formatting. The obsolete journal
-fields `source` and `source.ref` are rejected before writing. Use an attachment
-with `path: raw/bank/x.csv`, `type: bank_statement` and `locator: L2` instead
-for the first data record after a one-line header. CSV `L` locators identify
-physical lines, including headers and quoted record line breaks. Unknown units are
-rejected without changing the journal; declare them in `config/book.yaml`.
 
 ### iris reconcile
 
@@ -539,24 +535,6 @@ with an empty list, there is nothing to check. Nothing is rewritten or posted;
 `iris validate` reports the same failures. Closing a cloud year runs the same
 check on the synced copy and refuses unresolved observations, so sync first.
 See [the format and complete example](book-format-reference.md#balance-assertions).
-
-### iris allocation
-
-Split a dated expense's full amount into its business and private parts. The
-command needs no book or login, reads no evidence and writes nothing. `--schema` gives the exact input contract. Amounts are
-strings, scale and rounding are explicit, and the whole charge period must fit
-one documented basis period. Results retain version/input identity and label
-evidence unchecked. Review sources and both Books' counterpart entries separately.
-
-```bash
-iris allocation --schema
-iris allocation --input raw/allocation-jan.json
-iris allocation --input -     # read one bounded JSON object from stdin
-```
-
-The input is at most 8192 bytes. Invalid or ambiguous input exits 1; usage errors
-exit 2. This calculator does not allocate acquisition cost or post journals.
-See [the complete allocation example](book-format-reference.md#businessprivate-expense-allocation).
 
 ### iris asset
 
@@ -599,39 +577,6 @@ record a separate private-use reclassification; see
 Native work is bounded; an invalid or excessive asset schedule is an error.
 See [schedule limits](book-format-reference.md#schedule-recording-the-table-instead-of-computing-it).
 
-### iris context
-
-Show what the book's selected packages provide. A package bundles the fields,
-checks, calculations and guidance your book uses.
-Run it bare for a compact task index, then request only the task and record
-you need:
-
-```bash
-iris context [path]
-iris context --task <task-id> --record journals/2026-10/entry.md [path]
-```
-
-Prints text; `--json` prints JSON. `--help` lists every
-supported flag, including the explicit `--book-path` selector.
-
-The task must exist in the exact selected Book package. Older releases report
-limited discovery instead of receiving metadata from a newer release. The
-response separates package sources, inputs, diagnostics, supported operations
-and remaining judgment. It is reference data, not permission to change or post.
-Local MCP `get_book_context(task?, record?)` returns the same context;
-parent mode also requires `book`. Context inspects asset and journal
-records, or Book settings when no record is needed. It never downloads, installs, edits or posts.
-
-Remote MCP `get_book_context(book_id, package?, task?, field?, guide?, example?)`
-reads a bounded reference subset from synced Book copies. It returns stored
-selection/settings, declared field/task metadata, accepted hashes and the checked
-Book revision/time. An exact package source is required for a guide; an example
-also requires its declaring task. Package and `book:<hash>` sources are read
-without compiling their expressions. Compatibility, applicability, requiredness
-conditions, execution plans, validation and replay remain
-unevaluated. Missing tax settings stay missing. Unsynced local changes are excluded;
-references do not authorize actions. Current grant/token checks apply to each read.
-
 ### iris overlay
 
 Manage the book's packages: versioned common and regional rules, calculations
@@ -643,7 +588,6 @@ book's own `config/overlays/` extends them when present.
 iris overlay install [--pin id@version ...] [path]                  # copy exact definitions into the Book; selection unchanged; may download
 iris overlay select --pin id@version [--pin ...] [--dry-run] [--json] [--revision HASH] [path]  # complete enabled set; --off disables optional packages
 iris overlay example <task> <file#case> [path]                      # read a task's actual executable example
-iris overlay list [--json] [path]                                   # the packages in effect: pins, layers, rules, recipes, derivations
 iris overlay guide <id[#section]> [path]                                     # read a pinned package workflow guide
 iris overlay recipe <id> --set name=value ... [--out <path> --apply] [path]  # run a recipe; --apply records it with provenance
 iris overlay test [--json] [path]                                   # run the golden tests of every layer in effect
@@ -653,11 +597,10 @@ iris overlay upgrade [--to <id>@<version>] [--dry-run] [--json] [--revision HASH
 iris overlay trust [--source book:HASH] [path]                       # trust the current layer or one exact retained local source on this machine
 ```
 
-`list --json` includes `pins`, `fields` with allowed values, rule conditions
-and assertions, parameter schemas, and guide IDs. Local MCP exposes this
-through `describe_overlay` and `read_overlay_guide`. A recipe parameter that
-accepts only one value can be left out of `overlay recipe` (and MCP
-`run_recipe`): it is filled with that value. With plural pins, `fetch`
+`iris status` lists the task, recipe and guide IDs that `example`, `recipe`
+and `guide` take, and `iris status --packages` the recipes' parameters. A recipe parameter that
+accepts only one value can be left out of `overlay recipe`: it is filled with
+that value. With plural pins, `fetch`
 verifies every member and upgrade checks the complete candidate set. `--dry-run`
 may populate the verified cache but leaves book files unchanged. See
 [book configuration examples](book-format-reference.md#configure-shared-rules-and-recipes-for-your-book)
@@ -675,8 +618,8 @@ no optional packages. Core structural/accounting checks remain active.
 
 #### Change the enabled selection
 
-Use `iris context` / local MCP `get_book_context` to distinguish available Book
-copies, enabled pins and task applicability. Installing a copy or reading a
+`iris status` tells the copies the book keeps (`Not selected:`) from the
+enabled pins, and `iris status --task` shows a task's applicability. Installing a copy or reading a
 guide does not enable its policy. Selection validates and applies in one call:
 
 ```bash
@@ -710,16 +653,11 @@ successfully are three separate things. Missing historical sources produce a war
 selection does not repair them. The preview neither checks the ledger nor
 replays historical recipes, and does not rewrite recorded amounts or fields.
 
-#### Apply through local MCP
+#### Checks and limits when applying
 
-Local MCP `select_overlays` validates and applies a complete `pins` array (`[]`
-for off) in one call and returns the change details. Parent-folder mode also
-requires `book`. The selection replaces the whole enabled set; include every
-existing pin you want to keep. No preview or revision is required.
-
-For an optional prior review, call `preview_overlay_selection`, then pass the
-same pins and returned `revision` to `select_overlays`. CLI `--revision` provides
-the same stale-input refusal. Apply uses the sync lock and
+The selection replaces the whole enabled set; include every existing pin you
+want to keep. `--revision` from a preview refuses to apply when the book
+changed since that preview. Apply uses the sync lock and
 rechecks configuration, definitions, trust, record membership and provenance.
 Archives and known sealed settings refuse changes. Seal observations are cached;
 an available local write is not proof of current cloud permission or seal state.
@@ -763,9 +701,8 @@ and parent versions.
 An active trusted layer keeps trust only for the reviewed parent change;
 untrusted layers stay inactive.
 
-Local MCP uses `preview_overlay_upgrade(to?)`, then `upgrade_overlays` with the
-same `to` and required `revision`; parent mode adds `book`. CLI `--revision`
-provides the same stale-review refusal. If a write fails, the upgrade rolls back only what it wrote itself and nobody
+`--revision` from the preview refuses an upgrade when the book changed since
+that review. If a write fails, the upgrade rolls back only what it wrote itself and nobody
 has changed since; edits made in the meantime are kept. Verified source copies
 may already have been saved before the failure. An interrupted trusted parent/pin
 mismatch blocks execution instead of substituting published policy; inspect it
@@ -799,28 +736,6 @@ Book sources. Missing, changed or linked sources refuse; no current definition
 or distribution cache substitutes for missing history. Rollover carries retained
 copies without replacing the successor's selection and checks the combined
 snapshot-store limits before copying.
-
-### iris organize
-
-Bring a book's layout into canonical shape. Dry-run by default.
-
-```bash
-iris organize [--apply] [--fix month-folders,extensions,empty-raw,config-typos] [--json] [path]
-```
-
-`month-folders` moves a journal filed under a `journals/YYYY-MM/` folder that
-isn't its date's month into the right one, and updates the parse caches'
-`target:` links in `notes/raw/` to the new paths. Subfolders below the month
-(such as `auto/`) are kept; journals outside month folders are left alone.
-
-**Output shape** (`--json`) — the plan, which is exactly what `--apply` executes:
-
-```text
-[ { family, code, path, newPath?, delete?, reason } ]
-```
-
-`family` is one of the `--fix` categories. A move carries `newPath`; a removal
-carries `delete: true`.
 
 ## Reports and evidence
 
@@ -860,16 +775,6 @@ that then failed to open is stopped. A page that was already running is left as
 it was. With `--json` it also prints the summary with `opened: false`. Open the
 books on your own computer instead.
 
-### iris balance
-
-Trial balance as of a date (posted entries by default).
-
-```bash
-iris balance [--as-of YYYY-MM-DD] [path]
-```
-
-Output is the same trial-balance document as `iris report tb` (see below).
-
 ### iris report
 
 Financial statements. Subcommands:
@@ -885,7 +790,7 @@ iris report sum --by KEY[,KEY...] [--from D] [--to D] [path]
                                                          # group-by sums over journal lines
 ```
 
-Every report command and `iris balance` accepts `--mode approved|comparison`
+Every report command accepts `--mode approved|comparison`
 and `--include-drafts`. Approved mode, the default, reports posted journals.
 Comparison mode is read-only: it calculates inventory and depreciation without
 writing files. `--include-drafts` adds draft entries and selects comparison mode
@@ -919,8 +824,8 @@ year's book shows its opening balances.
 Give only `--to` and the range starts on
 the first day of that date's fiscal year; give only `--from` and it runs
 through today. An entry dated after today stays out until its date arrives.
-The JSON always states the dates it used, and the web app, the MCP tools and
-the remote connector use the same defaults. No command takes a year: the
+The JSON always states the dates it used, and the web app and the remote
+connector use the same defaults. No command takes a year: the
 book's own fiscal year is the default, and once it is over the default covers
 all of it. To file while the year is still open, name the dates with
 `--from`/`--to`.
@@ -982,7 +887,7 @@ is present it uses the account's native direction; an unclassified row uses
 re-emitting JSON. Existing filters can still omit an entire zero row.
 
 `ledger` reads like a paper general ledger, and has the same shape in every
-place you can read one: here, the MCP servers and the web app's API.
+place you can read one: here, the remote connector and the web app's API.
 `filePath` is the journal each row came from, so every row traces back to it. `memo` is the line's memo and
 `summary` the first line of the entry's body; a row's description is the memo,
 or the summary when there is none. `counter` is the row's corresponding
@@ -1104,57 +1009,6 @@ ties when `balanced` is true.
 `sum.rows[].keys` is positional: one entry per `--by` key, in the order you gave
 them.
 
-### iris search
-
-Find journals by any combination of filters (combined with AND). Deterministic
-and offline.
-
-```bash
-iris search [--from D] [--to D] [--min AMOUNT] [--max AMOUNT] [--payee S] \
-  [--status draft,posted,closed] [--account S] [--tag S] [--json] [path]
-```
-
-The status column shows the status the file says (`draft` or `posted`). A
-journal dated inside a sealed fiscal year is also marked `closed` there (and
-`closed: true` in JSON). `--status posted` matches posted entries, sealed or
-not; `--status closed` selects exactly the sealed year's entries.
-
-**Output shape** (`--json`):
-
-```text
-{ currency, currencyScale, count, total,
-  journals[{ path, date, payee, status, closed?, amount, lines }] }
-```
-
-`amount` is the entry's debit total as a decimal string in the book currency
-(`"54.99"`); `lines` is its line count. `count` and `total` are the number of
-matches and their amounts added up, so quote `total` rather than summing the
-rows. `--min` and `--max` take amounts in the same form: `--min 98` matches
-entries of $98.00 or more.
-
-### iris references
-
-Show what cites a path and what it cites. For a document, list the journals
-that cite it. For a journal, list the documents it cites and the other
-journals that cite the same documents.
-
-```bash
-iris references [--json] <path> [path]
-```
-
-**Output shape** (`--json`):
-
-```text
-{ ref, mode,
-  citedBy[{ path, date, payee, status }],
-  cites[{ path, type?, locator?, alsoCitedBy[] }] }
-```
-
-`mode` says whether `ref` was read as a document or as a journal. `type` is the
-attachment's provenance (`receipt`, `invoice`, `bank_statement`) and is absent
-on supporting material. `alsoCitedBy` lists the *other* journals citing the same
-document — how you spot a receipt booked twice.
-
 ### iris export
 
 Export journals, trial balance, ledgers, or assets as CSV (UTF-8 with BOM).
@@ -1272,8 +1126,8 @@ the one your AI reads after every edit:
   evidence under `raw/`: a reminder that data sent to IrisBooks must contain no
   government-issued personal identification numbers, with the evidence files in
   `files`. Other passes leave it out.
-- `newRejections` / `allRejections` — attention records, the same shape
-  `iris sync issues list --json` returns
+- `newRejections` / `allRejections` — files the server refused, this pass's
+  and every one still refused (see [Refused files](#refused-files))
 - `queueLeft` — files not sent yet: a request failed, or the cloud answered
   that the book was busy with other writes (another device or person syncing
   at the same moment). Sync waits and sends busy files again a few times; the
@@ -1281,12 +1135,43 @@ the one your AI reads after every edit:
   refused, so they are not rejections.
 - `blockedByConflicts` — canonical paths with an unresolved `.conflicted`
   sidecar. **Non-empty means the whole pass was a no-op**: nothing was pushed
-  or pulled, so merge or resolve first.
+  or pulled, so merge first (see [Write conflicts](#write-conflicts)).
 - `applyErrors` — remote changes that failed to land locally. The working tree
   may be incomplete; re-run rather than trusting the files as they stand.
 
 This is why an edit → sync → read loop needs no second call: the per-file accept
 *and* reject are both in this one response.
+
+#### Refused files
+
+A file the server refuses stays on this computer, recorded with the reason,
+and every later `iris sync` sends it again, so a fix (to the file, the chart, a
+reopened year) is picked up by the next sync with nothing to clear. `iris
+validate` lists the refused files from that record without contacting the
+server. Each one has this shape:
+
+```text
+{ path, localFs, localSha, code?, issues[{ field, message, rule? }],
+  detectedAt, reason? }
+```
+
+`code` is the server invariant that refused the file — `UNBALANCED_JOURNAL`,
+`UNKNOWN_ACCOUNT`, `PERIOD_SEALED`, `BULK_DELETE_REFUSED`, and so on.
+`OVERLAY_RULE` means a package rule refused it (a published package's
+or your book's own in `config/overlays/`); each issue's `rule` names the rule,
+which `iris status --packages` shows. See
+[Sync rejections](troubleshooting.md#sync-rejections-needs-attention).
+
+#### Write conflicts
+
+When a file changed here and in the cloud since the last sync, the cloud's
+version keeps the file's path and this computer's is saved beside it as a
+`.conflicted` copy. Sync does nothing more until each one is settled: merge
+your changes into the file and delete the `.conflicted` copy (to keep yours as
+it is, copy it over the file first), then run `iris sync`. `iris diff` lists the
+open ones, and [iris view](iris-view.md#when-a-file-changed-in-both-places)
+keeps one side with a click. See
+[Troubleshooting](troubleshooting.md#sync-conflicts).
 
 ### iris diff
 
@@ -1303,51 +1188,7 @@ iris diff --paths        # names + kind only
 The list also names unresolved sync conflicts. The file itself holds the
 server's version, so it shows no change while your version waits in its
 `.conflicted` sidecar; `iris sync` refuses to run until each one is resolved
-(see `iris conflicts` below). `--json` lists them as `conflicts`.
-
-### iris conflicts
-
-List and resolve sync conflicts. When a push conflicts (409), the server's
-version keeps the canonical path and your version is saved beside it as a
-`.conflicted` sidecar file.
-
-```bash
-iris conflicts list [--json] [path]
-iris conflicts resolve <path> --keep mine|cloud [--json] [path]
-```
-
-With `--json`, `resolve` prints `path` and `kept`, and for `--keep mine` the
-sync pass under `sync` in the `iris sync --json` shape.
-
-The usual resolution is to merge by hand (edit the canonical file, delete the
-sidecar, `iris sync`). See
-[Troubleshooting](troubleshooting.md#sync-conflicts).
-
-### iris sync issues
-
-List the files the server rejected, which are recorded on this computer, and
-mark them to be pushed again.
-
-```bash
-iris sync issues list [--json] [path]              # show path + code + issues
-iris sync issues retry [--json] [path]             # drop suppression; the next `iris sync` re-pushes
-iris sync issues retry --path <relpath> [path]   # just one file
-```
-
-`retry --json` prints the paths it `dropped` and how many records are `remaining`.
-
-**Output shape** (`list --json`):
-
-```text
-{ records[ { path, localFs, localSha, code?,
-             issues[{ field, message, rule? }], detectedAt, reason? } ] }
-```
-
-`code` is the server invariant that refused the file — `UNBALANCED_JOURNAL`,
-`UNKNOWN_ACCOUNT`, `PERIOD_SEALED`, `BULK_DELETE_REFUSED`, and so on.
-`OVERLAY_RULE` means a package rule refused it (a published package's
-or your book's own in `config/overlays/`); each issue's `rule` names the rule,
-which `iris overlay list` shows.
+(see [Write conflicts](#write-conflicts)). `--json` lists them as `conflicts`.
 
 ## Portfolio and prices
 
@@ -1386,15 +1227,11 @@ belong to your user account and are not stored in the book.
 iris price add --unit BTC --price 9850000 [--currency JPY] [--date YYYY-MM-DD] [--books-dir PARENT] [--source S] [--json]
 iris price list [--unit BTC] [--currency JPY] [--year 2026] [--books-dir PARENT] [--json]
 iris price sync [--json]
-iris price conflicts [--json]
-iris price resolve --unit BTC --currency JPY --date 2026-10-07 --choose local --revision 43 --edit <edit-id> [--json]
 ```
 
 With `--json`, `price add` prints the recorded `unit`, `currency`, `date`,
 `price` (a decimal string), `source` when given and `level` (`user` for your
-log, `folder` with `--books-dir`). `price resolve` prints the conflict it
-resolved, `choice`, and `pendingSync`, which is true when the kept correction
-waits for `iris price sync`.
+log, `folder` with `--books-dir`).
 
 **Output shapes.** `list --json`:
 
@@ -1418,10 +1255,9 @@ converge automatically. Different edits retain both candidates. Local reports
 use the accepted server price for known conflicts and identify affected
 positions in `priceConflicts`; history annotates each affected point and movers
 include both dates. Other prices and bookkeeping reports continue working.
-Inspect `price conflicts --json`, then resolve using the displayed server
-revision and local edit ID. `--choose local` keeps the correction for the next
-sync; `--choose server` discards it. To supply a replacement, keep local and
-record the replacement before syncing. Stale resolution choices fail.
+`list --json` marks each one with `conflict` and the waiting edit as
+`pending`. Choose between them in [iris view](iris-view.md#sync-your-prices),
+under **Settings → Price history**.
 
 #### Prices and settings for a folder of books
 
@@ -1468,7 +1304,8 @@ duckdb -readonly portfolio.duckdb
 `export` reads posted local journals and the local price log, including unsynced
 edits. Install the native DuckDB CLI or pass `--duckdb /path/to/duckdb`.
 Supply either `--books-dir` or explicit book folders. The output must be a new
-file. Resolve local price conflicts before exporting.
+file. Settle any price conflict in iris view (Settings → Price history) before
+exporting.
 
 The file contains sources, journal flows, position checkpoints, prices and
 coverage issues, plus a `portfolio_at` table macro. You can query or pivot it:
@@ -1500,28 +1337,32 @@ effective method per position.
 
 ### iris onboard
 
-Wire this machine's AI assistant to the book: register `iris mcp serve` with
-MCP clients and write the Claude Code skill. Claude Code's project config
-(`.mcp.json`) is always written; Claude Desktop, the Codex CLI, Cursor,
-Gemini CLI, and VS Code are registered when detected on the machine, or
-forced with their flag.
+Ready this machine's AI assistant for the book. Assistants run `iris` as a
+command and read the book's files, so nothing is registered: `iris onboard`
+adds the guide files an older book lacks (`AGENTS.md`, `CLAUDE.md`,
+`README.md`), writes the Claude Code skill and, with `--install-path`, puts
+`iris` on your PATH. It also removes any `irisbooks` MCP server registered for
+the book in an AI client: Claude Code's `.mcp.json`, the Cursor, Gemini CLI and
+VS Code project configs, the Claude Desktop config and the Codex CLI.
 
 ```bash
-iris onboard [--book-path PATH] [--claude-desktop] [--codex] [--cursor] [--gemini] [--vscode] [--install-path] [--no-skill] [--dry-run]
-iris onboard --status [--json]    # read-only report: what is registered where
+iris onboard [--book-path PATH] [--install-path] [--no-skill] [--dry-run]
 ```
 
-`--status` reports each client's registration state (including whether the
-registered binary still exists — the stale state re-running `iris onboard`
-fixes). `--json` makes the report machine-readable. Re-running `iris onboard`
-is always safe: registrations are updated in place, never duplicated.
+| Flag | Meaning |
+| ---- | ------- |
+| `--install-path` | Copy `iris` to a user-scope folder and add it to PATH (when you ran it from a download folder) |
+| `--no-skill` | Don't write the Claude Code skill |
+| `--dry-run` | Print what would happen without writing anything |
+
+Re-running `iris onboard` is always safe: existing guides are kept, never
+overwritten.
 
 ### iris offboard
 
-The inverse of `iris onboard`: remove the `irisbooks` MCP registration from
-every client config (including leftovers from clients no longer installed)
-and the Claude Code skill. Does not touch the book's data or your sign-in.
-Idempotent — safe to run before a clean reinstall.
+The inverse of `iris onboard`: remove the Claude Code skill and any `irisbooks`
+MCP registration for the book from the same client configs. Does not touch the
+book's data or your sign-in. Idempotent — safe to run before a clean reinstall.
 
 ```bash
 iris offboard [--book-path PATH] [--keep-skill] [--remove-path] [--dry-run]
@@ -1533,176 +1374,17 @@ iris offboard [--book-path PATH] [--keep-skill] [--remove-path] [--dry-run]
 | `--remove-path` | Also remove the binary installed by `onboard --install-path` and revert its PATH entry |
 | `--dry-run` | Print what would be removed without removing anything |
 
-### iris mcp
-
-Run a local Model Context Protocol server for one book or a parent folder of books:
-
-```bash
-iris mcp serve [--book-path PATH | --books-dir PATH] [--http 127.0.0.1:PORT]
-```
-
-Use the live tool schemas for arguments. Unknown fields and incorrect types return
-a tool error before execution; strings such as `"true"` are not booleans.
-Every tool also declares an output schema, and a successful call returns its
-result as structured content that matches it, so the shape is known before the
-call. A failed call returns text only. A check that finds something is not a
-failure: `validate` and `reconcile` return their result with `ok: false`.
-Amounts are decimal strings in the book currency, as the book files write them.
-The following sections cover one workflow each.
-
-#### Select a local book
-
-With `--books-dir`, choose an existing parent such as `~/IrisBooks`; its immediate
-children are books. Call `list_books`, then pass the child folder name as `book`
-on each book operation, for example `validate(book="freelance-2026")`. New books
-appear without restarting. Book references cannot be paths; escaping symlinks
-are refused. For accountants, restrict the parent and credentials to one client.
-
-`--book-path` serves one existing book and omits the selector; create it first
-with `iris init` (an absent or empty target is refused, because a new book needs
-an explicit region). The directory flags cannot be combined. Host paths
-may differ from assistant-mounted paths; file access is separate from tool access.
-
-#### Create a local book
-
-An empty parent is valid. Use `create_book(book="freelance-2026", name="Acme",
-region="JP", fiscal_start_month=1, fiscal_year=2026)` for a new child. Region is
-required; ask the user rather than guessing. Currency defaults to the region's. Existing
-books or non-empty folders are never overwritten; the parent is never a book.
-For an existing cloud book, use the clone workflow below instead of creating locally.
-
-#### Author and validate records
-
-Read `AGENTS.md` and use native file tools for source inspection and draft/note
-edits. Use MCP for calculations, validation and guarded workflows. `validate`,
-`balance`, `report`, `status`, `diff` and `complete_journal` operate on the
-selected book; completion previews before revision-checked draft application.
-`post` accepts paths or an explicit all-draft sweep, respecting owner policy and
-server approval. `dry_run=true` previews. `local=true` posts without syncing or
-requiring sign-in; otherwise a linked book syncs automatically, including unrelated
-pending changes across the whole book.
-
-Discover the selected packages with `describe_overlay`. Both modes expose
-`list_recipes` and `run_recipe`. Listing returns canonical CLI recipe IDs and
-parameter schemas. Run `run_recipe(recipe=ID_FROM_LIST,
-params={...})` to preview. Add `apply=true, out="assets/2026/equipment.md"` to
-record a reviewed schedule, or a path under `filings/` for filing figures.
-Supplying `out` alone still previews. Keep write controls outside `params`.
-Parent mode also requires `book` on both tools.
-The arithmetic calculators (including `allocation`), `check_update` and `read_docs`
-need no book selector.
-`read_docs` returns topic/section outlines by default; select a section to read it.
-For reference lookup, use file tools or CLI `iris references`.
-`open_view` opens the served books in [`iris view`](#iris-view) on the computer
-running the server, in both modes, and never returns the sign-in link.
-
-#### Authorize cloud access
-
-Call `auth_status` first and reuse `signed_in`. Otherwise call `login`, have the
-user approve in the host browser, then require `status="signed_in"` from
-`auth_status`. `login` returns an `authorizationUrl` and a five-minute expiry;
-repeating it while pending returns the same URL. `validate=false` on
-`auth_status` checks credential presence only.
-
-`login`, `auth_status`, `logout` and `list_cloud_books` need no book selector.
-Credentials stay on the host and are shared with CLI/local MCP instances.
-`logout` revokes the saved session and cancels pending approval. An
-`IRIS_API_TOKEN` environment credential takes precedence; use its existing
-permissions, or remove it from host configuration and restart to choose browser
-sign-in. Current service authorization guidance is at `/start/cloud/`.
-
-#### Create or attach a cloud mirror
-
-Choose the situation before changing identity:
-
-| Situation | Tool |
-| --- | --- |
-| Already linked local book | `sync(book=...)` |
-| Unlinked local book, new cloud mirror wanted | `create_cloud_book(book=...)`, then `sync` |
-| Unlinked local book, untouched existing cloud target wanted | `list_cloud_books`, then `link_book(book=..., cloud_book_id=...)` |
-| Existing cloud book, no local folder | Use `clone_book` as described below |
-
-Creation uses the local book's settings and retains a retry key for uncertain
-responses. Attachment requires Owner access, compatible fiscal/region/currency
-settings and an untouched starter or target without file history. Config, chart
-and `AGENTS.md` are adopted atomically before the local link changes. Populated,
-edited, sealed or concurrently changed targets refuse; clone them to another
-folder for comparison. No force option bypasses these checks. Creation/attachment
-refuse archives and already-linked books. Inspect sync rejections and errors.
-
-#### Clone an existing cloud book
-
-After authorization, use `list_cloud_books`, then
-`clone_book(book="freelance-2026", cloud_book_id="bk_...")` into an absent/empty
-child. Do not call `create_book` first. Clone keeps the synced files and policy, adds any missing local guides, and
-sets up sync state and snapshots before the folder becomes available. Ordinary clones start clean; an older book missing `AGENTS.md` gains
-a contract that remains pending for its first sync.
-
-The result identifies the host path and book; `list_books` discovers it without
-restart. Existing content, symlinks, archives or a pre-existing `<book>.partial`
-entry are refused. There is no force option. Clone requires `--books-dir`.
-
-#### Guarded changes and year-end
-
-`list_conflicts` and `resolve_conflict` inspect/resolve sync conflicts. Keeping
-mine immediately syncs; keeping cloud removes the sidecar. `list_conflicts`
-returns JSON `{conflicts: [{path, local}]}`. `list_sync_issues` returns JSON
-`{records: [...]}` with rejection details, and
-`retry_sync_issues` inspect/clear rejection suppression; sync explicitly afterward.
-`references(path)` lists a file's citation links, like `iris references`, and
-`organize(fix?, apply?)` previews the layout repairs of `iris organize`;
-`apply=true` makes them.
-Preview destructive changes and follow the book's policy.
-Use `sync(dry_run=true)` before a long run of edits to see what a sync would
-push, pull and set aside as conflicts, without changing anything.
-Use `seal(dry_run=true)` to inspect closing without sealing; omitting `dry_run`
-or setting it to false executes closing. `seal` and `reopen` act on the book's
-own fiscal year and take no year.
-
-`asset_depreciate` previews drafts; `apply=true` writes them. Linked-book `get_fiscal_year`, `history`, `seal`
-and `reopen` require sign-in and the applicable server permissions. Parent-mode
-`yearend(book=..., next_book=...)` previews by default; `dry_run=false` executes,
-`local=true` skips cloud actions. It may move journals, copy grants and
-transfer the inbox; it does not seal the old year. `link_existing` attaches only
-an untouched compatible next-year target, retaining its grants/inbox. See
-[year-end](cli-reference.md#iris-yearend) for the complete lifecycle.
-
-#### Net Worth and prices
-
-`get_networth` values local posted records, including unsynced edits, without
-network/login. Use `books_dir="."` or `books=["business-2026", "personal-2026"]`
-inside the configured root. Single-book mode cannot select siblings. Optional
-`as_of`, `currency`, `mode="current"|"history"|"movers"`, `months` and `compare`
-control the read; mixed currencies require `currency`. `get_holdings` instead
-reads the selected linked cloud book.
-
-`list_prices` defaults to the local offline log, matching CLI `iris price list`.
-Use `source="cloud"` for the authenticated cloud mirror (`iris api price list`).
-`record_price` records a decimal-string observation (at most six fractional
-digits); `sync_prices` publishes/pulls prices separately from book sync. Both
-`record_price` and local `list_prices` accept `books_dir` for a
-[folder's own prices](#prices-and-settings-for-a-folder-of-books).
-Prices stay in user config, not tax book files. Cloud lists return one page;
-follow `nextCursor` with the same filters. `list_price_conflicts` shows candidates;
-use `resolve_price_conflict` only with the user's choice and displayed revision
-and edit identifiers, then sync. Identical price/source edits converge.
-Except `get_holdings`, these portfolio tools need no local book selector.
-
-#### Local HTTP transport
-
-`--http` listens on localhost instead of stdio and requires
-`Authorization: Bearer <token>`. The token is created in
-`~/.config/irisbooks/mcp-http.token`, readable only by its owner and stable across
-restarts. Configure the client header once; deleting the file rotates the token
-on next start and requires updating that header.
-
 ## Cloud administration (`iris api …`)
 
 These manage your account and cloud books and require authentication
 (`iris api login` or `IRIS_API_TOKEN`). Account commands (`login`, `whoami`,
-`logout`, `books`, `token`, `config`, `price`) need no book. Per-book commands
-(`grants`, `inbox`, `balance`, `holdings`, `history`, `export`, `networth`) take a
-**book ID**: `--book-id ID`, the positional ID, or `IRIS_BOOK`.
+`logout`, `books`) need no book. `history` takes a **book ID**: `--book-id ID`,
+the positional ID, or `IRIS_BOOK`.
+
+Reports, exports and Net Worth read the local book: sync or clone it, then use
+the local commands. Who can open a book, its inbound email address and allowed
+senders, access tokens and the reporting currency are set in the
+[web app](web-app.md).
 
 ### iris api login
 
@@ -1790,77 +1472,33 @@ session/pending login. If revocation fails, follow its warning and revoke in the
 web app. Saved endpoint configuration and price data remain. Logout does not
 remove `IRIS_API_TOKEN`; unset it separately if it should stop applying.
 
-#### Moving a saved old-production connection
-
-An old profile may still select `irisbooks.jp`; login now prints the resolved
-app/API before authorization and the API after completion. A binary upgrade
-neither transfers a server session nor changes a Book's cloud identity.
-Authorize the intended service in a new private profile, selecting it
-explicitly:
-
-```bash
-export IRISBOOKS_TOKEN_FILE="$HOME/.config/irisbooks/profiles/personal-io/token.json"
-unset IRIS_API_TOKEN IRIS_API_ENDPOINT
-IRISBOOKS_APP_BASE=https://irisbooks.io IRISBOOKS_API_BASE=https://irisbooks.io/api iris api login --device
-```
-
-In PowerShell, set `$env:IRISBOOKS_APP_BASE = 'https://irisbooks.io'` and
-`$env:IRISBOOKS_API_BASE = 'https://irisbooks.io/api'` before
-`iris api login --device`. Successful login saves that selection in the
-profile. Run `whoami` and `iris api books list`, and inspect that account's
-actual books. Do not copy an old token into the new service or assume equal
-email addresses/Book IDs imply access. Keep the old profile and a backup of
-local files. Prefer cloning an accessible existing cloud Book into an
-absent/empty folder for comparison. For an existing local Book, follow the
-[attachment rules](cli-reference.md#iris-api-books) and explicitly choose
-create versus attach before relinking; inspect retained connection state,
-conflicts and sync results. Do not rewrite dev/beta profiles or overwrite
-another account's data to make the migration appear complete. This is an
-explicit migration workflow, not automatic credential or Book copying.
-
 ### iris api books
 
-List or create cloud books, or link a local book to one.
+List your cloud books, or put the local book you are in online.
 
 ```bash
 iris api books list [--json]
-iris api books new [flags]
-iris api books link [--force] <book-id> [path]
+iris api books new [--idempotency-key KEY]
 ```
 
-Run `new` from inside a local book that has no cloud id yet and the new book
-is linked to that folder automatically — so
-the next `iris sync` just works. The cloud book is created from that folder's
-`config/book.yaml` (name, fiscal year, region, currency and fiscal-year
-start), so no flags are needed; a flag that contradicts the file is
-refused. It starts empty, and that first sync pushes the folder's own files.
-`--no-link` skips all of this. Run `new` from inside a
-book that is *already* linked and it refuses: a second cloud book there would
-sit empty while `iris sync` keeps pushing to the first.
+Run `new` inside a local book. It creates the book's cloud copy from
+`config/book.yaml` (name, fiscal year, region, currency, scale and fiscal-year
+start), grants you the Owner role and writes the new cloud ID into
+`config/book.yaml`. The cloud copy starts empty: the next `iris sync` pushes
+the folder's files. Outside a book folder it refuses and points at `iris init`:
+a cloud book is always the copy of a local one.
 
-Outside a book folder, provide `--name`, `--fy` and `--region` (the region has
-no default; the currency follows it unless you pass `--currency`):
+In a book that is already online, `new` refuses and tells you to run
+`iris sync`: a second cloud book there would sit empty while `iris sync` keeps
+pushing to the first. The exception is a book whose cloud copy was deleted (a
+sync records that, and `iris status` shows it): `new` then creates a new cloud
+book for the folder and switches the folder to it.
 
-```bash
-iris api books new --name "Acme Design" --fy 2026 --region JP
-```
-
-Other flags are `--currency`, `--scale`, `--no-link`, and
-`--idempotency-key`. Creation prints a retry key; retain it
-and reuse `--idempotency-key <key>` if the result is uncertain, to avoid a
-duplicate book. Inside a local book, the default key is derived from its
-stable local ID, so retrying the same creation uses the same key.
-
-`books link` requires Owner access (and a `role:full` scope when using a PAT).
-It accepts an untouched server starter or a cloud book with no file history.
-Fiscal year, region, currency, scale and fiscal start must match. The server
-adopts local `config/book.yaml` (including units), the chart and `AGENTS.md` together in one
-revision-guarded transaction. The local ID changes only after acknowledgement.
-A populated, edited, sealed or concurrently changed target refuses: clone it to
-a separate folder and compare before choosing which content to keep. `--force`
-only permits changing the local identity; it does not override these checks.
-An identical attachment can be retried after a lost response. An older server
-without the attachment endpoint refuses without changing the local link.
+Running `new` again in the same folder after a failure, for example when the
+cloud book was created but writing its ID into `config/book.yaml` failed,
+returns the same cloud book rather than a second one: the request carries a
+retry key derived from the book's stable local ID. `--idempotency-key` sets
+that key explicitly.
 
 Sync state is bound to both the selected API endpoint and cloud book ID in
 `.iris/sync/binding.json`. Changing either, or opening legacy state whose endpoint
@@ -1869,94 +1507,34 @@ cannot be verified, retains the entire old `.iris/sync/` directory as
 operations, receipts, cursor, attention, snapshots and offline settings/seals.
 Inspect it for recovery; never copy old receipts into a different connection.
 Failed ID writes restore old state. The same ID on the same endpoint retains
-state. A running sync/attachment holds a working-tree lock; another command
+state. A running sync holds a working-tree lock; another command
 must finish or be retried after it exits. Local identity and book files remain.
 Offline diff and guards only use state matching the current connection; run
 `iris sync` after switching endpoints to establish a new baseline.
 A cloud book's fiscal year is fixed; a different year requires another book.
 
-### iris api token
+`books list --json` emits a stable list with `bookId`, `fiscalYear`, `role`,
+`name`, `region`, and `currency`.
 
-List or revoke your Personal Access Tokens. Minting a new PAT is
-web-only (your Settings → API tokens); revocation is available here too so an
-automated run can revoke the PAT it used when it finishes. Requires a
-signed-in session or a Full-access PAT.
+### iris api history
 
-```bash
-iris api token list [--json]
-iris api token revoke <token-id>
-```
-
-### iris api config
-
-Show or set per-user preferences: the reporting currency, which cross-book
-reports use. A book's units live in its own `config/book.yaml`.
+The durable correction/deletion record of a cloud book.
 
 ```bash
-iris api config
-iris api config set --base-currency USD
+iris api history [--path PATH] [--from D] [--to D] [--all] [--limit N] [--json] <book-id>
 ```
 
-### iris api grants
-
-Manage book access (owner-only, except that any member may revoke their own
-access to leave the book).
-
-```bash
-iris api grants list [--json] <book-id>
-iris api grants invite --role BOOKKEEPER --email EMAIL <book-id>
-iris api grants role --role OWNER|BOOKKEEPER|REVIEWER <book-id> <user-id>
-iris api grants revoke <book-id> <user-id>
-```
-
-`invite --email` sends an invitation, not access. The person gets an email
-with a link that works once for 7 days, and can open the book only after
-accepting it through that link. Inviting never creates an account: one is
-created only when the person opens the link and chooses a password. `list`
-shows each row's status (`member` or `invited`; `"status": "active"|"pending"`
-with `--json`). An invitation is listed by its invitation ID (`inv_…`) and a
-masked address, because the address isn't shown again once sent; `revoke`
-with that ID cancels it. `invite --user-id` changes an existing member's role.
-No CLI command accepts an invitation.
-
-### iris api inbox
-
-Inbound email for a book: show the receiving address, manage the sender
-allowlist, and review quarantined mail. See "Receipts by email".
-
-```bash
-iris api inbox show [--json] <book-id>
-iris api inbox allow <pattern> <book-id>       # user@host or *@host
-iris api inbox disallow <pattern> <book-id>
-iris api inbox quarantine [--json] <book-id>
-```
-
-### iris api balance / holdings / history
-
-```bash
-iris api balance [--as-of YYYY-MM-DD] [--json] <book-id>     # server-side trial balance
-iris api holdings [--as-of YYYY-MM-DD] [--json] <book-id>    # per-unit net positions
-iris api history [--path PATH] [--from D] [--to D] [--all] [--limit N] [--json] <book-id> # durable correction/deletion record
-```
-
-**Output shapes:**
+**Output shape** (`--json`):
 
 ```text
-balance   { currency, currencyScale, totalDebit, totalCredit,
-            rows[{ account, code?, debits, credits, type?, net }] }
-holdings  [ { account, unit, unitScale, quantity } ]
-history   [ { id, path, op, sha?, versionId?, sizeBytes,
-              actor, actorDisplay?, source?, reason?,
-              postSealPeriod?, movedFromPath?, ts } ]
+[ { id, path, op, sha?, versionId?, sizeBytes,
+    actor, actorDisplay?, source?, reason?,
+    postSealPeriod?, movedFromPath?, ts } ]
 ```
 
-Amounts are decimals in the book currency and `quantity` is a decimal at the
-unit's scale (`unitScale`), as journal files write them. `holdings` counts only
-unit-tagged lines, and positions that net to zero are omitted server-side.
-
-In `history` — the durable correction/deletion record — `actor` is the stable
-account identifier (the audit identity) and `actorDisplay` is the server's
-read-time resolution of it to a name or email, for human readers.
+`actor` is the stable account identifier (the audit identity) and
+`actorDisplay` is the server's read-time resolution of it to a name or email,
+for human readers.
 `postSealPeriod` is set when the change landed *after* that fiscal year was
 sealed; that is the flag an auditor looks for. `movedFromPath` records a
 rename rather than a delete plus a create.
@@ -1976,48 +1554,6 @@ for example when a tax office asks for it, write it out as JSON:
 ```bash
 iris api history --all --json <book-id> > history-2025.json
 ```
-
-`books list --json` emits a stable list with `bookId`, `fiscalYear`, `role`,
-`name`, `region`, and `currency`. The other cloud commands' `--json`
-(`grants list`, `token list`, `inbox show`, `inbox quarantine`) passes the
-server's response through unchanged.
-
-### iris api export
-
-```bash
-iris api export [--out DIR] [--as-of YYYY-MM-DD] [--json] <book-id>  # CSVs
-```
-
-`--json` prints `outDir`, `year` (the book's fiscal year), `from`, `asOf`,
-`journalCount` and the `files` written.
-
-Like `iris export`, it covers the cloud book's fiscal year up to `--as-of`.
-Sealing locks a book without removing files, so a sealed book exports like any
-other.
-
-### iris api price / networth
-
-```bash
-iris api price list [--unit BTC] [--currency JPY] [--year 2026] [--page] [--limit 500] [--cursor C] [--json]
-iris api networth --book-id <book-id> [--as-of YYYY-MM-DD] [--json]
-```
-
-`iris api price list` follows every server page by default. `--page` returns
-`{ items, nextCursor, syncCursor, hasMore, userId }`; follow `nextCursor` using
-`--cursor` with the same filters. Page size is 1–1000. Each item includes its
-`revision`. To record or correct a price, use `iris price add` and publish it
-with `iris price sync`.
-
-`iris api networth` values one explicitly selected cloud book.
-Cloud cross-book totals, history, movers and inclusion settings were removed
-from the CLI. Use local `iris networth` or the web app instead.
-Web and remote MCP cloud cross-book reports share at most one automatic snapshot
-generation per user per UTC day. It covers the books you own and the books you
-included in Net Worth's Settings tab; a selection naming any other book returns
-`REPORT_SELECTION_UNAVAILABLE`. Changing dates or book selections does not
-regenerate it. To include synced changes sooner, choose **Run aggregation** on
-the web app's Dashboard or Net Worth page. Responses include the generation time
-and next automatic refresh time.
 
 ## Installation and reference
 
@@ -2054,10 +1590,7 @@ cannot be combined. Topic/section lists include word counts. JSON includes
 exit 2 with discovery guidance; they never fall back to the full manual.
 Use `iris <command> --help` for invocation details and current online docs for
 changing cloud access/authorization. Docs are reference, not permission to act.
-Local MCP exposes the same lookup as `read_docs(topic?, section?, outline?, full?)`,
-without a book selector. A topic defaults to its outline; `full=true` opts into
-the complete chapter. Offline cross-references show `iris docs` commands; use
-the same topic and section with MCP.
+Offline cross-references show `iris docs` commands.
 
 ### iris --version
 
@@ -2073,10 +1606,9 @@ iris update --check [--json]   # read-only check against the latest stable relea
 iris update [--json]           # install after signature, checksum and version checks
 ```
 
-Updates the executable currently running (resolving symlinks), so MCP
-registrations keep pointing at the same path. JSON includes `currentVersion`,
-`latestVersion`, `status`, `updateAvailable`, `executablePath`, `pathExecutable`,
-`pathMismatch`, `installKind`, `downloadURL`, `updateCommand` (an argument
+Updates the executable currently running (resolving symlinks). JSON includes
+`currentVersion`, `latestVersion`, `status`, `updateAvailable`, `executablePath`,
+`pathExecutable`, `pathMismatch`, `downloadURL`, `updateCommand` (an argument
 array), `instructions`, `updated`, `restartRequired`, and optional `error`.
 `updateAvailable` is null for a failed check or development/prerelease build.
 Status is `update_available`, `up_to_date`, `newer_than_latest`, `development`,
@@ -2095,19 +1627,20 @@ release signature is always checked against the built-in key, without requiring
 `minisign` to be installed. A failed verification preserves the old executable.
 No downgrade or development-build replacement is automatic.
 
-For `.mcpb` installations the check provides a matching bundle URL; installation
-is done through the client's extension settings. After a CLI update, rerun
-`iris onboard` in your book and restart MCP; call `check_update` to confirm the
-agent's running version. On Windows, stop MCP servers and retry if locked.
-Older binaries without this command use the installer to upgrade first.
+After an update, rerun `iris onboard` in your book and check the running
+version with `iris --version`. When `pathMismatch` is true, `iris` on your PATH
+is a different executable from the one updated; the instructions say how to
+reconcile PATH. Older binaries without this command use the installer to
+upgrade first.
 
 ### iris uninstall
 
 Remove iris itself from this machine: the iris binaries where iris installs
 them and the one you run, your sign-in and
 local config (`~/.config/irisbooks` — the CLI session is revoked server-side
-first), the Claude Code skill, machine-level MCP registrations (Claude
-Desktop, Codex CLI), the PATH entry from `iris onboard --install-path`, and
+first), the Claude Code skill, any `irisbooks` MCP server entry in the Claude
+Desktop or Codex CLI configuration, the PATH entry from
+`iris onboard --install-path`, and
 the IrisBooks launcher from [`iris view --add-launcher`](#iris-view). A running
 `iris view` is stopped first. It always prints the exact list of what it found
 on this machine and asks for confirmation before deleting anything. Another
@@ -2115,8 +1648,8 @@ on this machine and asks for confirmation before deleting anything. Another
 manager, is named but not deleted.
 
 Your books are never touched — they are plain files you own — and neither is a
-folder's own `.irisbooks/`. Per-book agent
-wiring (`.mcp.json` inside a book) is also left in place; run
+folder's own `.irisbooks/`. An `irisbooks` entry in a book's own client
+config (such as `.mcp.json`) is also left in place; run
 `iris offboard --book-path PATH` first if you want that removed too.
 
 ```bash

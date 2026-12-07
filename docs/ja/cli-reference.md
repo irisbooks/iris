@@ -10,8 +10,7 @@
 - 帳簿単位のクラウド操作（`iris api …`）は、`--book-id ID`、位置引数の帳簿 ID、
   `IRIS_BOOK` の順で指定できます。アカウント単位の操作には帳簿の指定は不要です。
   クラウドへのアクセスには `iris api login` または `IRIS_API_TOKEN` が必要です。
-- `clone`・`sync`・`seal`・`reopen` は通信します。`post` は記帳後に連携済みの帳簿全体を
-  同期し、`--local` を付けると同期を省略します。連携済み帳簿の `yearend` は、
+- `clone`・`sync`・`seal`・`reopen` は通信します。連携済み帳簿の `yearend` は、
   `--local` を選ばない限り翌年度のクラウド帳簿を作成・同期します。
   `price sync`、パッケージのダウンロード、`update` も通信します。
 
@@ -25,10 +24,10 @@
 真偽値を明示する場合は `--flag=true` または `--flag=false` と書きます。
 `--json false` のように値を分けて書くと、この書き方を示してエラーになります。
 
-計算・修復（`journal complete`・`organize`・`overlay recipe`、
-`validate` の導出値）は、`--apply` を付けたときだけ書き込みます。レシピには
+計算（`journal complete`・`overlay recipe`、`validate` の導出値）は、
+`--apply` を付けたときだけ書き込みます。レシピには
 `--out PATH` も必要です。
-`post`・`yearend`・`overlay select`・`overlay upgrade`・`seal` は指定した操作を
+`yearend`・`overlay select`・`overlay upgrade`・`seal` は指定した操作を
 実行し、`--dry-run` を付けると変更せずに確認できます。`yearend` は翌年度の帳簿に
 残高を繰り越します。今年度のロックは別途 `seal` で行い、修正時は `reopen` で
 解除します。
@@ -36,15 +35,14 @@
 コマンドは結果をテキストで表示します。多くのコマンドは `--json` を付けると、同じ結果を
 1つの JSON として出力します。テキストはその JSON から作るので、両者は同じ値を同じ名前で
 持ちます。値は `名前: 値`、レコードの一覧は金額を右にそろえた表、入れ子のレコードは
-字下げで表します。`allocation --schema` は入力の JSON Schema を出力します。
-結果は標準出力、エラーは標準エラー出力に出します。終了コードは成功が 0、
+字下げで表します。結果は標準出力、エラーは標準エラー出力に出します。終了コードは成功が 0、
 処理・検証の失敗が 1、引数・設定の誤りが 2、同期の切断が 3 です。
 
-コマンド名は `journal complete`・`references`・`sync issues` に統一し、旧名の
-`autocomplete`・`show`・`attention` は削除しました。フォルダ指定には
-`--book-path` を使い、曖昧だった `--book` は削除しました。締めの確認は
-`seal --dry-run`、計算結果の書き込みは `validate --apply`・
-`overlay recipe --out PATH --apply` を使います。
+コマンドでない名前を指定すると、`iris: unknown command "<name>"` とコマンドの一覧を
+表示し、終了コード 2 で終わります（サブコマンドなら `unknown subcommand` とそのコマンドの
+一覧）。綴りが近いコマンドがあれば「Did you mean」で候補を示します。知らないフラグも
+終了コード 2 で、そのコマンドの使い方を表示します。使えるコマンドとフラグは、
+`iris --help` と `iris <command> --help` に表示されるものだけです。
 
 `--json` で出力する結果には共通の約束があります。日付は `YYYY-MM-DD` の文字列、
 出力は2スペースインデントで整形されます。**金額は帳簿通貨の10進数の文字列**で、
@@ -55,16 +53,14 @@
 （`"9850000"`）です。行を足し合わせたくなる結果には、合計が最初から入っています。
 以下の出力形はキーの骨組みで書いてあり、`?` は値が空のとき省略されるキーです。
 
-CLIとローカルMCPのJSON結果は、**lowerCamelCase** に統一しています。
-例は `fiscalYear`、`commonCompletions`、`referenceData`、`newPath`、`localSha`、
+CLIのJSON結果は、**lowerCamelCase** に統一しています。
+例は `fiscalYear`、`commonCompletions`、`referenceData`、`localSha`、
 `detectedAt`、`versionId`、`sizeBytes` です。以前のsnake_caseの結果キーは
 置き換えたため、スクリプトも新しい名前に更新してください。
 
 辞書のキー、パッケージの項目、レシピのパラメーター、元資料、JSON入力スキーマは、
-定義された名前を使います。たとえば按分結果は `grossAmount` と `inputSha` を使い、
-結果内の `input` は再計算できるように、入力形式の `schema_version` と
-`gross_amount` を保ちます。CLIフラグ、MCPの入力引数、保存済み帳簿ファイル、
-RESTとリモートMCPの通信形式も、それぞれ記載された名前を使います。
+定義された名前を使います。CLIフラグ、保存済み帳簿ファイル、RESTとリモートMCPの
+通信形式も、それぞれ記載された名前を使います。
 
 ## 帳簿と会計年度
 
@@ -90,40 +86,31 @@ iris init [flags] <path>
 | `--fiscal-year` | この帳簿が扱う会計年度（YYYY。既定は今日を含む年度）— 前年度の申告をこれから済ませる場合は前年度など |
 | `--sample` | 事業用の勘定科目に対応するデモ仕訳を約40件追加。personal では利用不可 |
 | `--posting` | AGENTS.md に書き込む記帳ポリシー: `approve`(既定 — あなたが確認して記帳)/ `auto`(検証を通った仕訳をアシスタントが自動記帳) |
-| `--book-id` | 既存のサーバー帳簿に事前リンク（上級） |
 
-対話形式の初期設定、親フォルダの MCP `create_book`、Web・API の明示的な新規作成は、
-同じ作成処理を使います。新しい帳簿はどれも、iris に含まれる共通パッケージで始まるため、
+`iris init` は、サインインしていてもクラウドには接続しません。帳簿はローカルの
+フォルダとして生まれます。オンラインにするには、その帳簿の中で
+[`iris api books new`](#iris-api-books) を実行します。
+
+対話形式の初期設定、フラグを指定した `iris init`、[`iris view`](iris-view.md) の
+**帳簿を作成**は、同じ作成処理を使います。新しい帳簿はどれも、iris に含まれる共通パッケージで始まるため、
 作成に通信は不要です。personal では家計の勘定科目を使います。business の帳簿には、
 地域のパッケージも案内します。これらは iris に含まれないため、初期化の後に追加用の
 コマンドを2つ表示します。`iris overlay install` がコピーをダウンロードして検証し、
-`iris overlay select` がそれらを含むパッケージ一式を有効にします。親フォルダの MCP `create_book` は、
-同じコマンドを `regionPackages` として返します。選んだパッケージは、まず固定バージョンの
+`iris overlay select` がそれらを含むパッケージ一式を有効にします。選んだパッケージは、まず固定バージョンの
 コピーを帳簿に保存し、そのあとで選択内容を帳簿設定に書き込みます。設定内の `creation` は作成時のプリセットと版の記録です。
 編集・複製・年度更新では帳簿の実際のファイルを使い、プリセットを適用し直しません。
 税務上の適用条件、証拠資料、勘定科目の対応は、初期設定の案内に従って別に判断します。
-初期化後は、選択したパッケージと解決できた出典、最大3件のタスクへのリンクも表示します。
-タスクへのリンクは `iris context` と同じ処理で取得します。古い版のパッケージにタスクの
+初期化後は、選択したパッケージと解決できた出典、最大3件のタスクと、それぞれを開く
+`iris status --task` のコマンドも表示します。古い版のパッケージにタスクの
 情報がない場合は、案内が限られることを表示します。新しい版にしかないタスクを、古い版の
 ものとして表示することはありません。
-
-新しいクラウド帳簿にも、`iris api books new --preset personal --name "家計" --fy 2026 --region JP`
-で同じ設定を使えます。新規作成時は `--chart` と `--language`
-も指定できます。既存のローカル帳簿をクラウドに接続する場合は、ローカル帳簿の実際の設定・勘定科目表・
-記帳方針をそのまま使います。プリセットで上書きする指定は拒否します。クラウドでの作成を
-再試行した場合も、サーバーは最初に保存した初期ファイルとそのハッシュを使い続けます。
-接続のときは、サーバー側の初期ファイルとその変更履歴を確認してから、クラウド側の設定・
-勘定科目表・記帳方針をローカル帳簿のものに置き換えます。
 
 ### iris clone
 
 クラウドの帳簿をこのパソコンにダウンロードします。`iris init` が帳簿を新しく作るのに対し、
-`iris clone` はすでにクラウドにある帳簿を手元に取得します。サインインが
-必要です。Web アプリや、帳簿フォルダの外で実行した `iris api books new` で
-作ったばかりの帳簿でもすぐに使えます。これらの帳簿には、最初から
-`config/book.yaml`、ひな形の勘定科目表、`AGENTS.md` が入っています（ローカル帳簿の中で作った
-クラウド帳簿は空の状態で作られ、最初の `iris sync` でそのフォルダのファイルが
-入ります）。同期済みの `AGENTS.md` と記帳ポリシーはそのまま取得します。
+`iris clone` はすでにクラウドにある帳簿を、2台目のパソコンや税理士の手元に取得します。
+サインインが必要です。クラウドの帳簿には、元のフォルダが `iris sync` で送ったファイルが
+入っています。同期済みの `AGENTS.md` と記帳ポリシーはそのまま取得します。
 古い帳簿でガイドが不足する場合は、クローンの完了前に追加します。ローカルの
 `CLAUDE.md` と `README.md` も不足していれば追加し、既存の内容は上書きしません。
 
@@ -150,27 +137,83 @@ iris clone [--force] [--json] <book-id> [dest]
 
 ### iris status
 
-帳簿の識別情報、会計年度開始、アーカイブのフラグと、`draft` 下書きの件数を表示します。
+帳簿の概要と、その帳簿でできることを1画面にまとめて表示します。このフォルダと、この
+パソコンにすでにあるものだけを読み、通信もログインもしません。
 
 ```bash
-iris status [--json] [path]
+iris status [--json] [path]                                    # すべてを1画面で
+iris status --task <task-id> [--record <file>] [--json] [path]  # 1つのタスクの詳細
+iris status --record journals/2026-10/entry.md [--json] [path]  # 1件の仕訳・資産の記録についての情報
+iris status --packages [--json] [path]                         # 選択したパッケージの全容
 ```
+
+画面には、次の順に表示します。
+
+- **帳簿の情報**：帳簿名。Book ID か、`(not online)` の付いたローカル ID。地域、言語、
+  通貨、会計年度。
+- **締めの状態**：オンラインでない帳簿は `not online (no cloud seal)`。オンラインの帳簿は
+  最後に同期した時点のクラウドの状態を、`Checked at:` と、`iris sync`（network）で
+  更新できることと一緒に表示します。
+- **下書き**：`draft` の仕訳の件数。
+- **パッケージ**：選択しているバージョン。`Not selected:` は、帳簿にコピーはあるが
+  選択していないパッケージ、`Local layer:` は帳簿独自の `config/overlays/` です。`Index:` は
+  このパソコンにあるパッケージ一覧で、`iris` に組み込まれたもの（通し番号と日付付き）か、
+  `iris overlay upgrade` または `iris view` が最後に取得したものです。`Newer:` には
+  帳簿にあるパッケージの新しいバージョンを、`Not in book:` には帳簿の地域向け、または
+  地域を問わないパッケージのうち、帳簿にないものの最新バージョンを表示します。
+- **タスク**（ID と名前）、**レシピ**と**ガイド**（ID）、**診断**のすべて。
+- **次の操作**（`Next:`）：`iris status --task <ID>`、`iris status --packages`、
+  `iris overlay upgrade --dry-run`（network。最新のパッケージ一覧を取得して更新を
+  表示します）、オンラインの帳簿では `iris sync`（network）。
+
+`--task` には一覧にあるタスクの ID を指定します。そのタスクの概要、読み取る項目や
+入力を求める項目、タスクで使う処理（レシピ・補完・派生）とルール、対象とする範囲、
+あなたの判断に残る点、ガイドと例を表示します。タスクは、帳簿が選択した固定バージョンに
+含まれている必要があります。タスクの情報がない古い版では、案内が限られることを明示し、
+新しい版の情報を流用しません。`--record` で `journals/` か `assets/` のファイルを
+指定すると、その記録の値をタスクの項目と並べて表示します。`--record` だけを指定すると、
+その1件についての情報を表示します。読み取り中にファイルが変わると処理を止めるので、
+もう一度実行してください。
+
+`--packages` は、選択したパッケージの全容を表示します。固定バージョン、受け付ける値を
+含む項目、ルール、`--set` で渡すパラメーターを含むレシピ、派生、補完、ガイドです。
+`--json` では、ルールの条件・検証式とパラメーターの定義も含みます。`--task`・`--record`
+とは併用できません。
+
+`iris status` の表示は参考情報で、検証の結果や適用可否の判定ではなく、変更や記帳の
+許可でもありません。パッケージのコピーがなければそのことを報告し、インストールはしません。
+アーカイブのフォルダでは、アーカイブであることを表示し、パッケージは読みません。
 
 **出力形**（`--json`）:
 
 ```text
-{ name, bookId, region, language, currency, fiscalStartMonth,
+{ name, bookId, region, language, currency, fiscalYear, fiscalStartMonth,
   archived, archive?{ sourceBookId, fiscalYear },
   draftCount?, remoteDeleted?, packageContext?,
-  sealStatus{ fiscalYear, state, source, checkedAt?, sealId?, sealedAt?, supersedesSealId?, reason? } }
+  sealStatus{ fiscalYear, state, source, checkedAt?, sealId?, sealedAt?, supersedesSealId?, reason? },
+  context?, contextError?, packages?,
+  packageIndex?{ source, serial, issued?, fetchedAt?, updates[{ pin, newer }],
+    notInBook[], refresh, error? } }
 ```
 
-`archive` はアーカイブフォルダのときだけ、`draftCount` は下書きを数えられたとき
-だけ、`remoteDeleted` はサーバー側で帳簿が消えていると報告されたときだけ現れます。
+`--json` だけを付けると、すべてを出力します。`--task`・`--record`・`--packages` と
+一緒に付けると、その部分だけを出力します。`--task` と `--record` は `context` と、
+`--packages` は `packages` と同じ形です。
 
-`sealStatus` は、この年度について最後に確認できた締めの状態です。`iris status` は
-通信もログインもしないので、表示するのは手元に保存した情報です。最新の状態にするには
-`iris sync` を実行してください。
+`archive` はアーカイブフォルダのときだけ、`draftCount` は下書きを数えられたとき
+だけ、`remoteDeleted` はクラウドの帳簿が削除されていたことを同期で確認したときだけ
+現れます。ファイルはフォルダに残っているので、そのフォルダで `iris api books new` を
+実行すれば、新しいクラウド帳簿として再びオンラインにできます。
+
+`packageContext` は、`iris init` も表示する短い要約です。選択したパッケージと解決できた
+パッケージ、最大3件のタスク、診断の件数を含みます。`context` には、指定・利用可能・有効な
+パッケージ、タスクの一覧、診断、読み取った各ファイルのリビジョンが入ります。読み取れなかった
+ときは `contextError` に理由が入ります。`packageIndex.source` は `built-in` か `fetched`
+です。`updates` と `notInBook` は `Newer:` と `Not in book:` の行に当たり、`refresh` は
+新しいパッケージ一覧を取得するコマンド（network）です。
+
+`sealStatus` は、この年度について最後に確認できた締めの状態です。表示するのは手元に
+保存した情報なので、最新の状態にするには `iris sync` を実行してください。
 
 - `closed`（締め済み）と `reopened`（再オープン済み）には、分かる範囲で締めの ID、
   締め日時、引き継いだ締めの ID が入ります。古い形式の締め済み情報には、ID や
@@ -187,12 +230,16 @@ iris status [--json] [path]
 クローンは完了前に締めを読み込みます。未同期のファイルは、締めの対象になったデータと
 異なる場合があります。
 
-通常の帳簿では、選択したパッケージと解決できた出典、最大3件のタスクへのリンク、
-コンテキストの診断件数も表示します。JSON では `packageContext` に含めます。
-`iris context` と同じ取得処理を使うオフラインの読み取りで、検証や適用可否の判定では
-ありません。定義のコピーがなければ診断を示し、インストールはしません。
-アーカイブではこの取得を省略します。タスクの全一覧、出典のエラー、
-メタデータの制約は `iris context` で確認してください。
+[リモートコネクタ](remote-connector.md)の
+`get_book_status(book_id, package?, task?, field?, guide?, example?)`
+は、同期済みの帳簿から参照情報だけを返します。保存されたパッケージの選択・設定、
+項目・タスクの定義、受け付けたファイルのハッシュ、確認済みの帳簿リビジョン・日時を含みます。
+ガイドを読むには、パッケージの出典を正確に指定します。例を読むには、その例を定義している
+タスクも指定します。
+パッケージや `book:<hash>` の式はコンパイルしません。互換性・適用可否・必須条件・
+実行計画・検証・再現計算は未評価です。税の設定がなければ未設定のまま扱い、
+未同期のローカル変更は含めません。参照情報を取得できても、操作が許可されたことにはなりません。読み込みのたびに、サーバーが
+その時点の帳簿アクセス権とトークンの範囲を確認します。
 
 ### iris yearend
 
@@ -249,17 +296,14 @@ iris status [--json] [path]
 年度は指定しません。1つの帳簿は1会計年度分で、次の帳簿はその翌年度分です。
 
 ```bash
-iris yearend [--to PATH] [--carry notes,raw] [--yes] [--local | --link-existing BOOK_ID] [--dry-run] [--json] [path]
+iris yearend [--to PATH] [--carry notes,raw] [--local] [--yes] [--dry-run] [--json] [path]
 ```
 
-`--link-existing BOOK_ID` を付けると、翌年度のクラウド帳簿を新しく作らず、作成したまま
-手を加えていない既存のクラウド帳簿を使います。あなたがオーナーである帳簿に限ります。
-移動前にリンク先を確認し、設定と勘定科目表の反映が成功してから仕訳を移動します。
-リンク先の権限と受信アドレスは保持し、プレビューの `copyGrants` と
-`transferInbox` は false です。クラウド帳簿の新規作成は行いません。
-`--local` とは併用できません。同じクラウド帳簿を指定して再実行した場合は、そのクラウド側の設定と締めを確認してから
-更新します。同期は新年度の帳簿が先で、成功してから旧年度の帳簿を同期します。
-親フォルダの MCP `yearend` でも `link_existing="<book-id>"` を使えます。
+翌年度の帳簿がすでにオンラインのときに再実行すると、そのクラウド側の設定と締めを
+確認してから更新します。同期は新年度の帳簿が先で、成功してから旧年度の帳簿を同期します。
+クラウドの帳簿は作成できたのに、その ID を新しいフォルダに書き込めなかった場合は、
+同じ `--to` で `iris yearend` を再実行します。新しく作り直さず、同じクラウドの帳簿を
+使います。
 
 `--dry-run` は、期首残高の仕訳、移動する仕訳、クラウド操作のプレビューと、繰越から
 除外される下書きの件数を表示します。ファイルやクラウドには書き込みません。`--json` を付けると
@@ -306,7 +350,7 @@ iris seal [--dry-run] [--json] [book-path]
 （`id`・`periodKey`・`sealedAt` など）が加わります。
 
 連携済み帳簿のフォルダで実行するか、`--book-path` を指定します。その帳簿の
-クラウド側を締めます。ローカル MCP の `seal` ツールも、選んだ帳簿に同じ操作をします。
+クラウド側を締めます。
 
 ### iris reopen
 
@@ -329,7 +373,8 @@ iris reopen [--json] [path]
 ### iris validate
 
 帳簿の構造とエントリを検証します。YAML、貸借一致、科目の存在、日付の整合、
-ステータスの値、帳簿で選択したパッケージのルール。
+ステータスの値、帳簿で選択したパッケージのルール。仕訳の本文にある未完了の todo
+（`- [ ]` の項目）は警告になります。
 
 ```bash
 iris validate [--v] [--json] [--apply [--file PATH]] [path]
@@ -372,7 +417,7 @@ iris validate [--v] [--json] [--apply [--file PATH]] [path]
 されるので、分岐にはコードを使ってください。`ok` は `errors == 0` と同義で、
 警告とヒントは `ok` にも終了コードにも影響しません。`source` は指摘を出した
 パッケージの名前で、`config/overlays/` にある帳簿独自の定義なら `book` です。
-iris 自身のチェックにはありません。`recordable` は `--apply` で記録できる候補を示します。ローカル MCP の `validate` ツールと、
+iris 自身のチェックにはありません。`recordable` は `--apply` で記録できる候補を示します。
 `iris view` の**チェック**画面も、同じ指摘を同じ形で返します。
 
 ### iris journal complete
@@ -435,8 +480,7 @@ iris journal complete --completion <completion-id> journals/2026-10/2026-10-21-s
 結果の `preparationPlan` と `preparationTrace` に、計算元の固定バージョン、
 使った入力、提案した値を返します。適用時はフィールドごとの計算情報を
 `preparation_source` に保存し、`iris validate` で帳簿内の定義から再計算できます。
-記入済みの値は保持します。同じプレビューとリビジョンによる適用確認を、
-ローカル MCP の `complete_journal` でも使えます。
+記入済みの値は保持します。
 
 補完は、帳簿が選択したパッケージからのみ提供されます。それぞれ帳簿の
 `config/overlay-packages/` にある固定バージョンのコピーが必要で、新規帳簿は共通の
@@ -444,63 +488,10 @@ iris journal complete --completion <completion-id> journals/2026-10/2026-10-21-s
 使いません。専門パッケージや信頼済みの帳簿独自の補完は、同じ ID の共通補完を
 置き換えられます。
 
-`iris overlay list --json` とローカル MCP の `describe_overlay` で補完ルールを
-確認できます。信頼済みの帳簿ローカル定義や選択済み公開パッケージの
+`iris status --packages` で補完ルールを確認できます。信頼済みの帳簿ローカル定義や選択済み公開パッケージの
 `completions/*.yaml` から、組み込み計算の `balance` または `inventory` を呼べます。
 同じ ID の定義は組み込みルールを置き換えます。有効な提案同士が食い違う場合は
 処理を止めます。選択したポリシーが取得できない場合や未信頼の場合は、先に修正が必要です。
-
-### iris post
-
-記帳後は、ほかの未同期変更も含む連携済み帳簿の全体を同期します。
-`--local` を付けると、ローカルで記帳するだけで同期しません。
-
-仕訳を `draft` から `posted` にして記帳し、（リンク済みなら）同期します。帳簿の
-オーナーが**記帳承認**（Web アプリ → 設定）をオンにしている場合、記帳は Web
-アプリ専用です。`iris post` はローカルで拒否し、サーバーも push された
-ステータス変更を `APPROVAL_REQUIRED` で拒否します。
-Web アプリでは保存済みのソースを確認してから承認します。送信するのは
-`status: posted` と、確認したファイルのハッシュだけです。一括承認では選択した
-すべてのソースを先に表示し、同じハッシュを使います。その後ファイルが変わった場合は
-再確認が必要です。未確認の最新版を取り直して記帳することはありません。
-ブラウザでの通常の記録の作成・編集・削除・復元はできません。修正は、オーナーが
-定めた記帳方針に従ってローカルクライアントで行います。
-事前に各ファイルを確認します。明細があること、貸借が一致していること、
-勘定科目表にある科目だけを使っていることが条件です（`strict_accounts: false` の
-帳簿では、種類を表す最上位の名前で始まる科目も使えます。
-[勘定科目表](book-format-reference.md#勘定科目表-configchart-of-accountsyaml)を参照）。
-条件を満たさないファイルは下書きのまま残り、メッセージに該当の行が示されます。日付が締め済み
-会計年度に入っている仕訳は拒否されます（*"FY \<n\> is sealed (closed period) —
-run `iris reopen` to amend it, then re-seal"*）。
-
-```bash
-iris post [--dry-run] [--local] [--json] <file>...
-iris post [--dry-run] [--local] [--json] --all
-```
-
-`--json` を付けると1つのオブジェクトを出力します。`journals` は各仕訳の
-帳簿内パス `path` と `result`（`posted`・`wouldPost`・`alreadyPosted`・
-`failed`）で、失敗したものには `reason` と `error` が付きます。`counts` は
-結果ごとの件数です。`sync` の `status` は `synced`（`result` に
-`iris sync --json` と同じ形の結果）、`dryRun`、`local`、`skipped`（理由は
-`reason`）、`error` のいずれかです。終了コードは変わらず、仕訳を処理した
-後であれば終了コードにかかわらずこのオブジェクトを出力します。同期が
-途中までの場合も 0 で終わることがあるので、`sync.result.status` を
-確認してください。
-
-`--all` はファイルを指名する代わりに、帳簿内のすべての `draft` 下書きを
-記帳します。ほかの共同作業者が書いた仕訳や、自動生成の減価償却も対象です。
-検証に失敗した下書きは報告のうえ下書きの
-まま残ります。記帳ポリシー `auto` の帳簿での定型操作です。
-
-記帳時は元の文書の `status` を変更し、ほかのフィールド・添付・数量・注記・
-Markdown 本文を残します。YAML の字下げは変わることがあるため、スクリプトでは
-文字列の書式に依存せず YAML を解析してください。仕訳の旧フィールド `source` と
-`source.ref` は書き込み前に拒否します。代わりに `attachments` に
-`path: raw/bank/x.csv`、`type: bank_statement`、`locator: L2` を指定すると、
-1行のヘッダーに続く最初のデータレコードを指します。CSV の `L` はヘッダーや
-引用符内の改行も含めた物理行の番号です。不明な単位も仕訳を変更せず拒否します。
-単位は `config/book.yaml` に宣言してください。
 
 ### iris reconcile
 
@@ -517,26 +508,6 @@ iris reconcile [--json] [path]
 `iris validate` でも同じ失敗を報告します。クラウドで年度を締めるときも、同期済みのデータで同じ照合を行います。一致しない残高が
 残っていると締めを拒否されるので、締める前に同期してください。
 [書式と一連の例](book-format-reference.md#残高照合)を参照してください。
-
-### iris allocation
-
-費用の全額を、事業分と家事分に分けて計算します。帳簿もログインも不要で、証拠ファイルを
-読むことも、何かを書き込むこともありません。正確な入力形式は `--schema` で確認できます。
-金額は文字列で渡し、小数の桁数と丸め方は入力で明示します。費用の対象期間は、割合の
-根拠が有効な1つの期間の中に全体が収まっている必要があります。結果には、計算の
-バージョンと入力を識別する情報が入ります。証拠は確認していないので「未確認」と
-表示します。元資料と、事業用・個人用それぞれの帳簿に記録する対応する仕訳は、別途
-確認してください。
-
-```bash
-iris allocation --schema
-iris allocation --input raw/allocation-jan.json
-iris allocation --input -     # 標準入力から一つのJSONオブジェクトを読む
-```
-
-入力の上限は8192バイトです。入力の不備は終了コード1、使い方の誤りは2を返します。
-取得価額の按分や記帳は行いません。
-[費用の按分の例](book-format-reference.md#費用の事業分と家事分を分ける)も参照してください。
 
 ### iris asset
 
@@ -575,37 +546,6 @@ iris asset depreciate --month YYYY-MM [--apply] [--json] [path]  # またはそ�
 資産の計算量には上限があります。不正な償却表や上限を超えた入力はエラーになります。
 [償却表の上限](book-format-reference.md#schedule-計算させるか表を記録するか)を参照してください。
 
-### iris context
-
-帳簿が選択しているパッケージの情報を表示します。パッケージは、帳簿で使う
-フィールド・チェック・計算・ガイドをまとめたものです。引数なしで実行すると短いタスク
-一覧を返すので、そこから必要なタスクとレコードだけを指定して詳細を取得します。
-
-```bash
-iris context [path]
-iris context --task <task-id> --record journals/2026-10/entry.md [path]
-```
-
-テキストで表示し、`--json` を付けると JSON で出力します。帳簿フォルダを指定する
-`--book-path` を含め、対応する全フラグは `--help` で確認できます。
-
-タスクは、帳簿が選択した固定バージョンに含まれている必要があります。
-古いリリースでは案内が限定的であることを明示し、新版の情報を旧版のものとして
-表示しません。出典、入力、診断、対応操作と人の判断が必要な点を分けて返します。
-ローカル MCP の `get_book_context(task?, record?)` も同じ内容を返します。
-親フォルダモードでは `book` も必要です。レコード検査は資産と仕訳が対象です。帳簿設定のタスクではレコードの指定は不要です。
-参照の取得だけで、インストール・設定変更・提案の適用・記帳はしません。
-
-リモート MCP の `get_book_context(book_id, package?, task?, field?, guide?, example?)`
-は、同期済みの帳簿から参照情報だけを返します。保存されたパッケージの選択・設定、
-項目・タスクの定義、受け付けたファイルのハッシュ、確認済みの帳簿リビジョン・日時を含みます。
-ガイドを読むには、パッケージの出典を正確に指定します。例を読むには、その例を定義している
-タスクも指定します。
-パッケージや `book:<hash>` の式はコンパイルしません。互換性・適用可否・必須条件・
-実行計画・検証・再現計算は未評価です。税の設定がなければ未設定のまま扱い、
-未同期のローカル変更は含めません。参照情報を取得できても、操作が許可されたことにはなりません。読み込みのたびに、サーバーが
-その時点の帳簿アクセス権とトークンの範囲を確認します。
-
 ### iris overlay
 
 帳簿のパッケージを管理します。パッケージは、共通の、または地域ごとのルール・計算・
@@ -617,7 +557,6 @@ iris context --task <task-id> --record journals/2026-10/entry.md [path]
 iris overlay install [--pin id@version ...] [path]                  # 固定バージョンを帳簿へコピー（選択は変更しない。ダウンロードすることがある）
 iris overlay select --pin id@version [--pin ...] [--dry-run] [--json] [--revision HASH] [path]  # 有効な組み合わせ全体を指定。--off で追加パッケージを無効化
 iris overlay example <task> <file#case> [path]                      # タスクの実行可能な検証例を読む
-iris overlay list [--json] [path]                                   # 適用中のパッケージ: 固定バージョン・層・ルール・レシピ・派生
 iris overlay guide <id[#section]> [path]                                     # 固定したパッケージの手順書を読む
 iris overlay recipe <id> --set name=value ... [--out <path> --apply] [path]  # レシピを実行。--apply で根拠付きで記録
 iris overlay test [--json] [path]                                   # 適用中の各層のゴールデンテストを実行
@@ -627,11 +566,9 @@ iris overlay upgrade [--to <id>@<version>] [--dry-run] [--json] [--revision HASH
 iris overlay trust [--source book:HASH] [path]                       # 現在の層か、保存済みの正確な独自定義をこのマシンで信頼する
 ```
 
-`list --json` には、`pins`、候補値を含む `fields`、ルールの条件・検証式、
-パラメーターの定義、手順書の ID が含まれます。ローカル MCP では
-`describe_overlay` と `read_overlay_guide` で確認できます。値を1つしか受け付けない
-レシピのパラメーターは、`overlay recipe`（と MCP の `run_recipe`）で省略でき、その値で
-補われます。複数指定の場合、
+`example`・`recipe`・`guide` に指定するタスク・レシピ・手順書の ID は `iris status` で、
+レシピのパラメーターは `iris status --packages` で確認できます。値を1つしか受け付けない
+パラメーターは、`overlay recipe` で省略でき、その値で補われます。複数指定の場合、
 `fetch` は各パッケージの署名を検証し、`upgrade` は更新後の組み合わせ全体を
 確認します。`--dry-run` は検証済みキャッシュを保存する場合がありますが、
 帳簿のファイルは変更しません。既定値と科目選択の設定は
@@ -649,8 +586,8 @@ iris overlay trust [--source book:HASH] [path]                       # 現在の
 
 #### 有効な組み合わせを変更する
 
-`iris context` またはローカル MCP の `get_book_context` で、帳簿内にあるコピー、
-有効なバージョン、タスクへの適用条件を確認できます。コピーの追加やガイドの参照だけでは
+`iris status` で、帳簿内にあるコピー（`Not selected:`）と有効なバージョンを見分けられ、
+`iris status --task` でタスクへの適用条件を確認できます。コピーの追加やガイドの参照だけでは
 方針は有効になりません。選択は 1 回の操作で検証して適用できます。
 
 ```bash
@@ -683,16 +620,11 @@ iris overlay select --off --revision REVISION_FROM_PREVIEW ./books/example
 警告しますが、選択操作で補修はしません。帳簿の集計や過去のレシピ再計算は行わず、
 記録された金額や項目も書き換えません。
 
-#### ローカル MCP で適用する
+#### 適用時の確認と上限
 
-ローカル MCP では、組み合わせ全体の `pins` 配列（無効化は `[]`）を
-`select_overlays` に渡すと、1 回で検証・適用し、変更内容を返します。
-親フォルダモードでは `book` も必須です。有効な組み合わせ全体を置き換えるため、
-引き続き使う既存の固定バージョンもすべて含めます。プレビューとリビジョンは任意です。
-
-事前に確認したい場合は `preview_overlay_selection` を呼び、同じ配列と返された
-`revision` を `select_overlays` に渡します。CLI でも `--revision` を付ければ、
-確認後の変更を検出して拒否します。適用時は同期ロックを取り、設定・定義・信頼状態・記録の追加削除・
+選択は有効な組み合わせ全体を置き換えるため、引き続き使う既存の固定バージョンも
+すべて含めます。プレビューで返された `--revision` を付けると、プレビューの後に帳簿が
+変わっていた場合は適用を拒否します。適用時は同期ロックを取り、設定・定義・信頼状態・記録の追加削除・
 出典を再確認します。アーカイブや、既知の締め済み設定は変更できません。締めの情報は
 キャッシュなので、ローカルで変更できても最新のクラウド権限や締め状態の証明には
 なりません。プレビューは実行用ファイルやキャッシュを作らず、外部にも接続しません。
@@ -733,9 +665,8 @@ iris overlay upgrade --to id@version --revision REVISION_FROM_PREVIEW ./books/ex
 層の元の内容と親のバージョンを保存します。有効で信頼済みの層は、プレビューで確認した
 親の変更だけであれば、信頼済みのまま引き継がれます。未信頼の層を勝手に有効にはしません。
 
-ローカル MCP は `preview_overlay_upgrade(to?)` で確認し、同じ `to` と必須の `revision` を
-`upgrade_overlays` に渡して適用します。親モードでは `book` も指定します。CLI も
-`--revision` で確認後の変更を拒否できます。書き込みに失敗した場合は、この更新が書き込んだ内容のうち、その後だれも変更していない
+プレビューで返された `--revision` を付けると、確認の後に帳簿が変わっていた場合は
+更新を拒否します。書き込みに失敗した場合は、この更新が書き込んだ内容のうち、その後だれも変更していない
 部分だけを元に戻します。途中でほかの人が加えた編集はそのまま残します。なお、確認済みの
 出典のコピーは、失敗の前にすでに保存されていることがあります。中断によって信頼済みの層と親の選択が食い違った場合は、
 公開パッケージの方針で代用せず実行を止めます。状態を確認し、改めて更新内容を確認してから
@@ -765,28 +696,6 @@ iris overlay trust --source book:HASH ./books/example
 帳簿の出典は変更しません。不足・改変・シンボリックリンクがあれば拒否し、現在の定義や
 配布キャッシュで過去の内容を代用しません。年度繰越では翌年度の選択を保ったまま
 保存済みのコピーを引き継ぎ、コピー前に両年度を合わせた保存先の上限を確認します。
-
-### iris organize
-
-帳簿のレイアウトを正規の形に整えます。既定はドライラン。
-
-```bash
-iris organize [--apply] [--fix month-folders,extensions,empty-raw,config-typos] [--json] [path]
-```
-
-`month-folders` は、`journals/YYYY-MM/` フォルダにあるのに日付がその月でない
-仕訳を正しい月のフォルダへ移し、`notes/raw/` のパースキャッシュにある
-`target:` のリンクを新しいパスに書き換えます。月より下のサブフォルダ（`auto/`
-など）はそのまま残り、月フォルダの外にある仕訳は動かしません。
-
-**出力形**（`--json`）— `--apply` がそのまま実行する計画そのものです。
-
-```text
-[ { family, code, path, newPath?, delete?, reason } ]
-```
-
-`family` は `--fix` のカテゴリ。移動なら `newPath`、削除なら `delete: true` が
-付きます。
 
 ## レポートと証憑
 
@@ -827,16 +736,6 @@ iris view --remove-launcher
 付けると `opened: false` を含む概要も出力します。その場合は、ご自分の
 コンピュータで帳簿を開いてください。
 
-### iris balance
-
-基準日時点の試算表（既定では記帳済のみ）。
-
-```bash
-iris balance [--as-of YYYY-MM-DD] [path]
-```
-
-出力は `iris report tb` と同じ試算表のドキュメントです（下記）。
-
 ### iris report
 
 財務諸表。サブコマンド:
@@ -852,7 +751,7 @@ iris report sum --by KEY[,KEY...] [--from D] [--to D] [path]
                                                          # 仕訳明細のグループ別集計
 ```
 
-すべてのレポートコマンドと `iris balance` は、`--mode approved|comparison` と
+すべてのレポートコマンドは、`--mode approved|comparison` と
 `--include-drafts` を受け付けます。既定の承認済みモード（approved）は記帳済の仕訳を
 集計します。比較モード（comparison）は読み取り専用で、在庫原価と減価償却を
 ファイルを変更せずに計算します。`--include-drafts` を付けると下書きも含めて
@@ -883,7 +782,7 @@ iris report sum --by KEY[,KEY...] [--from D] [--to D] [path]
 期首残高が表示されます。
 `--to` だけを指定すると、その日が属する会計年度の
 初日から集計します。`--from` だけなら今日までです。今日より後の日付の仕訳は、
-その日が来るまで含みません。JSON には使った日付が必ず入り、Web アプリ・MCP ツール・
+その日が来るまで含みません。JSON には使った日付が必ず入り、Web アプリと
 リモートコネクタも同じ既定値を使います。年度を指定するコマンドはありません。既定は
 帳簿自身の会計年度で、年度が終わっていれば1年分すべてです。年度の途中で申告用の
 数字を出すときは、`--from`/`--to` で日付を指定してください。
@@ -944,7 +843,7 @@ sum     { groupBy[], from?, to?,
 JSON を出します。ただし、絞り込みによって残高ゼロの行そのものが出力されないことは
 あります。
 
-`ledger` は紙の総勘定元帳と同じ読み方をし、ここでも MCP サーバーでもウェブアプリの API
+`ledger` は紙の総勘定元帳と同じ読み方をし、ここでもリモートコネクタでもウェブアプリの API
 でも同じ形です。`filePath` は各行の元の仕訳ファイルなので、元帳のどの行からも元の仕訳へ
 たどれます。`memo` は明細行のメモ、`summary` は仕訳の説明
 本文の1行目で、行の摘要はメモ、メモがなければ `summary` です。`counter` は行の相手勘定で、
@@ -1037,55 +936,6 @@ JSON を出します。ただし、絞り込みによって残高ゼロの行そ
 仕訳は日付にかかわらず `opening` に入ります。`balanced` が true なら、期首の借方残高と
 貸方残高、期間の借方と貸方、期末の借方残高と貸方残高がそれぞれ一致します。
 `sum.rows[].keys` は位置対応で、`--by` に渡したキーと同じ順に1つずつ並びます。
-
-### iris search
-
-任意のフィルタの組み合わせ（AND）で仕訳を探します。決定論的・オフライン。
-
-```bash
-iris search [--from D] [--to D] [--min AMOUNT] [--max AMOUNT] [--payee S] \
-  [--status draft,posted,closed] [--account S] [--tag S] [--json] [path]
-```
-
-ステータス列には、ファイルに書かれたステータス（`draft` か `posted`）が表示されます。
-日付が締め済み会計年度に入っている仕訳には、そこに `closed` の印も付きます
-（JSON では `closed: true`）。`--status posted` は締め済みかどうかにかかわらず
-記帳済の仕訳を、`--status closed` は締め済み年度の仕訳だけを絞り込みます。
-
-**出力形**（`--json`）:
-
-```text
-{ currency, currencyScale, count, total,
-  journals[{ path, date, payee, status, closed?, amount, lines }] }
-```
-
-`amount` はその仕訳の借方合計で、帳簿通貨の10進数の文字列（`"54.99"`）です。
-`lines` は明細行数です。`count` と `total` は一致した件数と金額の合計なので、
-行を足し合わせずに `total` を使ってください。`--min` と `--max` も同じ書き方で
-金額を指定します。`--min 98` なら $98.00 以上の仕訳に一致します。
-
-### iris references
-
-指定したパスの参照関係を表示します。資料を指定すると、それを引用している仕訳を表示します。
-仕訳を指定すると、その仕訳が引用している資料と、同じ資料を引用しているほかの仕訳を
-表示します。
-
-```bash
-iris references [--json] <path> [path]
-```
-
-**出力形**（`--json`）:
-
-```text
-{ ref, mode,
-  citedBy[{ path, date, payee, status }],
-  cites[{ path, type?, locator?, alsoCitedBy[] }] }
-```
-
-`mode` は `ref` を書類として読んだか仕訳として読んだかを示します。`type` は添付の
-由来（`receipt` / `invoice` / `bank_statement`）で、補助資料には付きません。
-`alsoCitedBy` は同じ書類を引いている**他の**仕訳の一覧で、領収書の二重計上を
-見つける手がかりになります。
 
 ### iris export
 
@@ -1200,8 +1050,8 @@ push を始める前に、このフォルダとクラウドを比べた結果を
 - `notice` — 帳簿の初回アップロードか、`raw/` の証憑を送る同期のときに入ります。
   内容は、IrisBooks に送るデータに公的機関が発行する個人識別番号を含めないよう求める
 注意です。その同期で送る証憑ファイルが `files` に入ります。それ以外のパスでは省略されます。
-- `newRejections` / `allRejections` — 要対応レコード。`iris sync issues list
-  --json` と同じ形です
+- `newRejections` / `allRejections` — サーバーが拒否したファイル。その回に
+  拒否されたものと、拒否されたままのすべてです（[拒否されたファイル](#拒否されたファイル)を参照）
 - `queueLeft` — まだ送れていないファイルの数。リクエストが失敗したか、帳簿への
   ほかの書き込み（別の端末や別の人が同時に同期している場合など）が続いていて、
   クラウドが受け付けられなかったファイルです。混雑で受け付けられなかったファイルは、
@@ -1209,12 +1059,45 @@ push を始める前に、このフォルダとクラウドを比べた結果を
   内容が拒否されたわけではないので、要対応レコードにはなりません
 - `blockedByConflicts` — 未解決の `.conflicted` サイドカーがある正規パス。
   **空でなければ、その回の同期全体が no-op** です。push も pull も起きていないので、
-  先にマージするか解決してください
+  先にマージしてください（[書き込みのコンフリクト](#書き込みのコンフリクト)を参照）
 - `applyErrors` — リモートの変更をローカルに反映できなかったもの。作業ツリーが
   不完全な可能性があるため、いまのファイルを信用せず再実行してください
 
 編集 → 同期 → 読み取り のループで2回目の呼び出しが要らないのはこのためです。
 ファイルごとの受理**と**拒否が、この1つのレスポンスに両方入っています。
+
+#### 拒否されたファイル
+
+サーバーが拒否したファイルは、理由とともにこのパソコンに記録され、以後の
+`iris sync` のたびにもう一度送られます。ファイルや勘定科目表を直したり、締めの
+ロックを解除したりすれば、次の同期でそのまま反映され、記録を消す操作はいりません。
+`iris validate` は、サーバーに問い合わせずにこの記録から拒否されたファイルを
+一覧します。1件の形は次のとおりです。
+
+```text
+{ path, localFs, localSha, code?, issues[{ field, message, rule? }],
+  detectedAt, reason? }
+```
+
+`code` はそのファイルを拒否したサーバー側の不変条件です
+（`UNBALANCED_JOURNAL`、`UNKNOWN_ACCOUNT`、`PERIOD_SEALED`、
+`BULK_DELETE_REFUSED` など）。`OVERLAY_RULE` はパッケージのルール
+（公開パッケージのもの、または `config/overlays/` にある帳簿独自のもの）が
+拒否したことを表し、各 issue の `rule` がそのルールを示します。ルールは
+`iris status --packages` で確認できます。[同期の拒否](troubleshooting.md#同期の拒否needs-attention)
+を参照してください。
+
+#### 書き込みのコンフリクト
+
+前回の同期以降に、このパソコンとクラウドの両方でファイルが変更されていると、
+元のパスにはクラウドの版が残り、このパソコンの版は `.conflicted` の付いた別
+ファイルとして横に保存されます。すべて解消するまで、同期はそれ以上進みません。
+自分の変更をファイルに取り込んで `.conflicted` のファイルを削除し（自分の版を
+そのまま残すなら、先にそれをファイルに上書きします）、`iris sync` を実行します。
+未解消のものは `iris diff` で一覧でき、
+[iris view](iris-view.md#このパソコンとクラウドの両方で変更されたとき) ではクリックで
+どちらかを残せます。[同期のコンフリクト](troubleshooting.md#同期のコンフリクト)を
+参照してください。
 
 ### iris diff
 
@@ -1230,52 +1113,8 @@ iris diff --paths        # 名前と種別のみ
 
 一覧には未解決の同期コンフリクトも表示されます。元のファイルはサーバーの版のため変更なしと
 表示されますが、あなたの版は `.conflicted` サイドカーに残ったままです。すべて解決するまで
-`iris sync` は実行できません（後述の `iris conflicts` を参照）。`--json` では `conflicts`
-として一覧されます。
-
-### iris conflicts
-
-同期のコンフリクトを一覧し、解決します。push がコンフリクト（409）すると、元のパスの
-ファイルはサーバーの版になり、あなたの版は `.conflicted` の付いた別ファイル（サイドカー）
-として残ります。
-
-```bash
-iris conflicts list [--json] [path]
-iris conflicts resolve <path> --keep mine|cloud [--json] [path]
-```
-
-`--json` を付けると、`resolve` は `path` と `kept` を、`--keep mine` の
-場合は同期結果を `sync`（`iris sync --json` と同じ形）として出力します。
-
-通常は手動マージで解決します（正規ファイルを編集し、サイドカーを削除し、
-`iris sync`）。[トラブルシューティング](troubleshooting.md) を参照。
-
-### iris sync issues
-
-サーバーに拒否されたファイルの記録（このパソコンに保存されます）を表示し、もう一度
-送れるようにします。
-
-```bash
-iris sync issues list [--json] [path]              # パス + コード + 問題を表示
-iris sync issues retry [--json] [path]             # 抑制を外す。次の `iris sync` で再 push
-iris sync issues retry --path <relpath> [path]   # 1ファイルのみ
-```
-
-`retry --json` は抑制を外したパス `dropped` と、残った記録の件数 `remaining` を出力します。
-
-**出力形**（`list --json`）:
-
-```text
-{ records[ { path, localFs, localSha, code?,
-             issues[{ field, message, rule? }], detectedAt, reason? } ] }
-```
-
-`code` はそのファイルを拒否したサーバー側の不変条件です
-（`UNBALANCED_JOURNAL`、`UNKNOWN_ACCOUNT`、`PERIOD_SEALED`、
-`BULK_DELETE_REFUSED` など）。`OVERLAY_RULE` はパッケージのルール
-（公開パッケージのもの、または `config/overlays/` にある帳簿独自のもの）が
-拒否したことを表し、各 issue の `rule` がそのルールを示します。ルールは
-`iris overlay list` で確認できます。
+`iris sync` は実行できません（[書き込みのコンフリクト](#書き込みのコンフリクト)を参照）。
+`--json` では `conflicts` として一覧されます。
 
 ## 資産管理と価格
 
@@ -1313,15 +1152,11 @@ iris networth movers --books-dir ~/IrisBooks --compare 2026-09-30
 iris price add --unit BTC --price 9850000 [--currency JPY] [--date YYYY-MM-DD] [--books-dir PARENT] [--source S] [--json]
 iris price list [--unit BTC] [--currency JPY] [--year 2026] [--books-dir PARENT] [--json]
 iris price sync [--json]
-iris price conflicts [--json]
-iris price resolve --unit BTC --currency JPY --date 2026-10-07 --choose local --revision 43 --edit <edit-id> [--json]
 ```
 
 `--json` を付けると、`price add` は記録した `unit`・`currency`・`date`・
 `price`（10進数の文字列）、指定した場合は `source`、そして `level`
 （自分の記録なら `user`、`--books-dir` なら `folder`）を出力します。
-`price resolve` は解決した不一致と `choice`、それに `pendingSync` を出力します。
-`pendingSync` は、残した修正が `iris price sync` を待っているとき true です。
 
 **出力形**。`list --json`:
 
@@ -1345,10 +1180,9 @@ iris price resolve --unit BTC --currency JPY --date 2026-10-07 --choose local --
 `networth history` では該当する時点に、`networth movers` では比較する2つの日付の両方に、
 その情報が付きます。
 他の価格や記帳レポートの利用は続けられます。
-`price conflicts --json` で確認し、表示されたサーバーの revision とローカル編集 ID
-を指定して解決します。`--choose local` は次の同期で送る訂正を残し、
-`--choose server` はその編集を破棄します。別の値に直す場合は local を選んでから
-価格を再記録して同期します。候補が変わった後の古い解決指定は拒否されます。
+`list --json` は競合のある価格に `conflict` を、送信待ちの編集に `pending` を付けます。
+どちらを残すかは [iris view](iris-view.md#価格を同期する) の **設定 → 価格履歴**
+で選びます。
 
 #### 帳簿フォルダの価格と設定
 
@@ -1393,7 +1227,8 @@ duckdb -readonly portfolio.duckdb
 `export` は未同期の編集を含むローカルの記帳済の仕訳と価格記録から、分析用ファイルを
 作ります。DuckDB CLI をインストールするか、`--duckdb /path/to/duckdb` で指定して
 ください。`--books-dir` または帳簿フォルダの一覧を指定します。出力先に既存のファイルは
-使えません。価格の競合がある場合は、解消してから実行してください。
+使えません。価格の競合がある場合は、iris view（設定 → 価格履歴）で解消してから
+実行してください。
 
 ファイルには出典、仕訳の増減、保有残高の履歴、価格、不足情報と、時点評価用の
 `portfolio_at` マクロが入ります。SQL やピボットで分析できます。
@@ -1423,28 +1258,31 @@ PIVOT journal_lines ON unit USING sum(debit-credit) GROUP BY book_id, account;
 
 ### iris onboard
 
-このマシンの AI アシスタントを帳簿につなぎます。`iris mcp serve` を MCP クライアント
-に登録し、Claude Code スキルを書き込みます。Claude Code のプロジェクト設定
-（`.mcp.json`）は常に書き込まれます。Claude Desktop・Codex CLI・Cursor・
-Gemini CLI・VS Code は、マシン上で検出された場合（または各フラグで強制した
-場合）に登録されます。
+このマシンの AI アシスタントが帳簿を扱えるよう準備します。AI は `iris` をコマンドとして
+実行し、帳簿のファイルを読むので、登録は必要ありません。`iris onboard` は、以前の
+`iris` で作った帳簿に足りないガイド（`AGENTS.md`・`CLAUDE.md`・`README.md`）を追加し、
+Claude Code スキルを書き込みます。`--install-path` を付けると `iris` を PATH にも入れます。
+AI アプリにこの帳簿用の `irisbooks` MCP サーバーが登録されていれば削除します。対象は
+Claude Code の `.mcp.json`、Cursor・Gemini CLI・VS Code のプロジェクト設定、
+Claude Desktop の設定、Codex CLI です。
 
 ```bash
-iris onboard [--book-path PATH] [--claude-desktop] [--codex] [--cursor] [--gemini] [--vscode] [--install-path] [--no-skill] [--dry-run]
-iris onboard --status [--json]    # 読み取り専用レポート: どこに何が登録されているか
+iris onboard [--book-path PATH] [--install-path] [--no-skill] [--dry-run]
 ```
 
-`--status` は各クライアントの登録状態を報告します。登録されている iris の実行ファイルが
-まだ存在するかどうかも確認します。存在しない場合は登録が古くなっているので、
-`iris onboard` を実行し直すと直ります。
-`--json` で機械可読な出力になります。`iris onboard` の再実行は常に安全です。
-登録はその場で更新され、重複しません。
+| フラグ | 意味 |
+| ---- | ------- |
+| `--install-path` | `iris` をユーザー用のフォルダにコピーし、PATH に追加する（ダウンロードしたフォルダから実行した場合） |
+| `--no-skill` | Claude Code スキルを書き込まない |
+| `--dry-run` | 行う内容の表示のみで、何も書き込まない |
+
+`iris onboard` の再実行は常に安全です。既存のガイドは残し、上書きしません。
 
 ### iris offboard
 
-`iris onboard` で行った登録を取り消します。すべてのクライアント設定から `irisbooks` の
-MCP 登録を削除し、Claude Code スキルも削除します。すでにアンインストールした
-クライアントに残っている登録も対象です。帳簿のデータやサインイン状態には触れません。何度実行しても結果は同じなので、入れ直す前に実行しても安全です。
+`iris onboard` の逆の操作です。Claude Code スキルと、同じクライアント設定にある
+この帳簿用の `irisbooks` の MCP 登録を削除します。帳簿のデータやサインイン状態には
+触れません。何度実行しても結果は同じなので、入れ直す前に実行しても安全です。
 
 ```bash
 iris offboard [--book-path PATH] [--keep-skill] [--remove-path] [--dry-run]
@@ -1456,169 +1294,16 @@ iris offboard [--book-path PATH] [--keep-skill] [--remove-path] [--dry-run]
 | `--remove-path` | `onboard --install-path` で入れたバイナリも削除し、PATH 追加を戻す |
 | `--dry-run` | 削除される内容の表示のみで、何も削除しない |
 
-### iris mcp
-
-1つの帳簿、または帳簿をまとめた親フォルダに対してローカル MCP サーバーを実行します。
-
-```bash
-iris mcp serve [--book-path PATH | --books-dir PATH] [--http 127.0.0.1:PORT]
-```
-
-引数は利用中のツールの入力形式で確認してください。どのツールも出力の形式も
-宣言しており、成功した呼び出しはその形式に沿った構造化された結果を返すので、
-呼び出す前に結果の形が分かります。失敗した呼び出しはテキストだけを返します。
-チェックで問題が見つかっても失敗にはなりません。`validate` と `reconcile` は
-`ok: false` の結果を返します。金額は帳簿ファイルと同じく、帳簿の通貨の小数の
-文字列です。
-以下は作業ごとの案内です。
-
-#### ローカル帳簿を選ぶ
-
-`--books-dir` には `~/IrisBooks` などの既存の親フォルダを指定し、その直下に帳簿を置きます。
-`list_books` で確認し、各操作の `book` に子フォルダ名を渡します
-（例: `validate(book="freelance-2026")`）。帳簿を追加しても再起動は不要です。
-帳簿名にパスは指定できず、外部を指すシンボリックリンクも拒否します。
-税理士の作業では、親フォルダと認証情報の範囲を顧客ごとに限定してください。
-
-`--book-path` は既存の単一帳簿を扱い、各操作の帳簿指定は不要です。先に `iris init` で
-作成してください（新しい帳簿には地域の明示が必要なため、未作成または空の指定先は拒否します）。
-2つのフォルダ指定は併用できません。ホストと AI に見えるパスは
-異なる場合があり、ファイルへのアクセス権とツールへの接続は別に必要です。
-
-#### ローカル帳簿を作る
-
-空の親フォルダでも利用できます。新規作成には
-`create_book(book="freelance-2026", name="Acme", region="JP", fiscal_start_month=1,
-fiscal_year=2026)` を使います。地域は必須です。推測せず利用者に確認してください。通貨は省略すると地域の通貨になります。既存の帳簿や空でないフォルダは上書きせず、親自体も
-帳簿にしません。既存のクラウド帳簿を使う場合は、先に作成せず、後述の clone を使います。
-
-#### 記録を作成して検証する
-
-`AGENTS.md` を読み、元資料の確認や下書き・ノートの編集には通常のファイルツールを
-使います。MCP は計算、検証、専用の更新処理に使います。`validate`・`balance`・
-`report`・`status`・`diff`・`complete_journal` は対象帳簿に対する操作です。
-complete_journal はプレビュー後、版を確認して下書きへ適用します。`post` には、記帳する仕訳のパスを渡すか、すべての下書きを記帳することを明示して
-指定します。記帳ポリシーとサーバーの承認条件に従います。
-`dry_run=true` でプレビューできます。`local=true` は認証や同期をせずローカルで記帳します。
-`local` を省略すると、接続済みの帳簿では記帳後に帳簿全体を自動で同期します。このとき、
-対象の仕訳以外の未同期の変更も送られます。
-
-選択中のパッケージは `describe_overlay` で確認します。`list_recipes` と `run_recipe` は、単一帳簿モードと親フォルダモードのどちらでも使えます。一覧は CLI と同じレシピ ID と入力形式を返します。
-`run_recipe(recipe=一覧のID, params={...})` で結果を確認し、
-保存時は `apply=true, out="assets/2026/equipment.md"` を追加します。申告用の計算補助資料は
-`filings/` 内を指定します。`out` を指定しただけでは保存されず、プレビューになります。`apply` と `out` は `params` の
-中ではなく、外に指定します。
-親モードでは両ツールに `book` も指定します。償却の計算ツール、`check_update`、
-`read_docs` には帳簿の指定が不要です。費用の按分計算 `allocation` も帳簿を指定せずに使えます。`read_docs` は既定でトピックや節の一覧を返し、
-節を指定すると本文を読みます。不明な引数や型の誤りは実行前にエラーとなり、文字列の `"true"` は真偽値として扱いません。参照関係の確認には
-ファイルツールまたは CLI の `iris references` を使います。
-`open_view` は、サーバーを動かしているパソコンで、対象の帳簿を [`iris view`](#iris-view)
-で開きます。両モードで使え、サインイン用のリンクは返しません。
-
-#### クラウドの利用を承認する
-
-最初に `auth_status` を呼び、`signed_in` ならその認証を使います。それ以外は `login` を
-呼び、ホストのブラウザでユーザーが許可した後、`auth_status` の
-`status="signed_in"` を確認します。`login` は `authorizationUrl` と 5 分後の有効期限を
-返し、許可待ちの再呼び出しでは同じ URL を返します。`auth_status` の
-`validate=false` は認証情報の有無だけを調べます。
-
-`login`・`auth_status`・`logout`・`list_cloud_books` に帳簿の指定は不要です。
-認証情報はホスト内で CLI とローカル MCP の間で共有し、ツール結果には出しません。
-`logout` は保存したセッションを失効し、許可待ちも取り消します。環境変数
-`IRIS_API_TOKEN` があればそちらを優先します。そのトークンの権限のまま使うこともできます。ブラウザでの認証に切り替える場合は、
-ホストの設定からこの変数を外して再起動してください。現在のサービスの認証手順は
-`/start/cloud/` にあります。
-
-#### クラウドのミラーを作成・接続する
-
-帳簿の識別情報を変える前に、状況を確認します。
-
-| 状況 | ツール |
-| --- | --- |
-| 接続済みのローカル帳簿 | `sync(book=...)` |
-| 未接続のローカル帳簿を新しいクラウドへ | `create_cloud_book(book=...)`、その後 `sync` |
-| 未接続のローカル帳簿を未編集の既存クラウドへ | `list_cloud_books`、その後 `link_book(book=..., cloud_book_id=...)` |
-| 既存のクラウド帳簿を手元へ | 後述の `clone_book` |
-
-作成時はローカル帳簿の設定を使い、応答が不明な場合の再試行キーも保持します。
-既存のクラウド帳簿に接続するには、次の3つがそろっている必要があります。
-
-- 接続先のオーナー権限がある
-- 会計年度・地域・通貨などの設定がローカル帳簿と一致している
-- 接続先が、作成したまま手を加えていない帳簿か、ファイル履歴のない帳簿である
-
-接続のときは、ローカル帳簿の設定・勘定科目表・`AGENTS.md` をまとめてクラウド側に反映し、
-それが済んでからローカルの接続先を書き換えます。すでに記録がある、編集されている、
-締め済みである、または確認中に変更された接続先は拒否します。その場合は別のフォルダへ
-clone して比較してください。この条件は、強制の指定でも省略できません。アーカイブの
-帳簿と、すでに接続済みの帳簿は、クラウド帳簿の新規作成も接続もできません。同期の拒否やエラーは別途確認します。
-
-#### 既存のクラウド帳簿を clone する
-
-認証後に `list_cloud_books` で対象を確認し、未作成または空の子フォルダへ
-`clone_book(book="freelance-2026", cloud_book_id="bk_...")` を実行します。
-先に `create_book` は呼びません。clone は、同期済みのファイルと記帳ポリシーをそのまま取得し、不足しているローカルの
-ガイドを追加します。同期状態とスナップショットの準備まで済ませてから、フォルダを使える
-状態にします。そのため、clone した直後は通常、未同期の差分がありません。ただし、古い
-帳簿に `AGENTS.md` がなければ追加するので、そのファイルだけは最初の同期で送る変更として
-残ります。
-
-結果にはホスト側のパスと帳簿情報が含まれ、再起動せず `list_books` から見つけられます。
-既存の内容、シンボリックリンク、アーカイブ、既存の `<book>.partial` は拒否します。
-強制上書きはできません。clone は `--books-dir` の場合に利用できます。
-
-#### 競合の解決と翌年度の作成
-
-`list_conflicts` と `resolve_conflict` で競合を確認・解決します。mine を残すと直後に同期し、
-cloud を残すとサイドカーを削除します。`list_conflicts` は JSON `{conflicts: [{path, local}]}`、
-`list_sync_issues` は拒否の詳細を含む JSON `{records: [...]}` を返します。`retry_sync_issues` は、拒否されたファイルを再び同期の対象に戻します。再送するには、
-そのあとで `sync` を呼びます。`references(path)` は `iris references` と同じく
-ファイルの参照関係を返し、`organize(fix?, apply?)` は `iris organize` のレイアウト修正を
-プレビューします。`apply=true` で修正を実行します。削除のように取り消しにくい変更は、
-先にプレビューで確認し、帳簿の方針に従って行います。
-
-`asset_depreciate` は下書きをプレビューし、`apply=true` で書き出します。クラウド接続済み帳簿の `get_fiscal_year`・`history`・
-`seal`・`reopen` には認証と対応するサーバー権限が必要です。
-まとまった編集を始める前に `sync(dry_run=true)` を使うと、同期で push・pull・コンフリクト退避されるファイルを、何も変更せずに確認できます。
-`seal(dry_run=true)` は締めずに確認し、`dry_run` の省略または false は締めを実行します。`seal` と `reopen` は
-帳簿自身の会計年度を対象にし、年度の引数はありません。親モードの
-`yearend(book=..., next_book=...)` は既定でプレビューし、`dry_run=false` で実行、
-`local=true` でクラウド処理を省略します。仕訳の移動、権限のコピー、受信先の移管が発生する
-場合がありますが、旧年度は締めません。`link_existing` は未編集で設定の一致する翌年度帳簿だけに
-接続し、既存の権限と受信先を保持します。詳しくは [年度更新](cli-reference.md#iris-yearend) を参照してください。
-
-#### 純資産と価格
-
-`get_networth` はローカルの記帳済の記録を未同期の編集も含めて集計し、通信や認証は不要です。
-設定ルート内の `books_dir="."` または `books=["business-2026", "personal-2026"]` を指定します。
-単一帳簿モードでは兄弟フォルダを選べません。`as_of`・`currency`・
-`mode="current"|"history"|"movers"`・`months`・`compare` で参照を指定し、通貨が異なる場合は
-`currency` が必要です。`get_holdings` は代わりに接続済みクラウド帳簿を読みます。
-
-`list_prices` は CLI の `iris price list` と同じく、既定でローカルのオフライン価格を読みます。
-認証済みのクラウドの価格は `source="cloud"` で読みます（CLI の `iris api price list` に相当）。
-`record_price` は小数点以下 6 桁以内の文字列で価格を記録し、`sync_prices` は帳簿とは別に
-価格を送受信します。`record_price` とローカルの `list_prices` は `books_dir` を指定すると
-[フォルダの価格](#帳簿フォルダの価格と設定)を使います。価格は税務用帳簿ではなくユーザー設定に保存します。クラウド一覧は
-1 ページを返すので、同じ条件で `nextCursor` を渡して続きを読みます。`list_price_conflicts` で候補を
-確認し、ユーザーが選んだ場合にだけ、表示された版と編集 ID で `resolve_price_conflict` を実行して
-同期します。価格と出典が同じ編集は自動で合流します。`get_holdings` 以外にはローカルの帳簿指定は不要です。
-
-#### ローカル HTTP 接続
-
-`--http` は stdio の代わりに localhost で待ち受け、`Authorization: Bearer <トークン>` を要求します。
-トークンは初回に `~/.config/irisbooks/mcp-http.token` に作成し、所有者だけが読めます。
-再起動しても同じ値なのでクライアントのヘッダーは一度設定すれば使えます。ファイルを削除すると
-次回起動で新しい値になり、ヘッダーの更新が必要です。
-
 ## クラウド管理（`iris api …`）
 
 アカウントとクラウド帳簿を管理するコマンドで、認証（`iris api login` または
 `IRIS_API_TOKEN`）が必要です。アカウント単位の操作（`login`・`whoami`・`logout`・
-`books`・`token`・`config`・`price`）は帳簿の指定が不要です。帳簿単位の操作
-（`grants`・`inbox`・`balance`・`holdings`・`history`・`export`・`networth`）には
-**帳簿 ID** を `--book-id ID`、位置引数、`IRIS_BOOK` のいずれかで渡します。
+`books`）は帳簿の指定が不要です。`history` には **帳簿 ID** を `--book-id ID`、
+位置引数、`IRIS_BOOK` のいずれかで渡します。
+
+レポート、エクスポート、純資産はローカルの帳簿を読みます。帳簿を同期するか clone
+してから、ローカルのコマンドを使います。帳簿を開ける人、受信メールアドレスと
+許可する送信者、アクセストークン、集計通貨は [Web アプリ](web-app.md)で設定します。
 
 ### iris api login
 
@@ -1702,71 +1387,31 @@ iris api books list
 失効処理が失敗した場合は警告に従い、Webで取り消します。保存済みの接続先設定と価格データは残ります。
 `IRIS_API_TOKEN` は削除されないので、使うのをやめる場合は別途解除してください。
 
-#### 保存済みの旧本番接続を切り替える
-
-古いプロファイルでは `irisbooks.jp` が選ばれている場合があります。
-ログインは認可前にapp/API、完了後にAPIの接続先を表示します。
-CLIの更新だけでは、サーバー側セッションや帳簿のクラウド識別子は移行されません。
-新しい専用プロファイルで、接続先を明示して対象サービスを承認します。
-
-```bash
-export IRISBOOKS_TOKEN_FILE="$HOME/.config/irisbooks/profiles/personal-io/token.json"
-unset IRIS_API_TOKEN IRIS_API_ENDPOINT
-IRISBOOKS_APP_BASE=https://irisbooks.io IRISBOOKS_API_BASE=https://irisbooks.io/api iris api login --device
-```
-
-PowerShellでは、`iris api login --device` の前に `$env:IRISBOOKS_APP_BASE = 'https://irisbooks.io'` と
-`$env:IRISBOOKS_API_BASE = 'https://irisbooks.io/api'` を設定します。ログインが成功すると、
-その接続先がプロファイルに保存されます。`whoami` と `iris api books list` で、実際のアカウントと帳簿を確認します。
-古いトークンを別サービスへコピーしたり、同じメールアドレス・帳簿 IDだからアクセスできると判断したりしないでください。
-古いプロファイルとローカルファイルのバックアップを残します。
-アクセスできる既存のクラウド帳簿は、未作成・空のフォルダへcloneして比較する方法を優先します。
-既存のローカル帳簿を使う場合は、[接続の条件](cli-reference.md#iris-api-books)に従って新規作成と既存への接続を明示的に選び、
-接続変更後に保持された状態、競合、同期結果を確認します。
-開発・betaのプロファイルを書き換えたり、別アカウントのデータを上書きして移行済みに見せたりしないでください。
-認証情報や帳簿が自動コピーされる手順ではありません。
-
 ### iris api books
 
-クラウド帳簿の一覧・作成、またはローカル帳簿のリンク。
+クラウド帳簿の一覧を表示し、または今いるローカル帳簿をオンラインにします。
 
 ```bash
 iris api books list [--json]
-iris api books new [flags]
-iris api books link [--force] <book-id> [path]
+iris api books new [--idempotency-key KEY]
 ```
 
-クラウド ID をまだ持たないローカル帳簿の中で `new` を実行すると、作成した帳簿が
-そのフォルダに自動で link されます。`books link` と同じ効果なので、続けて
-`iris sync` がそのまま動きます。クラウド帳簿はそのフォルダの `config/book.yaml`
-（帳簿名、会計年度、地域、通貨、会計年度の開始月）から作られる
-ため、フラグは不要です。ファイルと食い違うフラグを指定すると拒否します。作成時点の
-クラウド帳簿は空で、最初の同期でフォルダ自身のファイルが push されます。
-`--no-link` を付けると、これらをすべて行いません。すでに link 済みの
-帳簿の中で `new` を実行した場合は拒否します。そこに2つ目のクラウド帳簿を作っても、
-`iris sync` は最初の帳簿に push し続けるため、空のまま残るだけだからです。
+`new` はローカル帳簿の中で実行します。`config/book.yaml`（帳簿名、会計年度、地域、
+通貨、小数桁数、会計年度の開始月）をもとにクラウドの帳簿を作り、あなたにオーナーの
+権限を付けて、新しいクラウド ID を `config/book.yaml` に書き込みます。作成時点の
+クラウド帳簿は空で、次の `iris sync` でフォルダのファイルが送られます。帳簿フォルダの
+外では拒否し、`iris init` を案内します。クラウドの帳簿は、必ずローカルの帳簿の写しです。
 
-帳簿フォルダの外で作成する場合は、`--name`・`--fy`・`--region` を指定します
-（地域に既定値はありません。通貨は `--currency` を省略すると地域の通貨になります）。
+すでにオンラインの帳簿の中で実行すると、拒否して `iris sync` を案内します。そこに
+2つ目のクラウド帳簿を作っても、`iris sync` は最初の帳簿に送り続けるため、空のまま
+残るだけだからです。例外は、クラウドの帳簿が削除された場合です（同期で記録され、
+`iris status` に表示されます）。このときは、そのフォルダ用に新しいクラウド帳簿を作り、
+フォルダの接続先をそちらに切り替えます。
 
-```bash
-iris api books new --name "Acme Design" --fy 2026 --region JP
-```
-
-ほかに `--currency`・`--scale`・`--no-link`・`--idempotency-key` が使えます。作成時に表示される再試行キーを保存してください。
-成功したか分からない場合は、同じ `--idempotency-key <key>` で再試行すると、帳簿の
-重複作成を防げます。ローカル帳簿の中では、安定したローカル ID から既定のキーを
-作るため、同じ帳簿での再試行には同じキーが使われます。
-
-`books link` にはリンク先の オーナー権限が必要です。PAT を使う場合は
-`role:full` スコープも必要です。リンクできるのは、未変更の初期帳簿、または
-ファイル履歴がないクラウド帳簿です。会計年度・地域・通貨・小数桁数・年度開始月を
-照合し、ローカルの `config/book.yaml`（単位定義を含む）、勘定科目表、`AGENTS.md` を一つの
-トランザクションで反映します。ローカル ID はサーバーの成功応答後に変更します。
-使用済み・編集済み・締め済み、または確認後に更新されたリンク先は拒否されます。
-別フォルダへ clone して比較し、残す内容を決めてください。`--force` でも、この
-確認は省略しません。応答が失われた場合は、同じ内容で再試行できます。
-この接続に対応していない古いサーバーでは、接続を拒否し、ローカルのリンクは変更しません。
+失敗した後に同じフォルダで `new` を再実行すると、2つ目を作らずに同じクラウド帳簿を
+返します。クラウド帳簿は作成できたのに `config/book.yaml` への ID の書き込みに失敗した
+場合も同じです。要求には、帳簿の安定したローカル ID から作った再試行キーが付くためです。
+`--idempotency-key` でこのキーを明示的に指定することもできます。
 
 同期状態は `.iris/sync/binding.json` に記録した API 接続先とクラウド帳簿 ID の組で
 管理します。接続先かクラウド帳簿 ID のどちらかが変わったとき、または接続先を確認できない古い形式の
@@ -1775,91 +1420,32 @@ iris api books new --name "Acme Design" --fy 2026 --region JP
 保存先にはキュー・受領情報・カーソル・要確認記録・スナップショット・設定と締めの
 オフライン情報が含まれます。復旧時は内容を確認し、別の接続先へ旧受領情報を
 コピーしないでください。ID の書き込みに失敗した場合は旧状態を復元します。
-接続先も ID も同じであれば、同期状態はそのまま使います。同期・リンク処理中は帳簿をロックするため、
+接続先も ID も同じであれば、同期状態はそのまま使います。同期処理中は帳簿をロックするため、
 ほかの処理が終了してから再試行してください。ローカル ID と帳簿ファイルは保持します。
 オフラインの差分・確認処理は現在の接続先に一致する状態だけを参照します。
 接続先を変えた後は `iris sync` で新しい基準を作ってください。
 クラウド帳簿の会計年度は固定です。別の年度には別の帳簿を使います。
 
-### iris api token
+`books list --json` は `bookId`・`fiscalYear`・`role`・`name`・`region`・`currency`
+を持つ一覧を出力します。
 
-パーソナルアクセストークン（PAT）の一覧表示と失効。新しい PAT の発行は
-Web のみ（あなたの設定 → API トークン）ですが、失効はここからも行えるため、
-自動化された処理が終了時に自分の使った PAT を失効できます。サインイン
-済みセッションまたはフルアクセス PAT が必要です。
+### iris api history
 
-```bash
-iris api token list [--json]
-iris api token revoke <token-id>
-```
-
-### iris api config
-
-ユーザー単位の設定（複数帳簿のレポートに使う集計通貨）を表示・変更します。
-帳簿の単位は、その帳簿の `config/book.yaml` に書きます。
+クラウド帳簿の、訂正・削除の恒久的な記録です。
 
 ```bash
-iris api config
-iris api config set --base-currency USD
+iris api history [--path PATH] [--from D] [--to D] [--all] [--limit N] [--json] <book-id>
 ```
 
-### iris api grants
-
-帳簿のアクセス権を管理します（オーナーのみ。ただし、メンバーは自分のアクセス権を
-取り消して帳簿から抜けられます）。
-
-```bash
-iris api grants list [--json] <book-id>
-iris api grants invite --role BOOKKEEPER --email EMAIL <book-id>
-iris api grants role --role OWNER|BOOKKEEPER|REVIEWER <book-id> <user-id>
-iris api grants revoke <book-id> <user-id>
-```
-
-`invite --email` が送るのは招待で、アクセス権ではありません。招待された人には、
-1回限り・7日間有効なリンクがメールで届き、そのリンクから承認したあとに帳簿を
-開けます。招待しただけではアカウントは作成されず、相手がリンクを開いてパスワードを
-決めたときに作成されます。`list` は各行の状態（`member` または `invited`。
-`--json` では `"status": "active"|"pending"`）を表示します。招待は、送信後に
-メールアドレスを再表示しないため、招待 ID（`inv_…`）と伏せ字のアドレスで
-表示され、その ID で `revoke` を実行すると取り消せます。`invite --user-id` は、
-すでにメンバーの人の役割を変更します。招待を承認する CLI コマンドはありません。
-
-### iris api inbox
-
-帳簿の受信メール管理: 受信アドレスの表示、送信者許可リストの管理、隔離
-メールの確認。「メールで書類を取り込む」を参照してください。
-
-```bash
-iris api inbox show [--json] <book-id>
-iris api inbox allow <pattern> <book-id>       # user@host または *@host
-iris api inbox disallow <pattern> <book-id>
-iris api inbox quarantine [--json] <book-id>
-```
-
-### iris api balance / holdings / history
-
-```bash
-iris api balance [--as-of YYYY-MM-DD] [--json] <book-id>     # サーバー側試算表
-iris api holdings [--as-of YYYY-MM-DD] [--json] <book-id>    # 単位ごとの純ポジション
-iris api history [--path PATH] [--from D] [--to D] [--all] [--limit N] [--json] <book-id> # 訂正・削除の履歴
-```
-
-**出力形:**
+**出力形**（`--json`）:
 
 ```text
-balance   { currency, currencyScale, totalDebit, totalCredit,
-            rows[{ account, code?, debits, credits, type?, net }] }
-holdings  [ { account, unit, unitScale, quantity } ]
-history   [ { id, path, op, sha?, versionId?, sizeBytes,
-              actor, actorDisplay?, source?, reason?,
-              postSealPeriod?, movedFromPath?, ts } ]
+[ { id, path, op, sha?, versionId?, sizeBytes,
+    actor, actorDisplay?, source?, reason?,
+    postSealPeriod?, movedFromPath?, ts } ]
 ```
 
-金額は帳簿通貨の10進数、`quantity` はその単位の桁数（`unitScale`）の10進数で、
-仕訳ファイルと同じ書き方です。`holdings` は単位が付いた行だけを数え、
-正味ゼロのポジションはサーバー側で除かれます。
-
-`history`（訂正・削除の恒久的な記録）の `actor` は安定したアカウント識別子
+`actor` は安定したアカウント識別子
 （監査上の身元）で、`actorDisplay` はそれをサーバーが読み取り時に名前や
 メールへ解決した人間向けの表示です。`postSealPeriod` は、その会計年度を
 締めた**後**に着地した変更に付きます — 監査人が探すのはこの印です。
@@ -1880,46 +1466,6 @@ history   [ { id, path, op, sha?, versionId?, sizeBytes,
 ```bash
 iris api history --all --json <book-id> > history-2025.json
 ```
-
-`books list --json` は `bookId`・`fiscalYear`・`role`・`name`・`region`・`currency`
-を持つ一覧を出力します。他のクラウドコマンドの `--json`（`grants list`・`token list`・
-`inbox show`・`inbox quarantine`）は、サーバーのレスポンスをそのまま通します。
-
-### iris api export
-
-```bash
-iris api export [--out DIR] [--as-of YYYY-MM-DD] [--json] <book-id>  # CSV 群
-```
-
-`--json` を付けると `outDir`・`year`（帳簿の会計年度）・`from`・`asOf`・
-`journalCount` と書き出した `files` を出力します。
-
-`iris export` と同じく、クラウドの帳簿の会計年度を `--as-of` まで書き出します。
-締めは帳簿をロックするだけでファイルを取り除かないため、締め済みの帳簿もほかの帳簿と
-同じようにエクスポートされます。
-
-### iris api price / networth
-
-```bash
-iris api price list [--unit BTC] [--currency JPY] [--year 2026] [--page] [--limit 500] [--cursor C] [--json]
-iris api networth --book-id <book-id> [--as-of YYYY-MM-DD] [--json]
-```
-
-`iris api price list` は既定で全ページを取得します。`--page` は
-`{ items, nextCursor, syncCursor, hasMore, userId }` を返します。
-同じ条件で `--cursor` に `nextCursor` を渡して続きを取得します。
-ページ件数は 1〜1000 です。各価格には `revision` が含まれます。価格の記録や訂正は
-`iris price add` で行い、`iris price sync` で反映します。
-
-`iris api networth` は指定したクラウド帳簿 1 冊だけを評価します。
-帳簿横断の合計・推移・変動要因・集計対象設定は CLI から削除しました。
-横断集計にはローカルの `iris networth` または Web アプリを使います。
-Web とリモート MCP のクラウド横断集計は、ユーザーごとに UTC 日付あたり
-最大1回自動生成する共通スナップショットを使います。対象は自分が所有する帳簿と、
-純資産の設定タブで追加した帳簿です。それ以外の帳簿を選ぶと
-`REPORT_SELECTION_UNAVAILABLE` になります。日付や帳簿の選択を変えても、
-再生成はしません。同期済みの変更を今すぐ反映するには、Web アプリのダッシュボード
-または純資産で「**集計を実行**」を選びます。集計時点と次回の自動更新時刻が応答に含まれます。
 
 ## インストールとリファレンス
 
@@ -1956,9 +1502,7 @@ JSON には `version`・`source: "bundled"`・`language: "en"`・`words` と、�
 確認方法を案内し、全マニュアルへ切り替えることはありません。
 実行方法は `iris <command> --help`、クラウドの利用条件や認証手順は現在の
 オンライン情報も確認してください。資料の参照は操作の許可にはなりません。
-ローカル MCP の `read_docs(topic?, section?, outline?, full?)` も同じ内容を返し、
-帳簿の指定は不要です。トピックだけなら節の一覧、`full=true` なら章の全文です。
-オフライン資料の参照先には `iris docs` コマンドを示し、MCP でも同じ topic と section を使えます。
+オフライン資料の参照先には `iris docs` コマンドを示します。
 
 ### iris --version
 
@@ -1974,9 +1518,9 @@ iris update --check [--json]   # 最新の公開版と比較する（変更な�
 iris update [--json]           # 署名・チェックサム・バージョンを検証して更新する
 ```
 
-使用中の実行ファイルを更新します。シンボリックリンクは実体の場所を使うため、
-MCP の登録先は変わりません。JSON には `currentVersion`、`latestVersion`、`status`、
-`updateAvailable`、`executablePath`、`pathExecutable`、`pathMismatch`、`installKind`、
+使用中の実行ファイルを更新します（シンボリックリンクは実体の場所を使います）。
+JSON には `currentVersion`、`latestVersion`、`status`、
+`updateAvailable`、`executablePath`、`pathExecutable`、`pathMismatch`、
 `downloadURL`、`updateCommand`（コマンドと引数の配列）、`instructions`、`updated`、
 `restartRequired`、失敗時の `error` が含まれます。確認に失敗した場合や開発版・
 リリース候補では、`updateAvailable` は null です。`status` は `update_available`、
@@ -1993,10 +1537,9 @@ MCP の登録先は変わりません。JSON には `currentVersion`、`latestVe
 `minisign` のインストールは不要です。検証に失敗した場合、古い実行ファイルは残ります。
 開発版の置き換えや、古いバージョンへの更新は自動では行いません。
 
-`.mcpb` の場合、確認結果に対応するバンドルの URL が表示されます。クライアントの
-拡張設定から入れ直してください。CLI の更新後は帳簿のフォルダで `iris onboard` を
-再実行し、MCP を再起動します。`check_update` で AI が使うバージョンを確認してください。
-Windows で使用中のファイルを置き換えられない場合は、MCP サーバーを停止して再実行します。
+更新後は帳簿のフォルダで `iris onboard` を再実行し、`iris --version` で動いている
+バージョンを確認します。`pathMismatch` が true のときは、PATH 上の `iris` が更新した
+ものとは別の実行ファイルです。`instructions` に PATH の直し方が表示されます。
 このコマンドがない古い版は、まずインストーラーで更新します。
 
 ### iris uninstall
@@ -2007,7 +1550,7 @@ iris そのものをこのマシンから削除します。削除するのは次
 - サインイン情報とローカル設定（`~/.config/irisbooks`）。CLI セッションは、削除の前に
   サーバー側で失効させます
 - Claude Code スキル
-- マシン全体の MCP 登録（Claude Desktop・Codex CLI）
+- Claude Desktop と Codex CLI の設定にある `irisbooks` の MCP サーバーの項目
 - `iris onboard --install-path` が追加した PATH 設定
 - [`iris view --add-launcher`](#iris-view) が追加した IrisBooks ランチャー
 動いている `iris view` は先に終了します。実行前に、このマシンで見つかった削除対象の
@@ -2015,8 +1558,8 @@ iris そのものをこのマシンから削除します。削除するのは次
 iris がインストールしたものではない `PATH` 上の `iris` は、名前を表示するだけで削除しません。
 
 帳簿には一切触れません。帳簿はあなたのファイルであり、iris を削除してもそのまま残ります。フォルダ独自の
-`.irisbooks/` も残ります。帳簿内の
-エージェント設定（帳簿内の `.mcp.json`）もそのまま残ります。それも消したい
+`.irisbooks/` も残ります。帳簿自身の
+クライアント設定（`.mcp.json` など）にある `irisbooks` の項目もそのまま残ります。それも消したい
 場合は、先に `iris offboard --book-path PATH` を実行してください。
 
 ```bash

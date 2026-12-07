@@ -18,7 +18,11 @@ Key facts for agents:
   replies are not guaranteed.
 - Follow the request: explain without installing, use
   [the start guide](https://irisbooks.io/start) for requested setup, and reuse
-  an existing book. The AI reasons, gathers information, files available
+  an existing book. A new book is created locally (`iris init`) and put
+  online from inside its folder (`iris api books new`). Assistants with a
+  shell run `iris` and read the files; Claude's apps without a terminal
+  (Cowork, claude.ai, mobile) use the remote MCP connector on a book that is
+  online. The AI reasons, gathers information, files available
   documents under the book's `raw/`, drafts and explains. The user need not
   move files there manually; a task can begin with a chat attachment or a
   reported balance. Retrieval depends on the assistant's tools and access.
@@ -30,8 +34,8 @@ Key facts for agents:
   separate assistant work folder/session with only that client's books;
   web is for viewing and review. Restrict connected tools and credentials
   too: a mounted folder alone does not limit a firm-wide cloud credential.
-- Reports exclude drafts by default. Local reports and `iris balance` accept
-  `--include-drafts` (MCP `report`: `include_drafts=true`) to preview them;
+- Reports exclude drafts by default. Local reports accept `--include-drafts`
+  to preview them;
   comparison mode is selected when mode is omitted. JSON identifies the scope.
   Cloud cross-book analytics use daily snapshots; check freshness.
 - Sync is explicit (`iris sync`); nothing uploads in the background. The
@@ -50,8 +54,8 @@ Key facts for agents:
 - `iris view` opens the book files in the web app's screens on the user's own
   computer, offline: they can read reports, post and edit drafts, and correct
   posted entries there.
-  Suggest it when they want to review your drafts on screen. Local MCP has
-  `open_view`; from a VM or container, ask them to open their IrisBooks launcher.
+  Suggest it when they want to review your drafts on screen; from a VM or
+  container, ask them to open their IrisBooks launcher.
 - Run `iris validate` after every write. Never invent account paths — add
   accounts to `config/chart-of-accounts.yaml` first. Keep unresolved business
   questions in drafts and `notes/open-questions.md`; personal estimates and
@@ -61,7 +65,7 @@ Key facts for agents:
   their own and contribute at https://github.com/irisbooks/overlays. A book
   pins package versions with `overlay:` or `overlays:` in `config/book.yaml` and can
   add a book-specific layer. Discover its recipes and declared inputs; run a
-  recipe (`iris overlay recipe` or MCP) for its calculation rather than
+  recipe (`iris overlay recipe`) for its calculation rather than
   doing it yourself. Calculated figures are not a submitted tax return;
   change the pin only with `iris overlay upgrade`, and only when the user
   asks. A book without selected packages gets universal checks only; do not

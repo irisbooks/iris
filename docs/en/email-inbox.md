@@ -14,11 +14,8 @@ up.
 The address is generated when the book is created. It follows your business
 from year to year: when [`iris yearend`](cli-reference.md#iris-yearend) starts
 next year's book, the address moves to the new book (and the old book gets a
-fresh one), so vendors keep one address. Show it with:
-
-```bash
-iris api inbox show <book-id>
-```
+fresh one), so vendors keep one address. Find it in the [web app](web-app.md),
+under the book's **Settings → Inbound email**.
 
 It looks like `k7f3x9q2m4p8w1r5@in.irisbooks.io` — random on purpose, so it
 can't be guessed and spammed. Don't publish it; give it only to the
@@ -63,33 +60,22 @@ message is kept on the server as the audit copy.
 ## Managing the sender allowlist
 
 The allowlist starts with your own login email, so forwarding from your own
-mailbox works out of the box. Add senders as exact addresses or whole
-domains:
-
-```bash
-iris api inbox allow billing@stripe.com <book-id>   # exact sender
-iris api inbox allow '*@amazon.co.jp' <book-id>     # any sender at a domain
-iris api inbox disallow '*@amazon.co.jp' <book-id>  # remove again
-```
+mailbox works out of the box. In the [web app](web-app.md), under the book's
+**Settings → Inbound email**, add senders as exact addresses
+(`billing@stripe.com`) or whole domains (`*@amazon.co.jp`, any sender at that
+domain), and remove them again.
 
 Only the book's owner and bookkeepers can add or remove senders. A sender
 works only while the person who added it can still edit the book: if you
 remove a bookkeeper, or change them to a role that can't edit, the senders
 they added stop being accepted. They still appear in the list, and the
-owner can add them again. Full flag
-listings are in the [CLI command reference](cli-reference.md). You can also
-see the address and manage the allowlist in the [web app](web-app.md), under
-the book's **Settings → Inbound email**.
+owner can add them again.
 
 ## Reviewing quarantined mail
 
-Rejected messages are listed with the reason — in the web app under the
-book's **Settings → Inbound email** (where a quarantined sender can be
-allowed with one click), or from the CLI:
-
-```bash
-iris api inbox quarantine <book-id>
-```
+Rejected messages are listed with the reason in the web app, under the
+book's **Settings → Inbound email**, where a quarantined sender can be
+allowed with one click.
 
 | Reason | Meaning |
 | --- | --- |

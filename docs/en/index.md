@@ -50,7 +50,8 @@ guaranteed.
 7. [Receipts by email](email-inbox.md) — your book's receiving address,
    the sender allowlist, and the quarantine.
 8. [Your AI on the go (remote connector)](remote-connector.md) — figures,
-   journal reads, and optional receipt capture from your phone (cloud).
+   journal reads, and optional receipt capture and journal changes from your
+   phone (cloud).
 9. [Records, history and year-end](records-and-year-end.md) — correction
    history and search, returns and regional rules, year-end close.
    Regional rules themselves are documented by the
@@ -74,7 +75,7 @@ your-book/
 
 Share a statement or tell your AI what happened. It files available originals
 under `raw/`, reasons about entries and explains its proposal. `iris validate`
-checks the work; after posting under your chosen policy, `iris balance` shows
+checks the work; after posting under your chosen policy, `iris report tb` shows
 the results. Notes preserve context for another session or assistant. Optional
 `iris sync` mirrors book records to the cloud for the web app, collaboration
 and server-side change history.
