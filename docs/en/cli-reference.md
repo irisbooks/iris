@@ -88,7 +88,6 @@ iris init [flags] <path>
 | `--fiscal-start-month` | Fiscal-year start month 1–12 (default 1, January — pass `4` for a year that starts in April) |
 | `--fiscal-year` | The fiscal year the book covers (YYYY; default: the one holding today) — e.g. last year's, when you're catching up on its filing |
 | `--sample` | Seed ~40 demo journals for the business chart; unavailable with personal setup |
-| `--posting` | Posting policy written into AGENTS.md: `approve` (default — you review and post) / `auto` (your assistant posts everything that validates) |
 
 `iris init` never contacts the cloud, even when you are signed in: a book is
 born as a local folder. To put it online, run [`iris api books new`](#iris-api-books)
@@ -115,8 +114,7 @@ Download a cloud book to this computer. `iris init` creates a new book;
 `iris clone` fetches one that already exists in the cloud, for example on a
 second computer or for your accountant. Requires sign-in. A cloud book holds
 the files its folder pushed with `iris sync`. Cloning preserves the synced
-`AGENTS.md`, including its
-posting policy. Missing contracts in older books are filled before the clone
+`AGENTS.md`. Missing guides in older books are filled before the clone
 is published; local `CLAUDE.md` and `README.md` entry files are added when absent.
 Existing custom files are preserved.
 
@@ -1064,7 +1062,8 @@ files under `config/overlay-packages/`, Markdown under `journals/`,
 `assets/`, `notes/` and `filings/`, and source bytes under `raw/`. It excludes
 `.iris/`, conflict sidecars, editor/OS residue, generated `compiled/` output,
 exports, and local entry files such as `README.md` and `CLAUDE.md`.
-`AGENTS.md` holds shared book policy; only an Owner may change it in the cloud.
+`AGENTS.md` is shared by everyone working in the book; only an Owner may change
+it in the cloud.
 
 Before it pushes anything, a pass prints what it found by comparing this folder
 with the cloud, for example `Before pushing: 3 to push, 247 to pull from the

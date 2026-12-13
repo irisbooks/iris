@@ -47,10 +47,10 @@ Key facts for agents:
   describe the features, and leave whether a book qualifies to the user and
   their accountant. Regional rules are documented by the packages
   themselves (github.com/irisbooks/overlays), not the manual.
-- Working inside a book folder? Read `AGENTS.md` at the book root first —
-  it is the working contract for AI assistants. Read and preserve decisions
+- Working inside a book folder? Read `AGENTS.md` at the book root first; it
+  sends you to the manual's working-in-a-book chapter (`iris docs`, or the
+  connector's `read_docs`) before any change. Read and preserve decisions
   and questions in book notes so another session or assistant can continue.
-  Review before posting is the default; follow the book's chosen policy.
 - `iris view` opens the book files in the web app's screens on the user's own
   computer, offline: they can read reports, post and edit drafts, and correct
   posted entries there.

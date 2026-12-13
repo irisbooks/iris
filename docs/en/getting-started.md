@@ -102,7 +102,6 @@ It asks the questions below in turn, then creates the book folder.
 | Currency | The region's currency |
 | Fiscal-year start month | January |
 | The fiscal year the book covers | A book is one year. Pick last year's if you're catching up on its filing |
-| Should your AI assistant **post entries automatically** after validating? | Say no to review and post them yourself. You can change this later in the "Posting policy" section of `AGENTS.md` |
 
 You can also skip the questions and pass everything as flags:
 

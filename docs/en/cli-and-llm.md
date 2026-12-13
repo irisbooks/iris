@@ -36,8 +36,7 @@ The work then runs in four steps:
 2. Your **AI** files available originals under the book's `raw/`, interprets
    the information and proposes **journal entries** and a summary.
 3. **`iris`** validates the structure and the math and computes reports.
-4. **You** review, approve or ask questions. Review before posting is the
-   default; follow the book's chosen policy if you authorize automatic posting.
+4. **You** review, approve or ask questions.
 
 The AI reasons and explains; `iris` checks and calculates. You do not need to
 organize files manually or learn the file formats. Validation checks encoded
@@ -85,12 +84,15 @@ it; you then check those entries on your computer with `iris validate`. Every
 other change needs the local setup. See
 [Your AI on the go (remote connector)](remote-connector.md).
 
-Every new book has an English `AGENTS.md` at its root: a concise working
-contract with the posting policy, integrity rules, a minimal journal and
-reference lookup. `iris init` and **Create a book** in `iris view` use the same
-template. The file syncs with the book, and cloning preserves its contents.
+Every new book has a short English `AGENTS.md` at its root. It tells
+assistants that the folder is an IrisBooks book and sends them to
+[Working in a book](working-in-a-book.md) in the manual that comes with
+`iris` before they change anything, so the rules they follow are always those
+of the version you run. `iris init` and **Create a book** in `iris view` write
+the same file. It syncs with the book, and cloning preserves its contents.
 `README.md` briefly explains the folder; `CLAUDE.md` points agents to `AGENTS.md`.
-An Owner can customize the contract; changing it in the cloud requires Owner access.
+An Owner can add instructions of their own; changing it in the cloud requires
+Owner access.
 For an older local book, `iris onboard` adds missing entry files and preserves
 an existing `LLM-GUIDE.md` policy in `AGENTS.md`, without overwriting custom guides.
 
@@ -123,7 +125,7 @@ enough without a document.
 
 Tell your assistant something like *"record this statement"* or
 *"help me catch up on my personal cash spending"*.
-Following `AGENTS.md`, it will:
+Following [Working in a book](working-in-a-book.md), it will:
 
 - For a document, read it in full and write a **parse cache** to
   `notes/raw/<source>.md` — a durable table marking each row `journaled`,
@@ -217,8 +219,8 @@ access only to Client A's folder. It can contain that client's books for
 several fiscal years; do not mount the firm's all-client parent folder.
 
 Clone existing shared books into that folder and sync through an authorized
-workflow. Read their guides and notes, prepare corrections, validate and
-follow the book's posting policy. Save context in the client's files so the
+workflow. Read their guides and notes, prepare corrections and validate them. Save
+context in the client's files so the
 next session can continue. Keep a persistent copy outside temporary VM storage.
 
 Check connected tools and credentials too. A cloud sign-in can reach more
@@ -714,9 +716,10 @@ network:
 | `iris docs <topic> --section <id>` | one section |
 | `iris docs <topic> --full` | the whole chapter |
 
-Your assistant first reads the book's `AGENTS.md`, its current workflow
-summary and relevant questions and decisions, and then uses these docs
-alongside command help.
+Your assistant first reads the book's `AGENTS.md` and the
+[Working in a book](working-in-a-book.md) chapter it points to, then the
+book's current workflow summary and relevant questions and decisions, and
+uses these docs alongside command help.
 
 When you ask an assistant to set things up, give it the
 [start guide](https://irisbooks.io/start/); current cloud authorization is

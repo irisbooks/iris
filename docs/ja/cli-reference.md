@@ -85,7 +85,6 @@ iris init [flags] <path>
 | `--fiscal-start-month` | 会計年度開始月 1〜12（既定は 1 月。4 月に始まる年度なら `4`） |
 | `--fiscal-year` | この帳簿が扱う会計年度（YYYY。既定は今日を含む年度）— 前年度の申告をこれから済ませる場合は前年度など |
 | `--sample` | 事業用の勘定科目に対応するデモ仕訳を約40件追加。personal では利用不可 |
-| `--posting` | AGENTS.md に書き込む記帳ポリシー: `approve`(既定 — あなたが確認して記帳)/ `auto`(検証を通った仕訳をアシスタントが自動記帳) |
 
 `iris init` は、サインインしていてもクラウドには接続しません。帳簿はローカルの
 フォルダとして生まれます。オンラインにするには、その帳簿の中で
@@ -110,7 +109,7 @@ iris init [flags] <path>
 クラウドの帳簿をこのパソコンにダウンロードします。`iris init` が帳簿を新しく作るのに対し、
 `iris clone` はすでにクラウドにある帳簿を、2台目のパソコンや税理士の手元に取得します。
 サインインが必要です。クラウドの帳簿には、元のフォルダが `iris sync` で送ったファイルが
-入っています。同期済みの `AGENTS.md` と記帳ポリシーはそのまま取得します。
+入っています。同期済みの `AGENTS.md` はそのまま取得します。
 古い帳簿でガイドが不足する場合は、クローンの完了前に追加します。ローカルの
 `CLAUDE.md` と `README.md` も不足していれば追加し、既存の内容は上書きしません。
 
@@ -990,8 +989,8 @@ iris sync [--quiet] [--json] [--dry-run] [--allow-bulk-delete] [path]
 `journals/`・`assets/`・`notes/`・`filings/` の
 Markdown、および `raw/` の原資料です。`.iris/`、競合サイドカー、OS・エディタの
 一時ファイル、生成した `compiled/`、エクスポート、ローカルの `README.md`・
-`CLAUDE.md` は同期しません。`AGENTS.md` は帳簿の共有方針であり、
-クラウドでの変更には オーナー権限が必要です。
+`CLAUDE.md` は同期しません。`AGENTS.md` は帳簿で作業する全員が共有するファイルで、
+クラウドでの変更にはオーナー権限が必要です。
 
 push を始める前に、このフォルダとクラウドを比べた結果を1行で表示します。例えば
 `Before pushing: 3 to push, 247 to pull from the cloud, 2 changed on both sides (conflicts).`

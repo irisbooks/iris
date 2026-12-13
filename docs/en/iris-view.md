@@ -105,8 +105,6 @@ in the folder strip's menu. The form asks the same things as `iris init`:
   than one set
 - the book's language, used for account names and for the guide files your AI
   reads
-- whether your AI posts entries that pass the checks, or leaves each one for
-  you to review and post (you can change this later in `AGENTS.md`)
 - whether to add about 40 sample entries, to see what a book looks like
   (business books only)
 

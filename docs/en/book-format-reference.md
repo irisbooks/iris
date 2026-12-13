@@ -527,7 +527,7 @@ Why this transaction happened (not a restatement of the lines).
 | Field | Required | Notes |
 | --- | --- | --- |
 | `date` | yes | `YYYY-MM-DD`; must match the filename prefix, except generated `0000-opening-balances.md` |
-| `payee` | no (recommended) | Native script OK; the filename slug derives from it |
+| `payee` | no (recommended) | Native script OK; a new file's slug is its ASCII letters and digits, or a romanized name the writer gives |
 | `status` | yes | `draft` / `posted` |
 | `tags` | no | Lowercase, free-form, for grouping |
 | `attachments` | no | `{path, type?, locator?}`; a `type` marks a causal source |
@@ -558,8 +558,9 @@ there so the entry links its evidence rather than only mentioning it.
 **Todos in the body.** A Markdown task item in the body, `- [ ] text`, is a
 todo for that entry. Each one still open gets a warning from `iris validate`;
 mark it done (`- [x] text`) or delete it once it is done. Use them for what
-an entry still waits on, such as a receipt to come; the
-[remote connector](remote-connector.md) adds one to each entry it writes.
+an entry still waits on, such as a receipt to come or a check that only your
+computer can run for an entry written through the
+[remote connector](remote-connector.md).
 
 **Package fields on a line.** A selected package can define fields on journal
 lines, such as a tax classification block. iris keeps them on the file, and the

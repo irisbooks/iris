@@ -11,18 +11,20 @@ When you allow it, the connector can also save source documents, such as a
 photo of a receipt or a written note of what you paid, and **change journal
 entries**: add, edit, post and delete them. A journal the connector writes
 gets the checks any synced file gets, but the rules of the packages your book
-selects run only on your computer. So each entry it writes carries an open
-todo, and `iris validate` on your computer lists it until you have checked
-the entry. Make every other change, such as to the chart or the settings,
-with the local CLI setup, then sync, and the connector sees it.
+selects run only on your computer. Your assistant writes what an entry still
+needs, such as that check or a receipt to come, as a todo in the entry, and
+`iris validate` on your computer lists open todos. Make every other change,
+such as to the chart or the settings, with the local CLI setup, then sync, and
+the connector sees it.
 
 The connector speaks MCP and supports **Claude** (mobile, web, desktop and
 Claude Code) and **ChatGPT**. It recognises supported apps through their Client
 ID Metadata Documents, so other MCP apps cannot sign in at present.
 
-After you choose a book, your assistant first calls `read_book_guide` to read
-the book's synced `AGENTS.md`, its working guide. Whatever the guide says, it
-cannot give the connector more than the permissions you approved.
+Before changing a book, your assistant reads
+[Working in a book](working-in-a-book.md) with `read_docs`. Nothing written in
+a book or a package can give the connector more than the permissions you
+approved.
 
 ## Set it up
 
@@ -53,6 +55,9 @@ What a connection is allowed to do:
   connect again.
 - Renewing a connection keeps the combination you approved.
 - On the general REST API, a connector's token has Viewer access only.
+- Your assistant sees every tool, including the ones this connection may not
+  use. Their descriptions say so and how to allow them, so it can tell you
+  what connecting again would add.
 
 Your local CLI sign-in and your role in each book are managed separately.
 Nothing you change on the connector affects them.
@@ -72,22 +77,29 @@ Nothing you change on the connector affects them.
   investing and financing activity, with opening and closing cash.
 - **Inspect asset movements** — `get_report(report="asset-movements")` gives
   monthly gross asset increases/decreases, including receivables and fixed
-  assets. Transfers can count on both sides. It is not a cash-flow statement.
+  assets, each month named by its year and month. Transfers can count on both
+  sides. It is not a cash-flow statement.
 - **Browse journals and accounts** — `list_accounts`, `search_journals` and
   `get_journal`. Search filters combine with AND. Amounts, including the bounds,
   are decimal strings in the book currency, as journal files write them
   (`"98.00"`); follow `nextCursor` using the same filters. Pass a result's
   `journalPath` to `get_journal` as `journal_path`. `status` is what the file
-  says; sealed-year entries also carry `closed: true`, in search and in
-  `get_journal`. `get_journal` also returns the file as written (`source`),
-  including fields its summary leaves out, and the version's `sha`.
+  says, and the search filters by `draft` or `posted`; sealed-year entries also
+  carry `closed: true`, in search and in `get_journal`. `get_journal` also
+  returns the file as written (`source`), including fields its summary leaves
+  out, and the version's `sha`.
 - **Read Net Worth, holdings and prices** — `get_networth`, `get_holdings` and
-  `list_prices` read synced cloud data. Price listing accepts `unit`, `currency`,
-  `year`, `limit` and `cursor`; follow `nextCursor` until empty. Prices belong
-  to the signed-in user, not to a book. When `as_of` is omitted, Net Worth uses
-  the reporting date of its aggregation, and holdings use today. Net Worth's
-  `diagnostics` name positions on the unusual side (`UNUSUAL_SIGN`), contra
-  accounts aside.
+  `list_prices` read synced cloud data. `get_holdings` counts the posted
+  entries the cloud holds now and gives `figuresAsOf`, the last sync. Net
+  Worth values the books as they stood when its aggregation ran, so its
+  quantities can trail `get_holdings`; when the two disagree, that is why.
+  When `as_of` is omitted, Net Worth uses the reporting date of its
+  aggregation, and holdings use today. Prices belong to the signed-in user, not
+  to a book: you record them on your computer with `iris price add` and send
+  them to the cloud with `iris price sync`, and the connector reads only what
+  was sent. Price listing accepts `unit`, `currency`, `year`, `limit` and
+  `cursor`; follow `nextCursor` until empty. Net Worth's `diagnostics` name
+  positions on the unusual side (`UNUSUAL_SIGN`), contra accounts aside.
 - **Download Net Worth as a DuckDB file** — `get_networth_download` returns a
   link to the Net Worth DuckDB file the web app's Net Worth page offers, for
   SQL and pivot analysis. Open the link within 5 minutes (`expiresAt`); ask
@@ -98,52 +110,72 @@ Nothing you change on the connector affects them.
   you. The file covers every book included in Net Worth, so a connection
   limited to some books gets no link. `snapshot.status: "refreshing"` means a
   newer file is being made; ask again shortly for it.
-- **Look up what the book's packages define** — `get_book_status` lists the
-  packages the book selects, with their tasks, fields, guides and examples; pass
-  a package and a task, field, guide or example to read one. It is reference
-  data: it does not check whether a package applies, run its rules or validate
-  records. `iris` on your computer does that.
-- **Check the fiscal year** — `get_fiscal_year` reports whether the book's year
-  is open, closed or reopened, its entry counts, and the drafts and entries
-  dated after the year that block closing.
+- **Check the book's state** — `get_book_status` reports the fiscal year the
+  book covers and whether it is open, closed or reopened, its entry counts, the
+  drafts and entries dated after the year that block closing, and the last
+  sync (`figuresAsOf`).
+- **Look up what the book's packages define** — `get_book_status` also lists
+  the packages the book selects, with their tasks, fields, guides and examples;
+  pass a package and a task, field, guide or example to read one. It is
+  reference data: it does not check whether a package applies, run its rules or
+  validate records. `iris` on your computer does that.
+- **Read the manual** — `read_docs` reads this manual in English, the same text
+  `iris docs` has on your computer: the list of chapters, one chapter's
+  sections, or one section.
 - **Capture raw evidence** — with upload permission and Owner/Bookkeeper access,
   `create_upload_link(book_id=...)` creates a one-time image/PDF link (15 minutes,
   up to 10 MB). Scanned files land under `raw/uploads/`. It accepts no
-  `journal_path` and never edits or attaches to a journal. Wait until the upload
-  page confirms that the file arrived. Linking it to a journal is done later,
-  in the local workflow.
+  `journal_path` and never edits or attaches to a journal. Once the upload page
+  confirms that the file arrived, `get_upload_status` with the same link gives
+  the file's path, which an entry's `attachments` can cite. It also says when a
+  file was refused, for example by the virus scan.
 - **Save what you tell it** — with the same permission and access,
   `save_raw_text(book_id=..., text=...)` saves the assistant's written account
-  of a transaction as a Markdown file under `raw/text/`, so the journal can be
-  drafted from it later at your computer. The assistant is asked to write
-  down everything that drafting needs, because whoever drafts it sees only the
-  file: the date, each amount and its currency, the other party, how it was
+  of a transaction as a Markdown file under `raw/text/`. An entry written now
+  can cite its path in `attachments`; one drafted later, at your computer, has
+  only the file to go on. So the assistant is asked to write down everything
+  that drafting needs: the date, each amount and its currency, the other party, how it was
   paid, the purpose, and anything still uncertain. IrisBooks adds a header
   with the time the note arrived, in the book's time zone, and the app that
   sent it. Like an upload, it never creates or changes a journal.
 - **Change journals** — with the journal-changes permission and
   Owner/Bookkeeper access:
   - `create_journal(book_id=..., source=...)` adds an entry. The assistant
-    sends the whole file, frontmatter and body, in the format your book's
-    `AGENTS.md` shows, as a draft unless your posting policy and you say to
-    post. IrisBooks names the file from its date and payee.
+    sends the whole file, frontmatter and body, in the format the
+    [book file-format reference](book-format-reference.md) describes.
+    IrisBooks names the file `YYYY-MM-DD-<slug>-NN.md` from its date and a
+    slug: an ASCII name the assistant gives for the payee (`smbc-card`), or
+    otherwise the payee's ASCII letters and digits (`entry` when it has none).
+    An entry can be added as a draft or already posted. An entry's
+    `attachments` cite only files already in the book; for a document with no
+    path the assistant knows, such as one emailed to the book or uploaded in an
+    earlier conversation, it writes a todo, and you attach the file with `iris`
+    on your computer. An entry dated after the book's fiscal year belongs in
+    the next year's book; while there is none, it can go in this one, and
+    `iris yearend` moves it into the next year's book.
   - `update_journal(book_id=..., journal_path=..., sha=..., source=...)`
     replaces an entry's file. The assistant reads it with `get_journal`,
     changes it, and sends it back with the `sha` it read. If the entry changed
     in the meantime, the call is refused and the assistant reads it again.
-    Posting is this edit: the assistant changes `status: draft` to
-    `status: posted`.
+    Posting a draft is this edit: the assistant changes `status: draft` to
+    `status: posted`. When the new date falls in another month, the file
+    moves to that month's folder under the same slug.
   - `delete_journal(book_id=..., journal_path=..., sha=...)` deletes an entry.
 
+  Every version of an entry stays in its **History** on the web app, and a
+  deleted entry stays in the **Deleted** view.
+
   Each file is checked the way a sync checks a file: the format, that it
-  balances, that your chart allows its accounts, and that its year is not
-  closed. A field IrisBooks doesn't know is kept as written. When a check
+  balances, that your chart allows its accounts, that its date is in a
+  plausible year, and that its year is not closed. A field IrisBooks doesn't know is kept as written. When a check
   fails, nothing is saved and the assistant gets the problems to fix. If your
-  book requires approval for posting, the connector can't post or change
-  posted entries; you approve drafts on the web app's Journals page. If you
+  book requires approval for posting (`list_books` says so), the connector
+  can't post, add posted entries or change posted entries; you approve drafts on the web app's
+  Journals page, and a posted entry is corrected with a correcting draft. If you
   changed the same entry on your computer and haven't synced, your next sync
   reports a conflict for you to resolve. Asking again after an uncertain
-  answer can add a second copy, so the assistant is told to search first.
+  answer can add a second copy, so the assistant is told to search the
+  entry's date and payee first.
 - **Look up an existing receiving address** — `get_inbox_address` reads address
   metadata only. It does not send email or create upload links.
 
@@ -158,11 +190,13 @@ Select a cloud book with a `book_id` from `list_books`. The arguments
 | Monthly trend (`trend`) | `from`, `to`, at most 120 months apart |
 | Cash flow statement (`cash-flow-statement`) | `from`, `to` |
 | Ledger | `account`, with `from`/`to` or `as_of` |
-| Grouped totals | `by`, with `from`/`to` or `year` |
-| Asset movements (`asset-movements`) | `year` |
+| Grouped totals | `by`, with `from`/`to` |
+| Asset movements (`asset-movements`) | `from`, `to`, at most 120 months apart |
 
-An argument the report does not use, a value of the wrong type, an unknown
-argument or a reversed date range returns an error; none is silently ignored.
+Dates left out cover the book's fiscal year up to today, or through the year's
+last day once it is over. An argument the report does not use, a value of the
+wrong type, an unknown argument or a reversed date range returns an error; none
+is silently ignored.
 
 Net Worth uses the same aggregation as the web's cross-book reports. It runs
 automatically **once per user per UTC day**. Changing the dates, the book
@@ -178,22 +212,15 @@ that run itself.
 
 ## Checking connector changes at your computer
 
-Each entry the connector creates or edits ends with an open todo, in the
-book's language, saying when and from which app it was written and that your
-packages' rules have not run on it yet:
-
-```markdown
-- [ ] Run `iris validate`: written through the IrisBooks connector by Claude on 2026-12-06 10:30 (+09:00), so the book's package rules have not run on it yet
-```
-
-The connector keeps that todo open for as long as it is the one editing the
-entry. Anything else the assistant could not settle, such as a receipt still
-to come or an account it was unsure of, it writes as another `- [ ]` line.
+The connector adds nothing to the entries it writes. What the assistant
+couldn't settle, it writes as `- [ ]` todos in the entry: a receipt still to
+come, an account it was unsure of, or that your packages' rules should check
+it.
 
 The next sync on your computer brings the entries into the book folder. Run
 `iris validate`: it runs your packages' rules, which the connector does not,
 and lists every open todo as a warning. Fix what it reports, check the
-evidence, then tick the todo (`- [x]`) or delete it. Posting doesn't run those
+evidence, then tick each todo (`- [x]`) or delete it. Posting doesn't run those
 rules either, so validate before you post. Ticking a todo on an entry that is
 already posted changes that entry, and the change shows in its history.
 

@@ -40,22 +40,24 @@ IrisBooks は、自分の AI アシスタントと使う記帳ツールです。
    仕組みと、追加・オフ・更新の方法。
 4. [CLI と自分の LLM で記帳する](cli-and-llm.md) — ファイルと AI で進める
    毎日の記帳（アカウント不要）。
-5. [このパソコンで帳簿を開く（iris view）](iris-view.md) — アカウントなしで、
+5. [帳簿で作業する](working-in-a-book.md) — 帳簿を変更するときのルール。
+   AI も何かを変更する前に読みます。
+6. [このパソコンで帳簿を開く（iris view）](iris-view.md) — アカウントなしで、
    自分のパソコンで帳簿を見る・記帳する・編集する。
-6. [Web アプリを使う](web-app.md) — 仕訳・レポート・ファイル・履歴・設定・
+7. [Web アプリを使う](web-app.md) — 仕訳・レポート・ファイル・履歴・設定・
    共同作業（クラウド）。
-7. [メールで書類を取り込む](email-inbox.md) — 帳簿の受信アドレス、送信者
+8. [メールで書類を取り込む](email-inbox.md) — 帳簿の受信アドレス、送信者
    許可リスト、隔離メール。
-8. [外出先の AI から帳簿へ（リモートコネクタ）](remote-connector.md) —
+9. [外出先の AI から帳簿へ（リモートコネクタ）](remote-connector.md) —
    スマホから数字・仕訳を確認し、許可があれば領収書の取り込みや仕訳の変更も
    できる（クラウド）。
-9. [記録の履歴と年度締め](records-and-year-end.md) — 訂正・削除の履歴と検索、
-   申告と地域のルール、年度締め。地域ごとのルールそのものは、
-   [各パッケージのドキュメント](https://github.com/irisbooks/overlays/blob/main/README.ja.md)が説明します。
-10. [CLI コマンドリファレンス](cli-reference.md) — 全コマンドとフラグ。
-11. [帳簿ファイル形式リファレンス](book-format-reference.md) — 帳簿の
+10. [記録の履歴と年度締め](records-and-year-end.md) — 訂正・削除の履歴と検索、
+    申告と地域のルール、年度締め。地域ごとのルールそのものは、
+    [各パッケージのドキュメント](https://github.com/irisbooks/overlays/blob/main/README.ja.md)が説明します。
+11. [CLI コマンドリファレンス](cli-reference.md) — 全コマンドとフラグ。
+12. [帳簿ファイル形式リファレンス](book-format-reference.md) — 帳簿の
     フォルダとファイルの形式。
-12. [トラブルシューティング](troubleshooting.md) — 検証エラー、同期の拒否、
+13. [トラブルシューティング](troubleshooting.md) — 検証エラー、同期の拒否、
     コンフリクト。
 
 ## 60秒でわかる全体像

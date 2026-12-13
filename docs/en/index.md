@@ -43,23 +43,25 @@ guaranteed.
    to a book, and how to add, turn off and update them.
 4. [Bookkeeping with the CLI and your own LLM](cli-and-llm.md) — the
    everyday file-first workflow (no account needed).
-5. [Your books on this computer (iris view)](iris-view.md) — read,
+5. [Working in a book](working-in-a-book.md) — the rules for changing a
+   book, which your AI reads before it changes anything.
+6. [Your books on this computer (iris view)](iris-view.md) — read,
    post and edit your books on your computer, with no account.
-6. [Using the web app](web-app.md) — journals, reports, files,
+7. [Using the web app](web-app.md) — journals, reports, files,
    activity, settings, collaboration (cloud).
-7. [Receipts by email](email-inbox.md) — your book's receiving address,
+8. [Receipts by email](email-inbox.md) — your book's receiving address,
    the sender allowlist, and the quarantine.
-8. [Your AI on the go (remote connector)](remote-connector.md) — figures,
+9. [Your AI on the go (remote connector)](remote-connector.md) — figures,
    journal reads, and optional receipt capture and journal changes from your
    phone (cloud).
-9. [Records, history and year-end](records-and-year-end.md) — correction
-   history and search, returns and regional rules, year-end close.
-   Regional rules themselves are documented by the
-   [packages themselves](https://github.com/irisbooks/overlays/blob/main/README.md).
-10. [CLI command reference](cli-reference.md) — every command and flag.
-11. [Book file-format reference](book-format-reference.md) — the
+10. [Records, history and year-end](records-and-year-end.md) — correction
+    history and search, returns and regional rules, year-end close.
+    Regional rules themselves are documented by the
+    [packages themselves](https://github.com/irisbooks/overlays/blob/main/README.md).
+11. [CLI command reference](cli-reference.md) — every command and flag.
+12. [Book file-format reference](book-format-reference.md) — the
     folders and file formats of a book.
-12. [Troubleshooting](troubleshooting.md) — validation errors, sync
+13. [Troubleshooting](troubleshooting.md) — validation errors, sync
     rejections, conflicts.
 
 ## A 60-second picture
