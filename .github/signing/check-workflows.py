@@ -23,7 +23,13 @@ for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
     text = workflow.read_text()
     for uses in re.findall(r"^\s*-?\s*uses:\s*(\S+)", text, re.M):
         require(re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", uses) is not None, f"{workflow.name}: unpinned action {uses}")
-    require("actions/cache" not in text and "cache:" not in text, f"{workflow.name}: caches are not allowed")
+    # A cache: key may only turn a cache off, and setup-go, which caches
+    # unless told not to, must turn it off.
+    require("actions/cache" not in text and not re.search(r"^\s*cache:(?!\s*false\s*(#.*)?$)", text, re.M),
+            f"{workflow.name}: caches are not allowed")
+    for step in re.split(r"\n\s*- ", text):
+        if re.match(r"uses:\s*actions/setup-go@", step):
+            require(re.search(r"^\s*cache:\s*false\b", step, re.M) is not None, f"{workflow.name}: setup-go must say cache: false")
     require("upload-artifact" not in text, f"{workflow.name}: public repo — never upload Actions artifacts")
     require("pull_request_target" not in text and "workflow_run" not in text, f"{workflow.name}: privileged trigger")
 
