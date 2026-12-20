@@ -1,0 +1,13 @@
+# assets/2026/laptop.md — same shared asset as example 1
+name: Laptop
+acquisition_date: 2026-01-01
+acquisition_cost: 1080000
+method: straight_line
+useful_life_months: 36
+salvage_value: 0
+asset_account: 資産:備品
+depreciation_expense_account: 費用:減価償却費
+accumulated_depreciation_account: 資産:減価償却累計額
+views: # NEW / WHY: use the generic container, not a depreciation-specific wrapper
+  view: tax # NEW / WHY: select the book's tax view
+  useful_life_months: 60 # REUSED / WHY: change only the differing assumption

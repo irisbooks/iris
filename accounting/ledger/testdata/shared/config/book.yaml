@@ -1,0 +1,29 @@
+schema_version: 1
+name: Shared accounting proof
+region: JP
+language: en
+currency: JPY
+scale: 0
+fiscal_year: 2026
+fiscal_start_month: 1
+units: [{symbol: FUND-A, scale: 0}]
+inventory:
+  params:
+    method: fifo
+    accounts: {exact: [Assets:Investments]}
+    commodity: FUND-A
+    gain_account: Income:Gain
+views:
+  - view: management
+    default: true
+  - view: tax
+    inventory:
+      params: {method: moving-average}
+  - view: assets-management
+  - view: assets-tax
+  - view: inventory-fifo
+    inventory:
+      params: {method: fifo}
+  - view: inventory-average
+    inventory:
+      params: {method: moving-average}

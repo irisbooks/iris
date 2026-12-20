@@ -1,0 +1,21 @@
+schema_version: 1
+# Household starting points. Add accounts for the assets, income and spending
+# you actually track. These accounts do not establish any tax treatment.
+accounts:
+  - {path: 'Assets:Cash', type: asset, description: 'Cash in your wallet and at home.', cash: true}
+  - {path: 'Assets:Bank', type: asset, description: 'Bank account balances.', cash: true}
+  - {path: 'Assets:Investments', type: asset, description: 'Shares, funds and other investments.'}
+  - {path: 'Assets:HouseholdGoods', type: asset, description: 'Valuable household items you want to track as assets.'}
+  - {path: 'Liabilities:CreditCard', type: liability, description: 'Card spending not yet paid off.'}
+  - {path: 'Liabilities:Loans', type: liability, description: 'Mortgage, car and other loan balances.'}
+  - {path: 'Equity:NetWorth', type: equity, owner: true, description: 'Your net worth when this book starts: the balances carried into it.'}
+  - {path: 'Income:Salary', type: income, description: 'Pay from your job.'}
+  - {path: 'Income:Other', type: income, description: 'Income outside the main business.'}
+  - {path: 'Expenses:Housing', type: expense, description: 'Rent and other costs of your home.'}
+  - {path: 'Expenses:Food', type: expense, description: 'Groceries and eating out.'}
+  - {path: 'Expenses:Utilities', type: expense, description: 'Electricity, gas and water.'}
+  - {path: 'Expenses:Transport', type: expense, description: 'Fares, fuel, parking and car costs.'}
+  - {path: 'Expenses:Medical', type: expense, description: 'Doctors, medicine and other health costs.'}
+  - {path: 'Expenses:Education', type: expense, description: 'Tuition, books and lessons.'}
+  - {path: 'Expenses:Leisure', type: expense, description: 'Hobbies, travel and entertainment.'}
+  - {path: 'Expenses:Other', type: expense, description: 'Spending that fits no other account.'}

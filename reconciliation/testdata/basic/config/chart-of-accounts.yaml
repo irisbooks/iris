@@ -1,0 +1,5 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Equity:Owner, type: equity}
+  - {path: Expenses:Supplies, type: expense}

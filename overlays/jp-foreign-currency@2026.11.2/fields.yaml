@@ -1,0 +1,6 @@
+fields:
+  book.jp_foreign_currency:
+    type: map
+    description:
+      en: Confirm ordinary USD cash, complete own-account scope, moving-average methodology and separate FX gain/settlement/fee accounts.
+      ja: 通常の米ドル現預金であること、本人名義の対象口座をすべて含むこと、移動平均法で計算することを確認し、為替差損益・決済・手数料の科目を指定します。

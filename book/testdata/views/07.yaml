@@ -1,0 +1,16 @@
+# config/book.yaml — root configuration and its view difference
+overlay_settings:
+  book:
+    recipes:
+      example-report:
+        params:
+          heading: Internal report
+          include_notes: true
+views: # NEW / WHY: reuse the root schema for package/book settings too
+  view: tax # NEW / WHY: declare this example's single named book view
+  overlay_settings: # REUSED / WHY: only one nested parameter differs
+    book:
+      recipes:
+        example-report:
+          params:
+            heading: Filing workpaper

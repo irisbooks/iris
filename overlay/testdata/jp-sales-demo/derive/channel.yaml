@@ -1,0 +1,13 @@
+# 派生は提案のみ。未記録の販売チャネルを、設定値から補う候補を返します。
+derivations:
+  - id: sales.channel
+    target: line
+    params:
+      - {name: accounts, type: account_selector, default: {exact: ["収益:Sales"]}}
+      - {name: channel, type: string, enum: [online, store], default: online}
+    when: account_matches(line.account, params.accounts) && (!has(line.sales) || !has(line.sales.channel))
+    field: sales.channel
+    expr: params.channel
+    message:
+      en: "Propose sales channel {{.value}}."
+      ja: "販売チャネルに {{.value}} を提案します"

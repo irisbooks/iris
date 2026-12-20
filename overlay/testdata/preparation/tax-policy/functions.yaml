@@ -1,0 +1,9 @@
+functions:
+  - name: manages_tax
+    params: [{name: b, type: map}]
+    returns: bool
+    expr: "has(b.consumption_tax) && has(b.consumption_tax.status) && b.consumption_tax.status == 'taxable'"
+  - name: tax_of
+    params: [{name: amount, type: int}, {name: pct, type: int}, {name: inclusive, type: bool}]
+    returns: int
+    expr: "inclusive ? amount * pct / (100 + pct) : amount * pct / 100"

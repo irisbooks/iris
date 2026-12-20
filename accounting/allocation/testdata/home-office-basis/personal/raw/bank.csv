@@ -1,0 +1,5 @@
+date,description,delta,closing_balance
+2026-01-01,Opening,0,100000
+2026-01-10,Rent,-10001,89999
+2026-01-20,Business settlement,2500,92499
+2026-01-25,Owner transfer,5000,97499

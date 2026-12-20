@@ -1,0 +1,9 @@
+schema_version: 1
+book_id: detail-personal
+name: Personal receipt-detail example
+region: JP
+language: en
+currency: JPY
+fiscal_year: 2026
+fiscal_start_month: 1
+overlays: []

@@ -1,0 +1,21 @@
+book: {region: JP, fiscal_start_month: 1}
+cases:
+  - name: expensed-valid
+    asset: &equipment
+      schema_version: 1
+      name: Business laptop
+      acquisition_date: 2026-05-01
+      acquisition_cost: 250000
+      method: expensed
+      useful_life_months: 0
+      salvage_value: 0
+      asset_account: Assets:Equipment
+      depreciation_expense_account: Expenses:Depreciation
+      accumulated_depreciation_account: Assets:AccumulatedDepreciation
+      toku_rei: shoutoku_300k
+    expect: []
+  - name: expensed-invalid-life
+    asset: {<<: *equipment, useful_life_months: 48}
+    # JP rules alone do not check this native companion constraint. The task
+    # acceptance test also runs StructuralAssetIssues and expects its diagnostic.
+    expect: []

@@ -1,0 +1,13 @@
+# <region> <package id>, in order. "*" lines are what every new Book starts
+# with: this iris carries their newest vendored version (catalog_embed.go,
+# which make overlays.sync writes), so creating a Book needs no network. A
+# region's lines are the packages suggested for a business Book there: iris
+# doesn't carry them, and iris init prints the commands that download and add
+# them. Changing the list changes only new Books.
+* journal-balance
+* inventory-disposal
+JP jp-tax-classification
+JP jp-tax-amount
+JP jp-tax-filing
+JP jp-small-asset-deduction
+JP jp-declining-balance

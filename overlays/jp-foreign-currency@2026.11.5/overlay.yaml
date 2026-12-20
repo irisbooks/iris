@@ -1,0 +1,5 @@
+id: jp-foreign-currency
+version: 2026.11.5
+requires_bindings: 7
+region: JP
+description: Prepare ordinary USD cash realization figures using a moving-average basis and own-account transfers.

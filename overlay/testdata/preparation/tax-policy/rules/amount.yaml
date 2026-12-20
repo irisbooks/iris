@@ -1,0 +1,6 @@
+rules:
+  - id: tax-policy.included-amount
+    target: line
+    when: "manages_tax(book) && has(line.tax) && has(line.tax.category) && book.consumption_tax.accounting == 'tax_included'"
+    assert: "has(line.tax.amount) && line.tax.amount == tax_of(line.debit + line.credit, 10, true)"
+    message: {en: Recorded included-tax amount does not reproduce from the confirmed standard-rate inputs.}

@@ -1,0 +1,8 @@
+derivations:
+  - id: platform-import.invoice-category
+    target: line
+    point: tax-policy.purchase-classification
+    point_version: 1
+    when: 'true'
+    expr: "category_from_code(inputs['line.source_tax_code'])"
+    message: {en: Map the explicitly recorded, owner-checked platform tax code.}

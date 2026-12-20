@@ -1,0 +1,16 @@
+# journals/2026/12/31-laptop-depreciation.md — derived from the asset and period
+date: 2026-12-31
+status: draft
+views: # NEW / WHY: the shared base contains no method-specific monetary lines
+  - view: management # NEW / WHY: resolve one complete journal
+    lines: # REUSED / WHY: supply the required root field for this view
+      - account: 費用:減価償却費
+        debit: 360000
+      - account: 資産:減価償却累計額
+        credit: 360000
+  - view: tax # NEW / WHY: resolve the other complete journal
+    lines: # REUSED / WHY: this view uses its own schedule total
+      - account: 費用:減価償却費
+        debit: 216000
+      - account: 資産:減価償却累計額
+        credit: 216000

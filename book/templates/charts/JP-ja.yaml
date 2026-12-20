@@ -1,0 +1,180 @@
+schema_version: 1
+# スターター勘定科目表 — 青色申告決算書の標準科目に準拠した最小構成。
+# 必要に応じて科目を追加・リネームしてください。コメントアウトされた
+# 科目は青色申告でよく使うものです — 必要になったら有効化してください。
+
+accounts:
+  # 資産
+  - path: 資産:現金
+    type: asset
+    section: current
+    cash: true
+    description: 手元の現金。レジや小口現金も含みます。銀行口座のお金は普通預金へ。
+
+  - path: 資産:普通預金
+    type: asset
+    section: current
+    cash: true
+    description: 事業用の銀行口座。入出金は口座の明細と合わせて記録します。
+
+  - path: 資産:売掛金
+    type: asset
+    section: current
+    description: 売上に計上したが、まだ入金されていない代金。入金されたら減らします。
+
+  # 資本
+  - path: 資本:元入金
+    type: equity
+    description: 事業の元手。期首の資産から負債を引いた額で、年度の締めで更新されます。
+
+  # 収益
+  - path: 収益:売上
+    type: income
+    section: sales
+    description: 本業の商品やサービスの売上。
+
+  # 費用 — 青色申告決算書の経費科目(最小セット)
+  - path: 費用:消耗品費
+    type: expense
+    section: operating
+    description: すぐに使い切る物や、資産に計上しない備品。文房具や小さな機器など。
+
+  - path: 費用:未分類
+    type: expense
+    description: 科目が決まるまでの一時置き場。決まったら正しい科目へ振り替え、ここは空にしておきます。
+
+# 青色申告でよく使う追加科目 — 必要になったらコメントを外してください:
+#
+# 資産:
+#   - path: 資産:事業主貸                      # 個人的な引き出し
+#     type: asset
+#     description: 事業のお金から事業主個人に出したお金。生活費の引き出しや、個人の支払いなど。
+#     owner: true                            # 事業主個人の資金 — 純資産画面の集計に含めない
+#   - path: 資産:棚卸資産                      # 在庫・仕入品
+#     type: asset
+#     section: current
+#     description: 期末に残っている商品・材料などの在庫。
+#   - path: 資産:工具器具備品                  # ¥10万超の備品
+#     type: asset
+#     section: non_current
+#     description: 長く使うパソコン・機械・什器など、資産に計上して減価償却するもの。買ってすぐ費用にする物は消耗品費へ。
+#   - path: 資産:工具器具備品減価償却累計額
+#     type: asset
+#     section: non_current
+#     contra: 資産:工具器具備品  # 評価勘定 — 貸借対照表で工具器具備品から差し引く
+#     description: 工具器具備品のこれまでの減価償却の合計。貸借対照表では工具器具備品から差し引いて示します。
+#   - path: 資産:車両運搬具
+#     type: asset
+#     section: non_current
+#     description: 事業で使う自動車・バイクなど。
+#   - path: 資産:車両運搬具減価償却累計額
+#     type: asset
+#     section: non_current
+#     contra: 資産:車両運搬具  # 評価勘定 — 貸借対照表で車両運搬具から差し引く
+#     description: 車両運搬具のこれまでの減価償却の合計。貸借対照表では車両運搬具から差し引いて示します。
+#   - path: 資産:仮払消費税                    # 消費税課税事業者
+#     type: asset
+#     section: current
+#     description: 仕入や経費で支払った消費税。税抜経理のときに使います。
+#
+# 負債:
+#   - path: 負債:買掛金
+#     type: liability
+#     section: current
+#     description: 仕入れたが、まだ支払っていない代金。
+#   - path: 負債:借入金
+#     type: liability
+#     section: non_current
+#     description: 金融機関などから借りたお金の残高。元金の返済で減らし、利息は利子割引料へ。
+#   - path: 負債:未払金
+#     type: liability
+#     section: current
+#     description: 仕入以外で、まだ支払っていない代金。カードの利用分や未払いの経費など。
+#   - path: 負債:預り金                        # 源泉徴収等
+#     type: liability
+#     section: current
+#     description: 給料や報酬から差し引いて預かり、後で納めるお金。源泉所得税や社会保険料など。
+#   - path: 負債:事業主借                      # 個人資金の事業投入
+#     type: liability
+#     description: 事業主個人のお金を事業に入れたもの。個人の口座から事業の支払いをしたときなど。
+#     owner: true                            # 事業主個人の資金 — 純資産画面の集計に含めない
+#   - path: 負債:仮受消費税                    # 消費税課税事業者
+#     type: liability
+#     section: current
+#     description: 売上で受け取った消費税。税抜経理のときに使います。
+#
+# 収益:
+#   - path: 収益:雑収入
+#     type: income
+#     section: non_operating
+#     description: 本業以外の収入。
+#
+# 費用(青色申告決算書の経費欄の科目):
+#   - path: 費用:租税公課
+#     type: expense
+#     section: operating
+#     description: 事業にかかる税金や公的な手数料。印紙税、事業用の固定資産税・自動車税など。
+#   - path: 費用:荷造運賃
+#     type: expense
+#     section: operating
+#     description: 商品の発送にかかる送料や梱包材。
+#   - path: 費用:水道光熱費
+#     type: expense
+#     section: operating
+#     description: 事業で使う電気・ガス・水道の料金。
+#   - path: 費用:旅費交通費
+#     type: expense
+#     section: operating
+#     description: 仕事での移動にかかる電車・バス・タクシー代と、出張の交通費・宿泊費。
+#   - path: 費用:通信費
+#     type: expense
+#     section: operating
+#     description: 電話・インターネット回線・郵便の料金。
+#   - path: 費用:広告宣伝費
+#     type: expense
+#     section: operating
+#     description: 広告、チラシ、Web広告、販促物の費用。
+#   - path: 費用:接待交際費
+#     type: expense
+#     section: operating
+#     description: 取引先との飲食や贈答など、取引先との関係のための費用。
+#   - path: 費用:損害保険料
+#     type: expense
+#     section: operating
+#     description: 事業用の火災保険・自動車保険などの保険料。
+#   - path: 費用:修繕費
+#     type: expense
+#     section: operating
+#     description: 事業用の設備・建物・車の修理や維持にかかる費用。
+#   - path: 費用:減価償却費
+#     type: expense
+#     section: operating
+#     description: 工具器具備品や車両の取得価額のうち、この年度に費用にする分。
+#   - path: 費用:福利厚生費
+#     type: expense
+#     section: operating
+#     description: 従業員の健康や慰安のための費用。健康診断や慶弔費など。
+#   - path: 費用:給料賃金
+#     type: expense
+#     section: operating
+#     description: 従業員に支払う給料・賃金・賞与。
+#   - path: 費用:外注工賃
+#     type: expense
+#     section: operating
+#     description: 社外の人や会社に仕事を委託した代金。
+#   - path: 費用:利子割引料
+#     type: expense
+#     section: non_operating
+#     description: 借入金の利息や手形の割引料。
+#   - path: 費用:地代家賃
+#     type: expense
+#     section: operating
+#     description: 事務所・店舗・駐車場などの家賃や地代。
+#   - path: 費用:貸倒金
+#     type: expense
+#     section: operating
+#     description: 回収できなくなった売掛金などの損失。
+#   - path: 費用:雑費
+#     type: expense
+#     section: operating
+#     description: どの科目にも当てはまらない、少額でまれな費用。

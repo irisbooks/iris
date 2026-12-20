@@ -1,0 +1,14 @@
+# ルール＝検証。科目の意味を推測せず、渡された選択条件を when で判定します。
+rules:
+  - id: sales.memo-required
+    target: line
+    params:
+      - name: accounts
+        type: account_selector
+        default: {exact: ["収益:Sales"]}
+        doc: Account references to validate; name matching must be explicit.
+    when: account_matches(line.account, params.accounts)
+    assert: line.memo != ''
+    message:
+      en: A selected sales line needs a memo.
+      ja: 対象の売上明細にはメモが必要です

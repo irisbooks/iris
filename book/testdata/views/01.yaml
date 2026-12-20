@@ -1,0 +1,11 @@
+# assets/2026/laptop.md — frontmatter excerpt
+name: Laptop
+acquisition_date: 2026-01-01
+acquisition_cost: 1080000
+method: straight_line
+useful_life_months: 36
+salvage_value: 0
+asset_account: 資産:備品
+depreciation_expense_account: 費用:減価償却費
+accumulated_depreciation_account: 資産:減価償却累計額
+acquisition_journal: '[[2026-01-01-laptop-acq]]'

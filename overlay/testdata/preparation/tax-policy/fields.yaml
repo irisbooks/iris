@@ -1,0 +1,29 @@
+fields:
+  book.consumption_tax.status:
+    type: string
+    enum: [{value: taxable}, {value: exempt}]
+    description: {en: Recorded owner tax status. Absence is undetermined.}
+  book.consumption_tax.accounting:
+    type: string
+    enum: [{value: tax_included}, {value: tax_excluded}]
+    description: {en: Recorded accounting posture. This proof calculates included tax only.}
+  line.source_tax_code:
+    type: string
+    description: {en: Explicit tax code from the owner's checked invoice/import. No account-name inference.}
+  line.tax.category:
+    type: string
+    required: true
+    when: "manages_tax(book) && has(line.source_tax_code)"
+    enum: [{value: taxable_purchase}]
+    description: {en: Classification supplied by a compatible explicit source-code provider.}
+  line.tax.rate:
+    type: string
+    required: true
+    when: "manages_tax(book) && has(line.source_tax_code)"
+    enum: [{value: '10'}]
+    description: {en: Recorded rate token. The initial proof supports the explicit standard 10 percent input only.}
+  line.tax.amount:
+    type: int
+    required: true
+    when: "manages_tax(book) && has(line.tax) && has(line.tax.category) && book.consumption_tax.accounting == 'tax_included'"
+    description: {en: Included-tax metadata. It does not add another posting or change gross amounts.}

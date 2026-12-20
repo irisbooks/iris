@@ -1,0 +1,29 @@
+pages:
+    - slug: index
+      title_en: IrisBooks Docs
+    - slug: getting-started
+      title_en: Getting started
+    - slug: concepts
+      title_en: Core concepts
+    - slug: packages
+      title_en: Packages
+    - slug: cli-and-llm
+      title_en: Bookkeeping with the CLI and your own LLM
+    - slug: working-in-a-book
+      title_en: Working in a book
+    - slug: iris-view
+      title_en: Your books on this computer (iris view)
+    - slug: web-app
+      title_en: Using the web app
+    - slug: email-inbox
+      title_en: Receipts by email
+    - slug: remote-connector
+      title_en: Your AI on the go (remote connector)
+    - slug: records-and-year-end
+      title_en: Records, history and year-end
+    - slug: cli-reference
+      title_en: CLI command reference
+    - slug: book-format-reference
+      title_en: Book file-format reference
+    - slug: troubleshooting
+      title_en: Troubleshooting

@@ -1,0 +1,42 @@
+schema_version: 1
+assertions:
+  - id: cash-close
+    date: 2026-01-31
+    account: Assets:Cash
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 10970
+    evidence: {path: raw/cash-count.csv, sha: sha256:397b3eadca51ca10e939460e0ee82390a7aec7312db5e633b011e3a6054654e8, locator: L2}
+  - id: bank-close
+    date: 2026-01-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 190000
+    evidence: {path: raw/bank/2026-01.csv, sha: sha256:a175549e16e2ccdda81172918c7ec2a89c3731c299d5b127d050ddeda48889c7, locator: L4}
+  - id: card-close
+    date: 2026-01-31
+    account: Liabilities:Card
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 80000
+    evidence: {path: raw/cards/2026-01.csv, sha: sha256:9bfde1fbdc1a8cffcdf724cb867a3dd1980dabdf03efaa2734682bcbe386991b, locator: L7}
+  - id: bank-after-card-payment
+    date: 2026-02-28
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 110000
+    evidence: {path: raw/bank/2026-02.csv, sha: sha256:6ad346750ec1cdbe6ed31cf4cfeaa8f07143cd1614c565ef2ae7168845cd04e2, locator: L3}
+  - id: card-after-payment
+    date: 2026-02-28
+    account: Liabilities:Card
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/cards/settlement.csv, sha: sha256:b3b8cf9395f45432e2072b7858cd8d7770c0404c659af4e391416442b2e9674f, locator: L2}

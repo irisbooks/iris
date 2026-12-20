@@ -1,0 +1,66 @@
+schema_version: 1
+assertions:
+  - id: bank-before-settlement
+    date: 2026-01-19
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 89999
+    evidence: {path: raw/bank.csv, sha: sha256:a7dc1655befa0c79cde78675cf1f469424bb1087ee59a19f2cb712ced53f2613, locator: L3}
+  - id: clearing-before-settlement
+    date: 2026-01-19
+    account: Assets:BusinessClearing
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 2500
+    evidence: {path: raw/clearing.csv, sha: sha256:9b897886ed87d2577d0da24e3ce1ded387e5f4cf26e29f369f2432c353fc03de, locator: L2}
+  - id: bank-close
+    date: 2026-01-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 97499
+    evidence: {path: raw/bank.csv, sha: sha256:a7dc1655befa0c79cde78675cf1f469424bb1087ee59a19f2cb712ced53f2613, locator: L5}
+  - id: clearing-close
+    date: 2026-01-31
+    account: Assets:BusinessClearing
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/clearing.csv, sha: sha256:9b897886ed87d2577d0da24e3ce1ded387e5f4cf26e29f369f2432c353fc03de, locator: L3}
+  - id: april-bank-unsettled
+    date: 2026-04-19
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 87498
+    evidence: {path: raw/bank-april.csv, sha: sha256:78694db730e799b4bbcd9d555592eab484eb81edd9ab226b51febc1ff4a1bff1, locator: L2}
+  - id: april-bank-close
+    date: 2026-04-30
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 90831
+    evidence: {path: raw/bank-april.csv, sha: sha256:78694db730e799b4bbcd9d555592eab484eb81edd9ab226b51febc1ff4a1bff1, locator: L3}
+  - id: april-clearing-unsettled
+    date: 2026-04-19
+    account: Assets:BusinessClearing
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 3333
+    evidence: {path: raw/clearing-april.csv, sha: sha256:c4ba389c10289ada6aea5c4c92ba983be6f1b3ec9ef23adc1ed09ab76b45024c, locator: L2}
+  - id: april-clearing-close
+    date: 2026-04-30
+    account: Assets:BusinessClearing
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/clearing-april.csv, sha: sha256:c4ba389c10289ada6aea5c4c92ba983be6f1b3ec9ef23adc1ed09ab76b45024c, locator: L3}

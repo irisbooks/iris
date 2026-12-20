@@ -1,0 +1,142 @@
+functions:
+  - name: rsu_scope
+    params: [{name: b, type: map}]
+    returns: bool
+    doc: Explicit user-confirmed self-assessment profile; never inferred from employer identity.
+    expr: >-
+      b.region == 'JP' && b.currency == 'JPY' && b.scale == 0 && b.fiscal_start_month == 1
+      && has(b.jp_rsu) && type(b.jp_rsu) == map
+      && has(b.jp_rsu.scope_confirmed) && b.jp_rsu.scope_confirmed == true
+      && has(b.jp_rsu.included_in_salary_statement) && b.jp_rsu.included_in_salary_statement == false
+      && has(b.jp_rsu.japan_withholding) && b.jp_rsu.japan_withholding == false
+      && has(b.jp_rsu.tax_funding) && b.jp_rsu.tax_funding == 'self-assessment'
+      && has(b.jp_rsu.income_account) && type(b.jp_rsu.income_account) == string && b.jp_rsu.income_account != ''
+  - name: rsu_pow10
+    params: [{name: scale, type: int}]
+    returns: int
+    doc: Exact decimal scale 0..8. Bounded powers keep remainder products within int64; unsupported precision fails.
+    expr: "scale >= 0 && scale <= 8 ? [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000][scale] : {}['RSU decimal scale must be 0..8']"
+  - name: rsu_mul_div
+    params: [{name: a, type: int}, {name: b, type: int}, {name: d, type: int}]
+    returns: map
+    doc: Exact nonnegative a*b divmod d for 1<=d<=10^8. Splitting both operands avoids overflowing the unreduced product when the quotient fits; CEL rejects any remaining int64 overflow.
+    expr: >-
+      a >= 0 && b >= 0 && d >= 1 && d <= 100000000
+      ? {'whole': (a / d) * b + (a % d) * (b / d) + ((a % d) * (b % d)) / d,
+         'remainder': ((a % d) * (b % d)) % d}
+      : {}['RSU valuation requires nonnegative coefficients and a supported divisor']
+  - name: rsu_finish_value
+    params: [{name: main, type: map}, {name: fraction, type: map}, {name: price_den, type: int}, {name: fx_den, type: int}]
+    returns: map
+    doc: Combine exact divmod terms without dropping the fractional price before FX conversion; denominator<=10^16 and remainder products stay within int64.
+    expr: >-
+      {'whole': main.whole + fraction.whole / fx_den + (main.remainder + fraction.whole % fx_den) / fx_den,
+       'remainder': ((main.remainder + fraction.whole % fx_den) % fx_den) * price_den + fraction.remainder,
+       'denominator': price_den * fx_den}
+  - name: rsu_fx_value
+    params: [{name: price, type: map}, {name: fx, type: int}, {name: price_den, type: int}, {name: fx_den, type: int}]
+    returns: map
+    doc: Convert both the integral and fractional USD price terms to an exact JPY value.
+    expr: rsu_finish_value(rsu_mul_div(price.whole, fx, fx_den), rsu_mul_div(price.remainder, fx, price_den), price_den, fx_den)
+  - name: rsu_value_inputs
+    params: [{name: quantity, type: int}, {name: price, type: int}, {name: price_scale, type: int}, {name: fx, type: int}, {name: fx_scale, type: int}]
+    returns: bool
+    doc: Supported calculation range is 1..1000000 whole shares and positive price/rate up to 1000000 each, with 0..8 decimal digits. This bounds the USD quotient to 10^12 and JPY result to 10^18, including all divmod intermediates.
+    expr: >-
+      price_scale >= 0 && price_scale <= 8 && fx_scale >= 0 && fx_scale <= 8
+      ? quantity > 0 && quantity <= 1000000 && price > 0 && price <= 1000000 * rsu_pow10(price_scale)
+        && fx > 0 && fx <= 1000000 * rsu_pow10(fx_scale)
+      : false
+  - name: rsu_value_parts
+    params: [{name: quantity, type: int}, {name: price, type: int}, {name: price_scale, type: int}, {name: fx, type: int}, {name: fx_scale, type: int}]
+    returns: map
+    doc: Exact whole-share quantity * USD price * JPY/USD rate from positive integer coefficients and decimal scales. The explicit input range keeps all intermediates within int64. No floating point or engine valuation primitive is used.
+    expr: >-
+      rsu_value_inputs(quantity, price, price_scale, fx, fx_scale)
+      ? rsu_fx_value(rsu_mul_div(quantity, price, rsu_pow10(price_scale)), fx, rsu_pow10(price_scale), rsu_pow10(fx_scale))
+      : {}['RSU valuation inputs exceed supported positive quantity, price, rate or precision bounds']
+  - name: rsu_round_value
+    params: [{name: value, type: map}, {name: rounding, type: string}]
+    returns: int
+    doc: Explicit positive-amount truncation or half-up to whole JPY. The caller confirms the applicable convention; this function does not select a statutory rounding rule.
+    expr: >-
+      rounding == 'truncate' ? value.whole
+      : rounding == 'half-up' ? value.whole + (value.remainder * 2 >= value.denominator ? 1 : 0)
+      : {}['RSU rounding must be truncate or half-up']
+  - name: rsu_valuation_valid
+    params: [{name: v, type: map}]
+    returns: bool
+    doc: Validate optional recorded valuation inputs before arithmetic, so unsupported values produce an explicit validation failure rather than an overflowing CEL rule warning.
+    expr: >-
+      has(v.quantity) && type(v.quantity) == int
+      && has(v.quantity_scale) && type(v.quantity_scale) == int && v.quantity_scale == 0
+      && has(v.price_coefficient) && type(v.price_coefficient) == int
+      && has(v.price_scale) && type(v.price_scale) == int
+      && has(v.fx_coefficient) && type(v.fx_coefficient) == int
+      && has(v.fx_scale) && type(v.fx_scale) == int
+      && has(v.rounding) && type(v.rounding) == string && v.rounding in ['truncate', 'half-up']
+      && rsu_value_inputs(v.quantity, v.price_coefficient, v.price_scale, v.fx_coefficient, v.fx_scale)
+  - name: rsu_recorded_value
+    params: [{name: v, type: map}]
+    returns: int
+    doc: Recompute recorded valuation with the same helpers as the preview recipe. Call only after rsu_valuation_valid; no independent arithmetic implementation.
+    expr: rsu_round_value(rsu_value_parts(v.quantity, v.price_coefficient, v.price_scale, v.fx_coefficient, v.fx_scale), v.rounding)
+  - name: rsu_require
+    params: [{name: ok, type: bool}]
+    returns: int
+    doc: Refuse inconsistent scope, period or evidence rather than omit a receipt.
+    expr: "ok ? 0 : {}['RSU scope, period or vesting evidence is incomplete or inconsistent']"
+  - name: rsu_whole_unit
+    params: [{name: b, type: map}, {name: unit, type: string}]
+    returns: bool
+    doc: This policy supports explicitly declared whole-share units only.
+    expr: b.units.exists(u, u.symbol == unit && u.scale == 0)
+  - name: rsu_line_valid
+    params: [{name: b, type: map}, {name: j, type: map}, {name: l, type: map}]
+    returns: bool
+    doc: Layer-owned gross vesting evidence and precision contract; no employer-specific inference.
+    expr: >-
+      has(l.jp_rsu) && type(l.jp_rsu) == map && l.side == 'debit'
+      && l.unit != '' && rsu_whole_unit(b, l.unit)
+      && ['event_id', 'grant_id', 'payer', 'price_source', 'fx_source'].all(k,
+          k in l.jp_rsu && type(l.jp_rsu[k]) == string && l.jp_rsu[k] != '' && l.jp_rsu[k].size() <= 1024)
+      && has(l.jp_rsu.currency) && l.jp_rsu.currency == 'USD'
+      && has(l.jp_rsu.fx_kind) && l.jp_rsu.fx_kind == 'TTM'
+      && has(l.jp_rsu.recognition_date) && type(l.jp_rsu.recognition_date) == string
+      && date(l.jp_rsu.recognition_date) == j.date
+      && has(l.jp_rsu.fx_date) && type(l.jp_rsu.fx_date) == string && date(l.jp_rsu.fx_date) <= j.date
+      && has(l.jp_rsu.valuation) && type(l.jp_rsu.valuation) == map
+      && rsu_valuation_valid(l.jp_rsu.valuation) && l.jp_rsu.valuation.quantity == l.quantity
+      && rsu_recorded_value(l.jp_rsu.valuation) > 0
+  - name: rsu_journal_valid
+    params: [{name: b, type: map}, {name: j, type: map}, {name: income, type: string}]
+    returns: bool
+    doc: One evidenced share receipt and its equal gross salary; net settlement and tax sales need another treatment.
+    expr: >-
+      j.lines.size() == 2 && j.lines.filter(l, has(l.jp_rsu)).size() == 1
+      && j.lines.filter(l, has(l.jp_rsu)).all(l,
+        rsu_line_valid(b, j, l) && l.debit == rsu_recorded_value(l.jp_rsu.valuation)
+        && j.lines.exists(i, !has(i.jp_rsu) && i.account == income && i.unit == ''
+          && i.side == 'credit' && i.credit == l.debit))
+  - name: rsu_proposal_value
+    params: [{name: j, type: map}]
+    returns: int
+    doc: Exact amount from the already checked Overlay valuation helper.
+    expr: rsu_recorded_value(j.lines.filter(l, has(l.jp_rsu))[0].jp_rsu.valuation)
+  - name: rsu_proposal
+    params: [{name: b, type: map}, {name: j, type: map}, {name: history, type: map}]
+    returns: map
+    doc: Compute a coordinated posting proposal; the generic native boundary refuses overwrites and unbalanced output. Duplicate recognition is a layer decision.
+    expr: >-
+      rsu_scope(b) && j.lines.size() >= 1 && j.lines.size() <= 2
+      && j.lines.filter(l, has(l.jp_rsu)).size() == 1
+      && j.lines.filter(l, has(l.jp_rsu)).all(l, rsu_line_valid(b, j, l) && l.account != b.jp_rsu.income_account)
+      && j.lines.filter(l, !has(l.jp_rsu)).all(l, l.account == b.jp_rsu.income_account && l.unit == '')
+      ? (history.entries.filter(e, e.path != (has(j.path) ? j.path : '')).exists(e,
+          e.lines.exists(l, has(l.jp_rsu) && type(l.jp_rsu) == map && has(l.jp_rsu.event_id)
+            && l.jp_rsu.event_id == j.lines.filter(v, has(v.jp_rsu))[0].jp_rsu.event_id))
+        ? {}['duplicate RSU event']
+        : {'amounts': [0, 1].filter(i, i < j.lines.size()).map(i,
+            {'line': i, 'side': has(j.lines[i].jp_rsu) ? 'debit' : 'credit', 'amount': rsu_proposal_value(j)}),
+           'append': j.lines.size() == 1 ? [{'account': b.jp_rsu.income_account, 'side': 'credit', 'amount': rsu_proposal_value(j)}] : []})
+      : {}['RSU scope, structure or valuation evidence is unsupported']

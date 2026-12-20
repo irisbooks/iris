@@ -1,0 +1,5 @@
+id: jp-securities-basis
+version: 2026.11.3
+requires_bindings: 7
+region: JP
+description: Japanese ordinary listed-share acquisition basis, reusable for purchased and compensation shares.

@@ -1,0 +1,29 @@
+rules:
+  - id: rsu.scope
+    target: journal
+    severity: error
+    when: "journal.lines.exists(l, has(l.jp_rsu))"
+    assert: rsu_scope(book)
+    message:
+      en: Confirm Japan-resident employee scope, salary-statement exclusion, no Japanese withholding, self-assessment and dedicated salary/share accounts before using RSU records.
+      ja: 日本居住・勤務の従業員、国内源泉徴収票への未算入、日本の源泉徴収なし、自己申告納税、給与と株式の専用科目を確認してください。
+  - id: rsu.valuation
+    target: journal
+    severity: error
+    when: >-
+      rsu_scope(book) && (journal.lines.exists(l, has(l.jp_rsu))
+        || journal.lines.exists(l, l.account == book.jp_rsu.income_account))
+    assert: rsu_journal_valid(book, journal)
+    message:
+      en: Record one share debit and equal gross-salary credit with identical event/grant/payer/date, a reviewed positive gross_jpy or complete exact valuation inputs, and valuation_source evidence. Confirm the valuation facts; no tax sale or withholding is inferred.
+      ja: 株式の借方と同額の給与の貸方に、同じイベント・付与番号・支払者・日付・valuation_sourceと、確認済みの正のgross_jpyまたは完全な評価入力を記録してください。評価の根拠を確認し、税金のための売却や源泉徴収は推定しません。
+  - id: rsu.calculation
+    target: journal
+    severity: error
+    when: >-
+      rsu_scope(book) && journal.lines.exists(l,
+        has(l.jp_rsu) && type(l.jp_rsu) == map && has(l.jp_rsu.valuation))
+    assert: rsu_calculation_valid(book, journal)
+    message:
+      en: Recorded RSU valuation inputs must be complete, within supported bounds and identical on both lines; use whole shares with Book unit scale 0. The Overlay-calculated JPY amount must match the postings and any recorded gross_jpy. Choose truncation or half-up explicitly.
+      ja: 計算入力を両明細に同じ内容で記録し、対応範囲内の値・整数株数・帳簿の単位scale 0を使ってください。オーバーレイで計算した円換算額を仕訳金額と、記録されている場合はgross_jpyに一致させ、切捨てか四捨五入を明示してください。

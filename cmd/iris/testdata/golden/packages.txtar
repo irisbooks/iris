@@ -1,0 +1,449 @@
+# The two starter packages a new book selects: journal-balance fills one
+# missing amount, and inventory-disposal fills a disposal's cost and gain
+# (FIFO by default). Released package versions stay vendored, so these pins
+# never go away: this file changes only when what the engine does with them
+# changes.
+#
+# An apply names the revision its preview printed. When a preview changes,
+# -update rewrites the preview; copy its new "revision" into the apply line.
+
+exec iris overlay install book
+
+exits 0 iris journal complete --json --book-path book journals/2026-03/fill.md
+cmp stdout want/fill-preview.json
+exec iris journal complete --apply --revision 90a76260aa784c20b60d77146b545ede54e3e2b90e93144b125b8e9d113da63b --book-path book journals/2026-03/fill.md
+cmp book/journals/2026-03/fill.md want/fill.md
+
+# The disposal's preview depends on the book, so it follows the fill.
+exits 0 iris journal complete --json --book-path book journals/2026-03/fund-sell.md
+cmp stdout want/fund-sell-preview.json
+exec iris journal complete --apply --revision b39dc2a0b06d1f936551606d281099df89b25141f591d1d67464eb3253034c33 --book-path book journals/2026-03/fund-sell.md
+cmp book/journals/2026-03/fund-sell.md want/fund-sell.md
+
+# Completion never posts: both entries stay drafts, so the reports ask for
+# drafts to show them.
+exits 0 iris validate --json book
+cmp stdout want/validate.json
+exits 0 iris report pl --include-drafts --from 2026-01-01 --to 2026-12-31 --json book
+cmp stdout want/pl-with-drafts.json
+exits 0 iris report bs --include-drafts --as-of 2026-12-31 --json book
+cmp stdout want/bs-with-drafts.json
+
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000001
+name: Golden Packages
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+overlays:
+  - journal-balance@2026.11.2
+  - inventory-disposal@2026.11.3
+units:
+  - {symbol: FUND, scale: 0}
+inventory:
+  params: {gain_account: 'Income:Gain'}
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Assets:Fund', type: asset, section: current}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Income:Gain', type: income, section: non_operating}
+  - {path: 'Expenses:Rent', type: expense, section: operating}
+  - {path: 'Expenses:OfficeSupplies', type: expense, section: operating}
+-- book/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "10000.00"}
+  - {account: Equity:Owner, credit: "10000.00"}
+---
+Opening capital.
+-- book/journals/2026-01/fund-buy-1.md --
+---
+schema_version: 1
+date: 2026-01-15
+payee: Example Broker
+status: posted
+lines:
+  - {account: Assets:Fund, debit: "1000.00", quantity: 10, unit: FUND}
+  - {account: Assets:Bank, credit: "1000.00"}
+---
+First lot: 10 units at 100.00.
+-- book/journals/2026-02/fund-buy-2.md --
+---
+schema_version: 1
+date: 2026-02-15
+payee: Example Broker
+status: posted
+lines:
+  - {account: Assets:Fund, debit: "2000.00", quantity: 10, unit: FUND}
+  - {account: Assets:Bank, credit: "2000.00"}
+---
+Second lot: 10 units at 200.00.
+-- book/journals/2026-03/fill.md --
+---
+schema_version: 1
+date: 2026-03-20
+payee: Example Store
+status: draft
+lines:
+  - {account: Expenses:OfficeSupplies, debit: "30.00"}
+  - {account: Expenses:Rent, debit: "70.00"}
+  - {account: Assets:Bank, credit: null}
+---
+One payment for two expenses; the bank side is left to fill.
+-- book/journals/2026-03/fund-sell.md --
+---
+schema_version: 1
+date: 2026-03-25
+payee: Example Broker
+status: draft
+lines:
+  - {account: Assets:Bank, debit: "1200.00"}
+  - {account: Assets:Fund, credit: null, quantity: 15, unit: FUND}
+---
+Sold 15 units for 1200.00: all of the first lot and 5 of the second.
+-- want/fill-preview.json --
+{
+  "allocations": [],
+  "applied": false,
+  "balanced": [
+    2
+  ],
+  "changed": true,
+  "completion": "journal.balance",
+  "description": {
+    "en": "Fill one missing monetary amount from the recorded balancing postings.",
+    "ja": "記録済みの明細から、未入力の金額を1件補完します。"
+  },
+  "overlay": "journal-balance@2026.11.2",
+  "path": "journals/2026-03/fill.md",
+  "primitive": "balance",
+  "primitiveVersion": 1,
+  "proposal": "---\nschema_version: 1\ndate: 2026-03-20\npayee: Example Store\nstatus: draft\nlines:\n  - {account: 'Expenses:OfficeSupplies', debit: 30.00}\n  - {account: 'Expenses:Rent', debit: 70.00}\n  - {account: 'Assets:Bank', credit: 100.00}\n---\nOne payment for two expenses; the bank side is left to fill.\n",
+  "revision": "90a76260aa784c20b60d77146b545ede54e3e2b90e93144b125b8e9d113da63b"
+}
+-- want/fill.md --
+---
+schema_version: 1
+date: 2026-03-20
+payee: Example Store
+status: draft
+lines:
+  - {account: 'Expenses:OfficeSupplies', debit: 30.00}
+  - {account: 'Expenses:Rent', debit: 70.00}
+  - {account: 'Assets:Bank', credit: 100.00}
+---
+One payment for two expenses; the bank side is left to fill.
+-- want/fund-sell-preview.json --
+{
+  "allocations": [
+    {
+      "account": "Assets:Fund",
+      "cost": "2000.00",
+      "line": 1,
+      "lots": [
+        {
+          "cost": "1000.00",
+          "lot": "2026/journals/2026-01/fund-buy-1.md/0",
+          "quantity": "10"
+        },
+        {
+          "cost": "1000.00",
+          "lot": "2026/journals/2026-02/fund-buy-2.md/0",
+          "quantity": "5"
+        }
+      ],
+      "method": "fifo",
+      "quantity": "15",
+      "unit": "FUND"
+    }
+  ],
+  "applied": false,
+  "balanced": [
+    2
+  ],
+  "changed": true,
+  "completion": "inventory.complete",
+  "description": {
+    "en": "Complete disposal costs and gain/loss from recorded quantities and settlement amounts. FIFO is the default.",
+    "ja": "記録済みの数量と決済額から売却原価と損益を補完します。既定の配分方法は先入先出法です。"
+  },
+  "overlay": "inventory-disposal@2026.11.3",
+  "params": {
+    "gain_account": "Income:Gain"
+  },
+  "path": "journals/2026-03/fund-sell.md",
+  "primitive": "inventory",
+  "primitiveVersion": 1,
+  "proposal": "---\nschema_version: 1\ndate: 2026-03-25\npayee: Example Broker\nstatus: draft\nlines:\n  - {account: 'Assets:Bank', debit: 1200.00}\n  - {account: 'Assets:Fund', credit: 2000.00, quantity: 15, unit: FUND}\n  - account: Income:Gain\n    debit: 800.00\n---\nSold 15 units for 1200.00: all of the first lot and 5 of the second.\n",
+  "revision": "b39dc2a0b06d1f936551606d281099df89b25141f591d1d67464eb3253034c33"
+}
+-- want/fund-sell.md --
+---
+schema_version: 1
+date: 2026-03-25
+payee: Example Broker
+status: draft
+lines:
+  - {account: 'Assets:Bank', debit: 1200.00}
+  - {account: 'Assets:Fund', credit: 2000.00, quantity: 15, unit: FUND}
+  - account: Income:Gain
+    debit: 800.00
+---
+Sold 15 units for 1200.00: all of the first lot and 5 of the second.
+-- want/validate.json --
+{
+  "assets": 0,
+  "book": "book",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 6,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 0,
+        "id": "balanced",
+        "of": 5,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "accounts",
+        "of": 12,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 0,
+        "id": "months",
+        "of": 5,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 6,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 12,
+    "packages": [],
+    "reproduced": []
+  },
+  "errors": 0,
+  "hints": 0,
+  "issues": [],
+  "journals": 5,
+  "notes": 0,
+  "ok": true,
+  "warnings": 0
+}
+-- want/pl-with-drafts.json --
+{
+  "currency": "USD",
+  "currencyScale": 2,
+  "expenses": [
+    {
+      "account": "Expenses:Rent",
+      "credits": "0.00",
+      "debits": "70.00",
+      "net": "70.00",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:OfficeSupplies",
+      "credits": "0.00",
+      "debits": "30.00",
+      "net": "30.00",
+      "section": "operating",
+      "type": "expense"
+    }
+  ],
+  "from": "2026-01-01",
+  "income": [
+    {
+      "account": "Income:Gain",
+      "credits": "0.00",
+      "debits": "800.00",
+      "net": "-800.00",
+      "section": "non_operating",
+      "type": "income"
+    }
+  ],
+  "lines": [
+    {
+      "amount": "0.00",
+      "id": "gross_profit",
+      "kind": "subtotal",
+      "label": {
+        "en": "Gross profit",
+        "ja": "売上総利益"
+      }
+    },
+    {
+      "accounts": [
+        "Expenses:Rent",
+        "Expenses:OfficeSupplies"
+      ],
+      "amount": "100.00",
+      "id": "operating",
+      "kind": "section",
+      "label": {
+        "en": "Operating expenses",
+        "ja": "販売費及び一般管理費"
+      },
+      "type": "expense"
+    },
+    {
+      "amount": "-100.00",
+      "id": "operating_profit",
+      "kind": "subtotal",
+      "label": {
+        "en": "Operating profit",
+        "ja": "営業利益"
+      }
+    },
+    {
+      "accounts": [
+        "Income:Gain"
+      ],
+      "amount": "-800.00",
+      "id": "non_operating+extraordinary",
+      "kind": "section",
+      "label": {
+        "en": "Other income",
+        "ja": "その他の収益"
+      },
+      "type": "income"
+    },
+    {
+      "amount": "-900.00",
+      "id": "profit_before_tax",
+      "kind": "subtotal",
+      "label": {
+        "en": "Profit before tax",
+        "ja": "税引前当期純利益"
+      }
+    },
+    {
+      "amount": "-900.00",
+      "id": "net_income",
+      "kind": "subtotal",
+      "label": {
+        "en": "Net income",
+        "ja": "当期純利益"
+      }
+    }
+  ],
+  "net": "-900.00",
+  "selection": {
+    "draftSourcesIncluded": true,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [
+      {
+        "account": "Assets:Fund",
+        "method": "fifo",
+        "unit": "FUND"
+      }
+    ],
+    "mode": "comparison",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "totalExpense": "100.00",
+  "totalIncome": "-800.00"
+}
+-- want/bs-with-drafts.json --
+{
+  "asOf": "2026-12-31",
+  "assets": [
+    {
+      "account": "Assets:Bank",
+      "credits": "3100.00",
+      "debits": "11200.00",
+      "net": "8100.00",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Fund",
+      "credits": "2000.00",
+      "debits": "3000.00",
+      "net": "1000.00",
+      "section": "current",
+      "type": "asset"
+    }
+  ],
+  "balanced": true,
+  "currency": "USD",
+  "currencyScale": 2,
+  "currentEarnings": "-900.00",
+  "equity": [
+    {
+      "account": "Equity:Owner",
+      "credits": "10000.00",
+      "debits": "0.00",
+      "net": "10000.00",
+      "type": "equity"
+    }
+  ],
+  "liabilities": [],
+  "lines": {
+    "assets": [
+      {
+        "accounts": [
+          "Assets:Bank",
+          "Assets:Fund"
+        ],
+        "amount": "9100.00",
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current assets",
+          "ja": "流動資産"
+        }
+      }
+    ],
+    "liabilities": []
+  },
+  "selection": {
+    "draftSourcesIncluded": true,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [
+      {
+        "account": "Assets:Fund",
+        "method": "fifo",
+        "unit": "FUND"
+      }
+    ],
+    "mode": "comparison",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "totalAssets": "9100.00",
+  "totalEquity": "10000.00",
+  "totalLiabilities": "0.00"
+}

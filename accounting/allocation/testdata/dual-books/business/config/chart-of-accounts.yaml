@@ -1,0 +1,8 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Liabilities:PersonalClearing, type: liability}
+  - {path: Equity:Opening, type: equity}
+  - {path: Equity:OwnerDrawings, type: equity}
+  - {path: Expenses:Rent, type: expense}
+  - {path: Income:Other, type: income}

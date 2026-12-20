@@ -1,0 +1,72 @@
+id: salary
+output: figures
+description:
+  en: Prepare posted RSU salary from complete local journals for the declared self-assessment profile. Requires a full calendar year, valid journal structure and matching unique vesting evidence. No separate salary deduction or tax amount is computed.
+  ja: 確認済みの条件（確定申告で納税するRSU）について、ローカルの帳簿の全仕訳から、記帳済みのRSU給与を暦年で集計します。暦年1年分の期間、正しい仕訳構造、重複がなく両明細で一致する権利確定の根拠が必要です。給与所得控除や税額は計算しません。
+params:
+  - {name: income_account, type: string, doc: The exact dedicated RSU salary account configured in book.jp_rsu.}
+  - {name: from, type: string, doc: Calendar tax-year start YYYY-01-01.}
+  - {name: to, type: string, doc: Same calendar tax-year end YYYY-12-31.}
+let:
+  guard: >-
+    rsu_require(rsu_scope(book) && income_account == book.jp_rsu.income_account
+      && from == string(book.fiscal_year) + '-01-01' && to == string(book.fiscal_year) + '-12-31')
+  snapshot: ledger_snapshot_v1(journals, date(from), date(to))
+  receipts: >-
+    snapshot.entries.filter(j, j.lines.exists(l, has(l.jp_rsu))
+      || (!('opening-balance' in j.tags) && j.lines.exists(l, l.account == income_account)))
+  checked: >-
+    rsu_require(receipts.all(j, rsu_vest_valid(book, j))
+      && receipts.all(j, receipts.filter(other,
+        rsu_event(book, other).event_id == rsu_event(book, j).event_id).size() == 1))
+result: >-
+  {'period_from': from, 'period_to': to, 'income_category': 'salary',
+   'additional_salary_receipts': sum(receipts.map(j, rsu_salary(book, j))) + guard + checked,
+   'by_payer': sums(journals, ['account', 'jp_rsu.payer'], date(from), date(to)).rows
+     .filter(r, r.keys[0] == income_account).map(r, {'payer': r.keys[1], 'salary': r.credit}),
+   'japan_withholding': 0, 'included_in_salary_statement': false,
+   'inputs_sha256': snapshot.inputs_sha256,
+   'records': receipts.map(j, rsu_recorded_form(book, j)
+     ? {'source': j.path, 'event_id': rsu_event(book, j).event_id,
+       'grant_id': has(rsu_event(book, j).grant_id) ? rsu_event(book, j).grant_id : '',
+       'payer': rsu_event(book, j).payer,
+       'recognition_date': has(rsu_event(book, j).recognition_date) ? rsu_event(book, j).recognition_date : rsu_day(j.date),
+       'valuation_source': rsu_event(book, j).valuation_source,
+       'gross_receipts': rsu_salary(book, j)}
+     : {'source': j.path, 'event_id': j.lines[0].jp_rsu.event_id,
+       'grant_id': j.lines[0].jp_rsu.grant_id, 'payer': j.lines[0].jp_rsu.payer,
+       'recognition_date': j.lines[0].jp_rsu.recognition_date,
+       'valuation_source': j.lines[0].jp_rsu.valuation_source,
+       'gross_receipts': rsu_gross(j.lines[0].jp_rsu)})}
+report:
+  title: {en: RSU salary, ja: RSU の給与収入}
+  sections:
+    - title: {en: Period, ja: 期間}
+      figures:
+        - {key: period_from, label: {en: Period start, ja: 期間の開始日}, kind: date}
+        - {key: period_to, label: {en: Period end, ja: 期間の終了日}, kind: date}
+        - {key: income_category, label: {en: Income category, ja: 所得区分}, kind: text, values: {salary: {en: Salary income, ja: 給与所得}}}
+    - title: {en: Salary, ja: 給与}
+      figures:
+        - {key: additional_salary_receipts, label: {en: RSU salary not on a salary statement, ja: 源泉徴収票に含まれない RSU の給与収入}, kind: amount}
+        - key: by_payer
+          label: {en: By payer, ja: 支払者別}
+          kind: rows
+          columns:
+            - {key: payer, label: {en: Payer, ja: 支払者}, kind: text}
+            - {key: salary, label: {en: Salary, ja: 給与収入}, kind: amount}
+        - {key: japan_withholding, label: {en: Japanese withholding, ja: 日本の源泉徴収税額}, kind: amount}
+        - {key: included_in_salary_statement, label: {en: Included in a salary statement, ja: 源泉徴収票への算入}, kind: text, values: {'true': {en: 'Yes', ja: あり}, 'false': {en: 'No', ja: なし}}}
+        - key: records
+          label: {en: Each vest, ja: 権利確定ごとの内訳}
+          kind: rows
+          columns:
+            - {key: recognition_date, label: {en: Recognized, ja: 収入の日}, kind: date}
+            - {key: source, label: {en: Entry, ja: 仕訳}, kind: journal}
+            - {key: payer, label: {en: Payer, ja: 支払者}, kind: text}
+            - {key: grant_id, label: {en: Grant, ja: 付与}, kind: text}
+            - {key: event_id, label: {en: Event, ja: イベント}, kind: text}
+            - {key: valuation_source, label: {en: Valuation source, ja: 評価の根拠}, kind: text}
+            - {key: gross_receipts, label: {en: Salary, ja: 給与収入}, kind: amount}
+  inputs:
+    income_account: {setting: book.jp_rsu.income_account}

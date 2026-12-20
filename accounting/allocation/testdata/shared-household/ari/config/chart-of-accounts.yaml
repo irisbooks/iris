@@ -1,0 +1,9 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Assets:RefundableDeposit, type: asset}
+  - {path: Assets:KeiReceivable, type: asset}
+  - {path: Liabilities:KeiPayable, type: liability}
+  - {path: Equity:Opening, type: equity}
+  - {path: Expenses:MoveOut, type: expense}
+  - {path: Income:Other, type: income}

@@ -1,0 +1,17 @@
+# Asset excerpt; a tiny manual declining-plus-tail table, not a statutory schedule
+name: Small machine
+acquisition_date: 2026-01-01
+acquisition_cost: 800
+method: declining_balance
+useful_life_months: 4
+salvage_value: 0
+schedule:
+  - {period: 2026-01, amount: 400}
+  - {period: 2026-02, amount: 200}
+  - {period: 2026-03, amount: 100}
+  - {period: 2026-04, amount: 100}
+views: # NEW / WHY: apply a different interpretation to the same asset
+  view: management # NEW / WHY: management uses the core straight-line calculation
+  method: straight_line # REUSED / WHY: choose another calculation
+  schedule: null # REUSED / WHY: clear the authoritative table from the other inputs
+  schedule_source: null # REUSED / WHY: clear any corresponding inherited provenance

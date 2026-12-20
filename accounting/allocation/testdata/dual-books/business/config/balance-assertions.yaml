@@ -1,0 +1,34 @@
+schema_version: 1
+assertions:
+  - id: bank-before-settlement
+    date: 2026-01-19
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 20000
+    evidence: {path: raw/bank.csv, sha: sha256:4761952343aef58a30932fe18ea6fa781708b29d82d743ed5fe05585376735ca, locator: L2}
+  - id: clearing-before-settlement
+    date: 2026-01-19
+    account: Liabilities:PersonalClearing
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 2500
+    evidence: {path: raw/clearing.csv, sha: sha256:9b897886ed87d2577d0da24e3ce1ded387e5f4cf26e29f369f2432c353fc03de, locator: L2}
+  - id: bank-close
+    date: 2026-01-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 12500
+    evidence: {path: raw/bank.csv, sha: sha256:4761952343aef58a30932fe18ea6fa781708b29d82d743ed5fe05585376735ca, locator: L4}
+  - id: clearing-close
+    date: 2026-01-31
+    account: Liabilities:PersonalClearing
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/clearing.csv, sha: sha256:9b897886ed87d2577d0da24e3ce1ded387e5f4cf26e29f369f2432c353fc03de, locator: L3}

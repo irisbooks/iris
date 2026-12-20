@@ -1,0 +1,279 @@
+# A book with mistakes in it: what validate reports, how reports refuse, and
+# the exit codes iris documents (1 when it finds errors or refuses, 2 for a
+# usage mistake).
+
+exits 1 iris validate --json book
+cmp stdout want/validate.json
+
+# A journal that can't be read stops the reports.
+exits 1 iris report tb --as-of 2026-12-31 --json book
+cmp stderr want/tb-refused.txt
+
+# With the unreadable files gone, validate still reports the rest, and a
+# posted entry that doesn't balance stops the reports too.
+rm book/journals/2026-02/bad-yaml.md book/journals/2026-02/too-many-decimals.md
+exits 1 iris validate --json book
+cmp stdout want/validate-readable.json
+exits 1 iris report tb --as-of 2026-12-31 --json book
+cmp stderr want/tb-unbalanced.txt
+
+exits 2 iris validate --nosuch book
+stderr 'flag provided but not defined: -nosuch'
+exits 2 iris nosuchcommand
+stderr 'nosuchcommand'
+
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000002
+name: Golden Broken
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Cash', type: asset, section: current, cash: true}
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Expenses:OfficeSupplies', type: expense, section: operating}
+-- book/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "1000.00"}
+  - {account: Equity:Owner, credit: "1000.00"}
+---
+Opening capital.
+-- book/journals/2026-02/unbalanced.md --
+---
+schema_version: 1
+date: 2026-02-03
+payee: Example Store
+status: posted
+lines:
+  - {account: Expenses:OfficeSupplies, debit: "50.00"}
+  - {account: Assets:Bank, credit: "40.00"}
+---
+A typo in one amount.
+-- book/journals/2026-02/unknown-account.md --
+---
+schema_version: 1
+date: 2026-02-04
+payee: Example Cafe
+status: posted
+lines:
+  - {account: Expenses:Meals, debit: "12.00"}
+  - {account: Assets:Cash, credit: "12.00"}
+---
+An account the chart doesn't have.
+-- book/journals/2026-02/wrong-month.md --
+---
+schema_version: 1
+date: 2026-03-09
+payee: Example Store
+status: posted
+lines:
+  - {account: Expenses:OfficeSupplies, debit: "9.00"}
+  - {account: Assets:Bank, credit: "9.00"}
+---
+Filed under February, dated in March.
+-- book/journals/2026-02/too-many-decimals.md --
+---
+schema_version: 1
+date: 2026-02-09
+payee: Example Store
+status: posted
+lines:
+  - {account: Expenses:OfficeSupplies, debit: "1.005"}
+  - {account: Assets:Bank, credit: "1.005"}
+---
+More decimal places than USD has.
+-- book/journals/2026-02/bad-yaml.md --
+---
+schema_version: 1
+date: 2026-02-10
+lines: [
+---
+Frontmatter that isn't YAML.
+-- want/validate.json --
+{
+  "assets": 0,
+  "book": "book",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 4,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 1,
+        "id": "balanced",
+        "of": 6,
+        "unit": "entries"
+      },
+      {
+        "failing": 1,
+        "id": "accounts",
+        "of": 8,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 1,
+        "id": "months",
+        "of": 6,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 4,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 8,
+    "packages": [],
+    "reproduced": []
+  },
+  "errors": 4,
+  "hints": 1,
+  "issues": [
+    {
+      "code": "journal.parse-error",
+      "file": "journals/2026-02/bad-yaml.md",
+      "message": "cannot parse journal: yaml: line 3: did not find expected node content",
+      "severity": "error"
+    },
+    {
+      "code": "journal.parse-error",
+      "file": "journals/2026-02/too-many-decimals.md",
+      "message": "cannot parse journal: lines[0].debit: amount \"1.005\": 3 fractional digit(s) exceeds scale=2",
+      "severity": "error"
+    },
+    {
+      "code": "line.imbalance",
+      "file": "journals/2026-02/unbalanced.md",
+      "message": "double-entry imbalance: debits=50.00, credits=40.00 (diff=10.00)",
+      "severity": "error"
+    },
+    {
+      "code": "account.not-in-chart",
+      "file": "journals/2026-02/unknown-account.md",
+      "message": "account \"Expenses:Meals\" not found in chart",
+      "severity": "error"
+    },
+    {
+      "code": "path-month-mismatch",
+      "file": "journals/2026-02/wrong-month.md",
+      "message": "date 2026-03-09 does not match its folder journals/2026-02/; move the file to journals/2026-03/ or change the date",
+      "severity": "warning"
+    },
+    {
+      "code": "account.no-section-unlisted",
+      "file": "config/chart-of-accounts.yaml",
+      "message": "account Expenses:Meals is not in the chart and no listed parent has a section, so the statements show it as unclassified, outside the subtotals — add it or a parent account to config/chart-of-accounts.yaml with section:",
+      "severity": "hint"
+    }
+  ],
+  "journals": 6,
+  "notes": 0,
+  "ok": false,
+  "warnings": 1
+}
+-- want/tb-refused.txt --
+iris report tb: journals/2026-02/bad-yaml.md: yaml: line 3: did not find expected node content
+-- want/validate-readable.json --
+{
+  "assets": 0,
+  "book": "book",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 4,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 1,
+        "id": "balanced",
+        "of": 4,
+        "unit": "entries"
+      },
+      {
+        "failing": 1,
+        "id": "accounts",
+        "of": 8,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 1,
+        "id": "months",
+        "of": 4,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 4,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 8,
+    "packages": [],
+    "reproduced": []
+  },
+  "errors": 2,
+  "hints": 1,
+  "issues": [
+    {
+      "code": "line.imbalance",
+      "file": "journals/2026-02/unbalanced.md",
+      "message": "double-entry imbalance: debits=50.00, credits=40.00 (diff=10.00)",
+      "severity": "error"
+    },
+    {
+      "code": "account.not-in-chart",
+      "file": "journals/2026-02/unknown-account.md",
+      "message": "account \"Expenses:Meals\" not found in chart",
+      "severity": "error"
+    },
+    {
+      "code": "path-month-mismatch",
+      "file": "journals/2026-02/wrong-month.md",
+      "message": "date 2026-03-09 does not match its folder journals/2026-02/; move the file to journals/2026-03/ or change the date",
+      "severity": "warning"
+    },
+    {
+      "code": "account.no-section-unlisted",
+      "file": "config/chart-of-accounts.yaml",
+      "message": "account Expenses:Meals is not in the chart and no listed parent has a section, so the statements show it as unclassified, outside the subtotals — add it or a parent account to config/chart-of-accounts.yaml with section:",
+      "severity": "hint"
+    }
+  ],
+  "journals": 4,
+  "notes": 0,
+  "ok": false,
+  "warnings": 1
+}
+-- want/tb-unbalanced.txt --
+iris report tb: view "": journals/2026-02/unbalanced.md: lines: double-entry imbalance: debits=5000, credits=4000 (diff=1000)

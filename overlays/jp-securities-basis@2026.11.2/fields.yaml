@@ -1,0 +1,6 @@
+fields:
+  book.jp_securities_basis:
+    type: map
+    description:
+      en: Confirm ordinary listed shares, complete own-account scope, capitalized acquisition costs, account mappings and commodities.
+      ja: 通常の上場株式であること、本人名義の対象口座をすべて含むこと、取得時費用を資産計上することを確認し、勘定科目と銘柄を指定します。

@@ -1,0 +1,8 @@
+# Asset excerpt; placement example only, not a completed tax configuration
+acquisition_cost: 180000
+method: straight_line
+useful_life_months: 36
+salvage_value: 0
+views: # NEW / WHY: isolate the regional choice to its applicable view
+  view: tax # NEW / WHY: the core treats this as an arbitrary declared name
+  toku_rei: ikkatsu_3yr # REUSED / WHY: an existing JP root concern field

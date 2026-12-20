@@ -1,0 +1,46 @@
+# Rebuild every release's oss binaries from its tag on a GitHub-hosted runner
+# and compare them with the checksums the release signed (.github/rebuild.sh),
+# so anyone can see that they were built from this source. It holds no
+# secrets and only reads.
+name: release-rebuild
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild, like v1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install pinned minisign
+        run: .github/signing/install-minisign.sh
+      # The release ad-hoc signs the darwin binaries with this rcodesign.
+      - name: Install pinned rcodesign
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --retry-all-errors -o rcodesign.tar.gz \
+            https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  rcodesign.tar.gz" | sha256sum -c -
+          tar xzf rcodesign.tar.gz apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign
+          echo "$RUNNER_TEMP/apple-codesign-0.29.0-x86_64-unknown-linux-musl" >>"$GITHUB_PATH"
+      - name: Rebuild and compare
+        run: .github/rebuild.sh "$TAG"

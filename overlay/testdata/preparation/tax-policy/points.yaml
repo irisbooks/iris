@@ -1,0 +1,20 @@
+points:
+  - id: tax-policy.purchase-classification
+    version: 1
+    stage: classify
+    target: line
+    field: line.tax.category
+    inputs: [book.consumption_tax.status, line.source_tax_code]
+    cardinality: single
+    required: true
+    when: "'book.consumption_tax.status' in inputs && inputs['book.consumption_tax.status'] == 'taxable' && 'line.source_tax_code' in inputs"
+  - id: tax-policy.included-tax
+    version: 1
+    stage: calculate
+    target: line
+    field: line.tax.amount
+    inputs: [book.consumption_tax.status, book.consumption_tax.accounting, line.tax.category, line.tax.rate, line.debit, line.credit]
+    after: [tax-policy.purchase-classification]
+    cardinality: single
+    required: true
+    when: "'book.consumption_tax.status' in inputs && inputs['book.consumption_tax.status'] == 'taxable' && 'book.consumption_tax.accounting' in inputs && inputs['book.consumption_tax.accounting'] == 'tax_included' && 'line.tax.category' in inputs && inputs['line.tax.category'] == 'taxable_purchase'"

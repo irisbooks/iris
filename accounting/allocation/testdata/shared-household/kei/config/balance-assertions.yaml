@@ -1,0 +1,82 @@
+schema_version: 1
+assertions:
+  - id: bank-1
+    date: 2026-05-02
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 100000
+    evidence: {path: raw/bank.csv, sha: sha256:65ab5b6ac6855cbf45468e768f3c1fee2159f5c1c87e7fc639794f51812cb72a, locator: L3}
+  - id: bank-2
+    date: 2026-05-04
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 80000
+    evidence: {path: raw/bank.csv, sha: sha256:65ab5b6ac6855cbf45468e768f3c1fee2159f5c1c87e7fc639794f51812cb72a, locator: L4}
+  - id: bank-3
+    date: 2026-12-29
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 80000
+    evidence: {path: raw/bank.csv, sha: sha256:65ab5b6ac6855cbf45468e768f3c1fee2159f5c1c87e7fc639794f51812cb72a, locator: L5}
+  - id: bank-4
+    date: 2026-12-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 98000
+    evidence: {path: raw/bank.csv, sha: sha256:65ab5b6ac6855cbf45468e768f3c1fee2159f5c1c87e7fc639794f51812cb72a, locator: L6}
+  - id: clearing-1
+    date: 2026-05-02
+    account: Liabilities:AriPayable
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 20000
+    evidence: {path: raw/clearing.csv, sha: sha256:d706684a55fef706d90fccd801c20103a6934d3806762b496c930bbcbe650ca3, locator: L2}
+  - id: clearing-2
+    date: 2026-05-04
+    account: Liabilities:AriPayable
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/clearing.csv, sha: sha256:d706684a55fef706d90fccd801c20103a6934d3806762b496c930bbcbe650ca3, locator: L3}
+  - id: clearing-3
+    date: 2026-12-29
+    account: Assets:AriReceivable
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 18000
+    evidence: {path: raw/clearing.csv, sha: sha256:d706684a55fef706d90fccd801c20103a6934d3806762b496c930bbcbe650ca3, locator: L4}
+  - id: clearing-4
+    date: 2026-12-31
+    account: Assets:AriReceivable
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/clearing.csv, sha: sha256:d706684a55fef706d90fccd801c20103a6934d3806762b496c930bbcbe650ca3, locator: L5}
+  - id: deposit-held
+    date: 2026-05-02
+    account: Assets:RefundableDeposit
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 20000
+    evidence: {path: raw/deposit.csv, sha: sha256:ff42a498245398959e2a1497a6a0a118c506edf588ec7ef73c3578a17d849e43, locator: L2}
+  - id: deposit-returned
+    date: 2026-12-29
+    account: Assets:RefundableDeposit
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 0
+    evidence: {path: raw/deposit.csv, sha: sha256:ff42a498245398959e2a1497a6a0a118c506edf588ec7ef73c3578a17d849e43, locator: L3}

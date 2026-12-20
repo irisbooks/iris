@@ -1,0 +1,8 @@
+# 表示名と保存値を分け、型と候補値を検証・発見の共通定義にします。
+fields:
+  line.sales.channel:
+    type: string
+    description: {en: Sales channel, ja: 販売チャネル}
+    enum:
+      - {value: online, label: {en: Online, ja: オンライン}}
+      - {value: store, label: {en: Store, ja: 店舗}}

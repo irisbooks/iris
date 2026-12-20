@@ -1,0 +1,51 @@
+# 定率法 — the two-phase declining-balance schedule.
+#
+# Structure lives here; the rates are params the LLM reads from 別表第十
+# for the asset's useful life and records verbatim (the 200% table for
+# acquisitions from 2012-04, the 250% table for 2007-04〜2012-03 — an
+# asset keeps the table it was acquired under). Annual rows: one per
+# fiscal year, dated the fiscal year's last month.
+id: teiritsu
+output: schedule
+description:
+  en: >-
+    JP 定率法 depreciation schedule: declining at 償却率 until the annual
+    charge falls below the 償却保証額 (取得価額 × 保証率), then a fixed
+    改定取得価額 × 改定償却率 for the remaining years, ending on the 備忘価額.
+    Pass the three rates exactly as 別表第十 prints them for the asset's
+    useful life. Writes annual rows, one per fiscal year.
+  # One line: folding (>-) turns each line break into a space, which Japanese
+  # text must not have.
+  ja: "定率法の償却表: 償却額が償却保証額(取得価額 × 保証率)を下回るまで償却率で償却し、以降は改定取得価額 × 改定償却率の定額で備忘価額まで償却します。3つの率は別表第十の値をそのまま渡してください。年度ごとに1行を書き出します。"
+params:
+  - {name: cost, type: int, doc: "取得価額 in integer minor units (yen)"}
+  - {name: life, type: int, doc: "耐用年数 in years"}
+  - {name: rate, type: double, doc: "償却率 as published, e.g. 0.250"}
+  - {name: guarantee, type: double, doc: "保証率 as published, e.g. 0.07909"}
+  - {name: revised, type: double, doc: "改定償却率 as published, e.g. 0.334"}
+  - {name: start, type: month, doc: "Month of the first row (YYYY-MM): the first fiscal year-end after acquisition"}
+  - {name: salvage, type: int, default: 1, doc: "備忘価額 the table ends on"}
+steps:
+  # 償却率 years: keep rows while the year's charge is at or above the
+  # 償却保証額. The comparison is against the exact guarantee amount.
+  - id: head
+    call: declining_table
+    with:
+      basis: cost
+      rate_bp: int(rate * 10000.0 + 0.5)
+      periods: life
+      salvage: 0
+      start: start
+      step_months: 12
+    while: double(row.amount) >= double(cost) * guarantee
+  # 改定償却率 years: a fixed charge of 改定取得価額 × 改定償却率 (fractions
+  # of a yen dropped) until the 備忘価額.
+  - id: tail
+    call: flat_table
+    with:
+      basis: cost - sum(head.map(r, r.amount))
+      amount_per_row: (cost - sum(head.map(r, r.amount))) * int(revised * 10000.0 + 0.5) / 10000
+      salvage: salvage
+      start: month_add(head[size(head) - 1].period, 12)
+      step_months: 12
+result: head + tail

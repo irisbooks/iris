@@ -1,0 +1,5 @@
+id: jp-tax-classification
+version: 2026.11.1
+requires_bindings: 5
+region: JP
+description: Validate Japanese consumption-tax settings and line classifications, and propose each account's configured default category. No calculation or tax amount proposal.

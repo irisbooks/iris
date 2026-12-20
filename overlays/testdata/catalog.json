@@ -1,0 +1,624 @@
+{
+  "schema": 1,
+  "serial": 3,
+  "issued": "2026-11-30T06:16:37Z",
+  "packages": [
+    {
+      "pin": "inventory-disposal@2026.10.1",
+      "requires_bindings": 5,
+      "bundle_sha256": "687752c808467fa8fff0cb49663b709a2a59e711f6576b544827272b1fb60955",
+      "bundle_bytes": 3632,
+      "title": {
+        "en": "Complete disposal cost and gain/loss",
+        "ja": "売却原価と損益を補完する"
+      },
+      "summary": {
+        "en": "Proposes disposal cost and gain/loss from recorded quantities, settlement, fees and acquisition history. FIFO is the default cost allocation method.",
+        "ja": "記録した数量、決済額、手数料、取得履歴から、売却原価と損益を提案します。原価の配分方法は、既定で先入先出法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "inventory-disposal@2026.11.1",
+      "requires_bindings": 5,
+      "bundle_sha256": "b476369ef1e4f2fa4f7bebe20944cc603dc1da0348b6ae9234bc9f7013e402b6",
+      "bundle_bytes": 3633,
+      "title": {
+        "en": "Complete disposal cost and gain/loss",
+        "ja": "売却原価と損益を補完する"
+      },
+      "summary": {
+        "en": "Proposes disposal cost and gain/loss from recorded quantities, settlement, fees and acquisition history. FIFO is the default cost allocation method.",
+        "ja": "記録した数量、決済額、手数料、取得履歴から、売却原価と損益を提案します。原価の配分方法は、既定で先入先出法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "inventory-disposal@2026.11.2",
+      "requires_bindings": 7,
+      "bundle_sha256": "0f3c11b3fe387c35801c7637b316e50a8b638304e36184b848689d20288f4d56",
+      "bundle_bytes": 3965,
+      "title": {
+        "en": "Complete disposal cost and gain/loss",
+        "ja": "売却原価と損益を補完する"
+      },
+      "summary": {
+        "en": "Proposes disposal cost and gain/loss from recorded quantities, settlement, fees and acquisition history. FIFO is the default cost allocation method.",
+        "ja": "記録した数量、決済額、手数料、取得履歴から、売却原価と損益を提案します。原価の配分方法は、既定で先入先出法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "journal-balance@2026.10.1",
+      "requires_bindings": 5,
+      "bundle_sha256": "5c0c03efb5e69dc8d5270fa4833417db63e11beb5e6efa64e0b140e9f39da243",
+      "bundle_bytes": 2988,
+      "title": {
+        "en": "Complete one missing journal amount",
+        "ja": "仕訳の未入力金額を補完する"
+      },
+      "summary": {
+        "en": "Fills exactly one missing monetary amount so the recorded journal balances. Use null for the amount to calculate in an existing draft.",
+        "ja": "既存の下書き仕訳で、貸借が一致するよう未入力の金額を1件補完します。計算したい金額に null を指定します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "journal-balance@2026.11.1",
+      "requires_bindings": 5,
+      "bundle_sha256": "7095f94ce6f5b3ebf8cde672311477637d309755b62b7e1138fbe4c26b3a37b2",
+      "bundle_bytes": 2971,
+      "title": {
+        "en": "Complete one missing journal amount",
+        "ja": "仕訳の未入力金額を補完する"
+      },
+      "summary": {
+        "en": "Fills exactly one missing monetary amount so the recorded journal balances. Use null for the amount to calculate in an existing draft.",
+        "ja": "既存の下書き仕訳で、貸借が一致するよう未入力の金額を1件補完します。計算したい金額に null を指定します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-declining-balance@2026.10.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "72cb780f0a9f830a28e23d7547813b62a51a15faadc404fb7d2666e3c1a3cda1",
+      "bundle_bytes": 5018,
+      "title": {
+        "en": "Calculate a declining-balance schedule",
+        "ja": "定率法の償却表を計算する"
+      },
+      "summary": {
+        "en": "Calculates annual depreciation rows using explicit declining, guarantee and revised rates, including the transition to the revised rate.",
+        "ja": "償却率、保証率、改定償却率を指定し、年度ごとの償却額を計算します。改定償却率への切り替えも含みます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-declining-balance@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "67b0747d76dc4f43a3aa6e8dc1200c8c57f174925a7ead0ec18b8816042273af",
+      "bundle_bytes": 5088,
+      "title": {
+        "en": "Calculate a declining-balance schedule",
+        "ja": "定率法の償却表を計算する"
+      },
+      "summary": {
+        "en": "Calculates annual depreciation rows using explicit declining, guarantee and revised rates, including the transition to the revised rate.",
+        "ja": "償却率、保証率、改定償却率を指定し、年度ごとの償却額を計算します。改定償却率への切り替えも含みます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-declining-balance@2026.11.2",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "6677eccf947d15ddb4444222d80a9a15f27e615dd37556618f2a9ad9cccc62ec",
+      "bundle_bytes": 4814,
+      "title": {
+        "en": "Calculate a declining-balance schedule",
+        "ja": "定率法の償却表を計算する"
+      },
+      "summary": {
+        "en": "Calculates annual depreciation rows using explicit declining, guarantee and revised rates, including the transition to the revised rate.",
+        "ja": "償却率、保証率、改定償却率を指定し、年度ごとの償却額を計算します。改定償却率への切り替えも含みます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-foreign-currency@2026.10.2",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "8bf828815c2f64ac47a8cf95da8cc989d9aa665f2ea06cfed739dd31cd7f6e34",
+      "bundle_bytes": 9122,
+      "title": {
+        "en": "jp-foreign-currency",
+        "ja": "jp-foreign-currency"
+      },
+      "summary": {
+        "en": "Unreleased 2026.10.2 source candidate, requires Iris bindings 6.",
+        "ja": "未公開の2026.10.2候補版です。bindings 6に対応するエンジンが必要です。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-foreign-currency@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "6ead799425d2234308b114a0687e17fb1f764a489fb1b3cb348bcbc37a17eba7",
+      "bundle_bytes": 9599,
+      "title": {
+        "en": "Track ordinary USD cash realization",
+        "ja": "通常のドル現金の為替差損益を計算する"
+      },
+      "summary": {
+        "en": "Keeps the historical JPY basis of ordinary USD cash, including share-sale proceeds, through own-account transfers, and calculates realized currency gains separately from share gains and salary. Uses an explicitly confirmed moving-average pool.",
+        "ja": "株式の売却代金を含む通常のドル現金について、本人名義口座間の移動を通じて円建ての 取得費を引き継ぎ、実現した為替差損益を株式の譲渡損益や給与と分けて計算します。 取得費には、明示的に確認した移動平均法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-foreign-currency@2026.11.2",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "dd5447fcdac1883029556500bb37b6266c8616325c062bd40bbfdbcc485c8025",
+      "bundle_bytes": 10501,
+      "title": {
+        "en": "Track ordinary USD cash realization",
+        "ja": "通常の米ドル現預金の為替差損益を計算する"
+      },
+      "summary": {
+        "en": "Keeps the historical JPY basis of ordinary USD cash, including share-sale proceeds, through own-account transfers, and calculates realized currency gains separately from share gains and salary. Uses an explicitly confirmed moving-average pool.",
+        "ja": "通常の米ドル現預金（株式の売却代金を含む）について、実現した為替差損益を計算します。本人名義口座間でドルを移しても、円建ての取得費はそのまま引き継ぎます。為替差損益は、株式の譲渡損益や給与とは分けて計算します。取得費の計算には、利用者が確認した移動平均法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-foreign-currency@2026.11.3",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "8ef69e9d8e4752cee151501ee2832dd844380a73433321736739e519b1184b0f",
+      "bundle_bytes": 11366,
+      "title": {
+        "en": "Track ordinary USD cash realization",
+        "ja": "通常の米ドル現預金の為替差損益を計算する"
+      },
+      "summary": {
+        "en": "Keeps the historical JPY basis of ordinary USD cash, including share-sale proceeds, through own-account transfers, and calculates realized currency gains separately from share gains and salary. Uses an explicitly confirmed moving-average pool.",
+        "ja": "通常の米ドル現預金（株式の売却代金を含む）について、実現した為替差損益を計算します。本人名義口座間でドルを移しても、円建ての取得費はそのまま引き継ぎます。為替差損益は、株式の譲渡損益や給与とは分けて計算します。取得費の計算には、利用者が確認した移動平均法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-foreign-currency@2026.11.4",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "5c90d3541bd11ccdae5707a2ae0a27d6644ed759d4eef63656ab347f3643cde1",
+      "bundle_bytes": 11865,
+      "title": {
+        "en": "Track ordinary USD cash realization",
+        "ja": "通常の米ドル現預金の為替差損益を計算する"
+      },
+      "summary": {
+        "en": "Keeps the historical JPY basis of ordinary USD cash, including share-sale proceeds, through own-account transfers, and calculates realized currency gains separately from share gains and salary. Uses an explicitly confirmed moving-average pool.",
+        "ja": "通常の米ドル現預金（株式の売却代金を含む）について、実現した為替差損益を計算します。本人名義口座間でドルを移しても、円建ての取得費はそのまま引き継ぎます。為替差損益は、株式の譲渡損益や給与とは分けて計算します。取得費の計算には、利用者が確認した移動平均法を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-foreign-currency@2026.11.5",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "207c0acf0c811fd348be25dfe8ed62fa2cee2aae693025df4015374944a641cc",
+      "bundle_bytes": 11602,
+      "title": {
+        "en": "Track ordinary USD cash realization",
+        "ja": "通常の米ドル現預金の為替差損益を計算する"
+      },
+      "summary": {
+        "en": "Keeps the historical JPY basis of ordinary USD cash, including share-sale proceeds, through own-account transfers, and calculates realized currency gains separately from share gains and salary. Uses a moving-average pool.",
+        "ja": "通常の米ドル現預金（株式の売却代金を含む）について、実現した為替差損益を計算します。本人名義口座間でドルを移しても、円建ての取得費はそのまま引き継ぎます。為替差損益は、株式の譲渡損益や給与とは分けて計算します。取得費は移動平均法で計算します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.10.2",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "f8f07e6631c216f38a6a5ad403c27ecc8b310ca052bee2e866308d2ff9a3ab40",
+      "bundle_bytes": 19928,
+      "title": {
+        "en": "jp-rsu",
+        "ja": "jp-rsu"
+      },
+      "summary": {
+        "en": "Unreleased 2026.10.2 source candidate requiring bindings 6. Qualification uses the published signed stable engine pinned in .github/engine.txt.",
+        "ja": "bindings 6を必要とする未公開の2026.10.2ソース候補版です。 適合確認には.github/engine.txtに固定した公開済み・署名済みの安定版を使います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "31f34418b1c68b645726417db0c3f363a0476f72e6d737ec42029a373d804942",
+      "bundle_bytes": 20086,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSUの権利確定と追加の給与収入を記帳する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "整数株数の円換算を正確に計算し、株式の借方と給与の貸方を同時に補完します。 対応する権利確定の根拠を検証し、完全なローカル台帳から追加給与収入を暦年で集計します。 確認済みの円換算額は引き続き使えます。完全なvaluation入力がある場合は、 同じ金額をgross_jpyに重ねて記録する必要はありません。端数処理を明示し、 計算はOverlay内の非公開関数で行います。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.11.2",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "18e49d2b7a68789f4e45965fabced4e56d4a8eec2a528e13338f7ee1634d3828",
+      "bundle_bytes": 21901,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSUの権利確定と追加の給与収入を記帳する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "権利確定した株式（整数株）の円換算額を正確に計算し、仕訳の株式側の借方金額と給与側の貸方金額を同時に補完します。両方の明細に記録した権利確定の根拠が一致することを検証し、ローカルの帳簿にある全仕訳から、追加の給与収入を暦年で集計します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.11.3",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "75a1ec532f173923890eb475a069eb5fe0124c2edfe4f141893ccfa1d80cd2ce",
+      "bundle_bytes": 28263,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSUの権利確定と追加の給与収入を記帳する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "権利確定した株式（整数株）の円換算額を正確に計算し、仕訳の株式側の借方金額と給与側の貸方金額を同時に補完します。両方の明細に記録した権利確定の根拠が一致することを検証し、ローカルの帳簿にある全仕訳から、追加の給与収入を暦年で集計します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.11.4",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "f8ec77603426c3ac3b722c3a41918e1941957547798a9a01cd6f2a6ef4bc682b",
+      "bundle_bytes": 28910,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSUの権利確定と追加の給与収入を記帳する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "権利確定した株式（整数株）の円換算額を正確に計算し、仕訳の株式側の借方金額と給与側の貸方金額を同時に補完します。両方の明細に記録した権利確定の根拠が一致することを検証し、ローカルの帳簿にある全仕訳から、追加の給与収入を暦年で集計します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.11.5",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "35046bb5ca730757f662bcbb5ed71dc4010ac5cf3efed3905cd75f0cc3f4f67a",
+      "bundle_bytes": 29407,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSUの権利確定と追加の給与収入を記帳する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "権利確定した株式（整数株）の円換算額を正確に計算し、仕訳の株式側の借方金額と給与側の貸方金額を同時に補完します。両方の明細に記録した権利確定の根拠が一致することを検証し、ローカルの帳簿にある全仕訳から、追加の給与収入を暦年で集計します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-rsu@2026.11.6",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "a449fd3d5e93580f718ddddbf09355ee309c70b6ab7d1cf2af36934b37fd826c",
+      "bundle_bytes": 29054,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSUの権利確定と追加の給与収入を記帳する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "権利確定した株式（整数株）の円換算額を正確に計算し、仕訳の株式側の借方金額と給与側の貸方金額を同時に補完します。両方の明細に記録した権利確定の根拠が一致することを検証し、ローカルの帳簿にある全仕訳から、追加の給与収入を暦年で集計します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-securities-basis@2026.10.2",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "61bfe72c53098920f02ef8a820a347e4fdb12c53217553c6313fd1540d50ee20",
+      "bundle_bytes": 9086,
+      "title": {
+        "en": "jp-securities-basis",
+        "ja": "jp-securities-basis"
+      },
+      "summary": {
+        "en": "Unreleased 2026.10.2 source candidate, requires Iris bindings 6.",
+        "ja": "未公開の2026.10.2候補版です。bindings 6に対応するエンジンが必要です。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-securities-basis@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "47f8deb6ec4a70f83247c14a9adeca4ab82a5d805c85fcbbc506b70f436ace44",
+      "bundle_bytes": 9557,
+      "title": {
+        "en": "Prepare Japanese listed-share basis",
+        "ja": "上場株式の取得費を計算する"
+      },
+      "summary": {
+        "en": "Pools ordinary purchases and vested RSU shares of the same declared commodity across the declared own accounts. Completes the recorded carrying cost of a disposal and calculates the statutory rounded unit cost and remaining basis, which are kept separate from the carrying value.",
+        "ja": "同じ銘柄の通常購入とRSUで取得した株式を、指定した本人名義口座の全体で集計します。 売却時の帳簿価額を補完し、端数処理後の1株当たり取得価額と残存取得費を計算します。 帳簿価額と税務上の取得費は別々に保持します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-securities-basis@2026.11.2",
+      "region": "JP",
+      "requires_bindings": 6,
+      "bundle_sha256": "a3b4a34eb0cf487c60afa64d4f597f3d9d818aa9aaf835b9735fb27fa87a14a1",
+      "bundle_bytes": 10450,
+      "title": {
+        "en": "Prepare Japanese listed-share basis",
+        "ja": "上場株式の取得費を計算する"
+      },
+      "summary": {
+        "en": "Pools ordinary purchases and vested RSU shares of the same declared commodity across the declared own accounts. Completes the recorded carrying cost of a disposal and calculates the statutory rounded unit cost and remaining basis, which are kept separate from the carrying value.",
+        "ja": "同じ銘柄の通常購入とRSUで取得した株式を、指定した本人名義口座の全体で集計します。 売却時の帳簿価額を補完し、端数処理後の1株当たり取得価額と残存取得費を計算します。 帳簿価額と税務上の取得費は別々に保持します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-securities-basis@2026.11.3",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "69d77b108f46ad77595148d014c8e1bbf79470c1f9b0dd4ec5bcd2329608cc6c",
+      "bundle_bytes": 11203,
+      "title": {
+        "en": "Prepare Japanese listed-share basis",
+        "ja": "上場株式の取得費を計算する"
+      },
+      "summary": {
+        "en": "Pools ordinary purchases and vested RSU shares of the same declared commodity across the declared own accounts. Completes the recorded carrying cost of a disposal and calculates the statutory rounded unit cost and remaining basis, which are kept separate from the carrying value.",
+        "ja": "同じ銘柄の通常購入とRSUで取得した株式を、指定した本人名義口座の全体で集計します。 売却時の帳簿価額を補完し、端数処理後の1株当たり取得価額と残存取得費を計算します。 帳簿価額と税務上の取得費は別々に保持します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-securities-basis@2026.11.4",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "5d64db437da3ae2778b1e442461c3935ec9b1959ab71066e9847ac216b2138c8",
+      "bundle_bytes": 11772,
+      "title": {
+        "en": "Prepare Japanese listed-share basis",
+        "ja": "上場株式の取得費を計算する"
+      },
+      "summary": {
+        "en": "Pools ordinary purchases and vested RSU shares of the same declared commodity across the declared own accounts. Completes the recorded carrying cost of a disposal and calculates the statutory rounded unit cost and remaining basis, which are kept separate from the carrying value.",
+        "ja": "同じ銘柄の通常購入とRSUで取得した株式を、指定した本人名義口座の全体で集計します。 売却時の帳簿価額を補完し、端数処理後の1株当たり取得価額と残存取得費を計算します。 帳簿価額と税務上の取得費は別々に保持します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-securities-basis@2026.11.5",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "672a6d1de79cfb69e94932ac6ee607c47dd61fc05a7e6d01e96fdcee3836887b",
+      "bundle_bytes": 11608,
+      "title": {
+        "en": "Prepare Japanese listed-share basis",
+        "ja": "上場株式の取得費を計算する"
+      },
+      "summary": {
+        "en": "Pools ordinary purchases and vested RSU shares of the same declared commodity across the declared own accounts. Completes the recorded carrying cost of a disposal and calculates the statutory rounded unit cost and remaining basis, which are kept separate from the carrying value.",
+        "ja": "同じ銘柄の通常購入とRSUで取得した株式を、指定した本人名義口座の全体で集計します。 売却時の帳簿価額を補完し、端数処理後の1株当たり取得価額と残存取得費を計算します。 帳簿価額と税務上の取得費は別々に保持します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-small-asset-deduction@2026.10.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "04db3da91d62fbb7491da55cedf0ca613e001af2fe2b5505de98ec797ca7fb6e",
+      "bundle_bytes": 7169,
+      "title": {
+        "en": "Check the small-asset deduction",
+        "ja": "少額減価償却資産の特例を検証する"
+      },
+      "summary": {
+        "en": "Checks recorded small-business immediate deduction against acquisition-date cost limits and the annual cap across the Book. The asset uses method: expensed and toku_rei: shoutoku_300k after eligibility has been confirmed.",
+        "ja": "少額減価償却資産の特例について、取得日に応じた金額基準と帳簿全体の年間限度額を検証します。適用要件を確認した資産に method: expensed と toku_rei: shoutoku_300k を指定します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-small-asset-deduction@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "1bf8bdd8aec0679b83033620306f223b9046032423106d7f63f0c1fce3f048b3",
+      "bundle_bytes": 7216,
+      "title": {
+        "en": "Check the small-asset deduction",
+        "ja": "少額減価償却資産の特例を検証する"
+      },
+      "summary": {
+        "en": "Checks recorded small-business immediate deduction against acquisition-date cost limits and the annual cap across the Book. The asset uses method: expensed and toku_rei: shoutoku_300k after eligibility has been confirmed.",
+        "ja": "少額減価償却資産の特例について、取得日に応じた金額基準と帳簿全体の年間限度額を検証します。適用要件を確認した資産に method: expensed と toku_rei: shoutoku_300k を指定します。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-amount@2026.10.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.10.1"
+        ]
+      },
+      "bundle_sha256": "255340089a22447d3de5a7b40a551cf6e410958e5a35eceb43259c07e0dc4395",
+      "bundle_bytes": 5249,
+      "title": {
+        "en": "Propose a missing consumption-tax amount",
+        "ja": "未入力の消費税額を提案する"
+      },
+      "summary": {
+        "en": "Proposes a missing line.tax.amount on a classified tax-exclusive journal line. It calculates net amount × rate / 100 and truncates fractional yen.",
+        "ja": "税抜で記録した課税明細の line.tax.amount が未入力の場合に、税額を提案します。税抜金額に税率を掛け、1円未満を切り捨てます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-amount@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.10.1"
+        ]
+      },
+      "bundle_sha256": "5ac1b07f95d03c2b00ad705698a71b83593fcdaca8c13a2d428343dfe321f3b7",
+      "bundle_bytes": 5254,
+      "title": {
+        "en": "Propose a missing consumption-tax amount",
+        "ja": "未入力の消費税額を提案する"
+      },
+      "summary": {
+        "en": "Proposes a missing line.tax.amount on a classified tax-exclusive journal line. It calculates net amount × rate / 100 and truncates fractional yen.",
+        "ja": "税抜で記録した課税明細の line.tax.amount が未入力の場合に、税額を提案します。税抜金額に税率を掛け、1円未満を切り捨てます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-classification@2026.10.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "36cdcb9017024c434b4e84b14a508740f1de316f65f77ad9382c48f1724c05da",
+      "bundle_bytes": 7317,
+      "title": {
+        "en": "Check consumption-tax classifications",
+        "ja": "消費税の設定と税区分を検証する"
+      },
+      "summary": {
+        "en": "Checks recorded Japanese consumption-tax settings and journal line tax blocks, including category, rate and simplified-taxation business class.",
+        "ja": "日本の消費税について、帳簿の設定と仕訳明細の税情報を検証します。税区分、税率、簡易課税の事業区分が対象です。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-classification@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "40aff7f8414800e5094a1f39768390bd6dc61f5e2d9437cab2472c7e04377539",
+      "bundle_bytes": 9007,
+      "title": {
+        "en": "Check consumption-tax classifications",
+        "ja": "消費税の設定と税区分を検証する"
+      },
+      "summary": {
+        "en": "Checks recorded Japanese consumption-tax settings and journal line tax blocks, including category, rate and simplified-taxation business class.",
+        "ja": "日本の消費税について、帳簿の設定と仕訳明細の税情報を検証します。税区分、税率、簡易課税の事業区分が対象です。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-filing@2026.10.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.10.1"
+        ]
+      },
+      "bundle_sha256": "33b62352801fa4fceec33a29515fc4a913588fb65f2a0ad35df31d242a17aa5b",
+      "bundle_bytes": 11401,
+      "title": {
+        "en": "Calculate consumption-tax supporting figures",
+        "ja": "消費税の計算資料を作る"
+      },
+      "summary": {
+        "en": "Calculates supporting figures from posted, classified journal lines using either general or simplified taxation. Preview a recipe, then explicitly save the reviewed result under filings/ with its calculation provenance.",
+        "ja": "転記済みの仕訳の税情報から、本則課税または簡易課税の計算資料を作ります。まず計算結果を確認し、保存先を指定すると filings/ に計算条件とともに記録できます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-filing@2026.11.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.10.1"
+        ]
+      },
+      "bundle_sha256": "50390a3c141ed894f3ca905dc0e529d00a6bd14028341449e04056d159f8ce05",
+      "bundle_bytes": 11360,
+      "title": {
+        "en": "Calculate consumption-tax supporting figures",
+        "ja": "消費税の計算資料を作る"
+      },
+      "summary": {
+        "en": "Calculates supporting figures from posted, classified journal lines using either general or simplified taxation. Preview a recipe, then explicitly save the reviewed result under filings/ with its calculation provenance.",
+        "ja": "記帳済みの仕訳の税情報から、本則課税または簡易課税の計算資料を作ります。まず計算結果を確認します。確認した結果は、明示的に保存を指定すると、計算条件とともに filings/ に記録できます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-filing@2026.11.2",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.10.1"
+        ]
+      },
+      "bundle_sha256": "9de37f07ffc02fa379d0745e06789e958c8b7d775f817b3fc1e311e51557d1b8",
+      "bundle_bytes": 12259,
+      "title": {
+        "en": "Calculate consumption-tax supporting figures",
+        "ja": "消費税の計算資料を作る"
+      },
+      "summary": {
+        "en": "Calculates supporting figures from posted, classified journal lines using either general or simplified taxation. Preview a recipe, then explicitly save the reviewed result under filings/ with its calculation provenance.",
+        "ja": "記帳済みの仕訳の税情報から、本則課税または簡易課税の計算資料を作ります。まず計算結果を確認します。確認した結果は、明示的に保存を指定すると、計算条件とともに filings/ に記録できます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-filing@2026.11.3",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.10.1"
+        ]
+      },
+      "bundle_sha256": "e531c5012891ee2cec85da1e23ec8bab0f36810589462a2f43b0da9f6116a160",
+      "bundle_bytes": 11880,
+      "title": {
+        "en": "Calculate consumption-tax supporting figures",
+        "ja": "消費税の計算資料を作る"
+      },
+      "summary": {
+        "en": "Calculates supporting figures from posted, classified journal lines using either general or simplified taxation. Preview a recipe, then explicitly save the reviewed result under filings/ with its calculation provenance.",
+        "ja": "記帳済みの仕訳の税情報から、本則課税または簡易課税の計算資料を作ります。まず計算結果を確認します。確認した結果は、明示的に保存を指定すると、計算条件とともに filings/ に記録できます。"
+      },
+      "withdrawn": false
+    }
+  ]
+}

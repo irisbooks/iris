@@ -1,0 +1,6 @@
+date,description,outflow,inflow,balance
+2026-01-01,Opening,0,0,200000
+2026-05-01,Landlord deposit,60000,0,140000
+2026-05-03,Kei reimbursement,0,20000,160000
+2026-12-28,Landlord refund,0,54000,214000
+2026-12-30,Kei refund payout,18000,0,196000

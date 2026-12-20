@@ -1,0 +1,56 @@
+# Scenario: Emily's first expense.
+#
+# Emily is a freelance software engineer in Japan. She's just decided to
+# keep her own books with iris instead of a spreadsheet. She opens a fresh
+# book, records her first business purchase — a USB-C cable she bought from
+# Amazon for ¥5,000 out of her bank account — checks that the book is valid,
+# and exports the CSVs her accountant asked for.
+#
+# This is the file-mode golden path: init → record → validate → export.
+
+# Emily creates her book. iris scaffolds the skeleton (chart of accounts,
+# the LLM guide, README) so she's ready to record entries immediately.
+exec iris init --name GoldenPath --region JP --currency JPY book
+exists book/config/book.yaml
+exists book/config/chart-of-accounts.yaml
+exists book/CLAUDE.md
+exists book/README.md
+exists book/AGENTS.md
+
+# She records the cable purchase as a journal entry: ¥5,000 to supplies
+# expense (消耗品費), paid from her bank deposit (普通預金). In iris the
+# entry is just a markdown file she drops into the month's folder.
+mkdir book/journals/2026-04
+cp cable_purchase.md book/journals/2026-04/j001.md
+
+# Before trusting the numbers, Emily validates the book. The entry balances
+# against the default JP-ja chart, so iris reports it clean.
+exec iris validate book
+
+# Her accountant wants the standard CSVs. Emily exports them.
+exec iris export --out export book
+exists export/journals.csv
+exists export/trial-balance.csv
+
+# The purchase touched two accounts, so iris writes one ledger per account.
+exists 'export/ledger-費用-消耗品費.csv'
+exists 'export/ledger-資産-普通預金.csv'
+
+# And the trial balance reflects the ¥5,000 on both sides — a debit to
+# supplies, a credit to the bank — proving the entry was booked correctly.
+grep '費用:消耗品費,5000,,5000' export/trial-balance.csv
+grep '資産:普通預金,,5000,-5000' export/trial-balance.csv
+
+-- cable_purchase.md --
+---
+schema_version: 1
+date: 2026-04-16
+payee: Amazon
+status: posted
+lines:
+  - account: 費用:消耗品費
+    debit: 5000
+  - account: 資産:普通預金
+    credit: 5000
+---
+USB-C cable.

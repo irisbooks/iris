@@ -1,0 +1,10 @@
+id: journal.balance
+call: postings
+when: "!journal.lines.exists(l, l.unit != '' && l.side == 'credit')"
+with: >-
+  journal.lines.exists(l, has(l.jp_rsu))
+  ? rsu_proposal(book, journal, ledger_snapshot_v1(journals, date(string(book.fiscal_year) + '-01-01'), date(string(book.fiscal_year) + '-12-31')))
+  : {'amounts': []}
+description:
+  en: Propose gross vesting amounts from checked Overlay valuation facts; ordinary journals retain balancing completion.
+  ja: Overlayで検証した評価記録から権利確定額を提案します。通常の仕訳では貸借の補完を行います。

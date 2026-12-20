@@ -1,0 +1,18 @@
+# journals/2027/01/01-opening.md — continuing the combined example
+date: 2027-01-01
+status: draft
+tags: [opening-balance]
+lines:
+  - {account: 資産:普通預金, debit: 740000}
+  - {account: 資産:有価証券:SBI, debit: 250000, quantity: 15, unit: FUND-A}
+  - {account: 資産:備品, debit: 1080000}
+  - {account: 資産:減価償却累計額, credit: 360000}
+  - {account: 資本:元入金, credit: 1710000}
+views: # NEW / WHY: each retained view needs a coherent opening ledger
+  view: tax # NEW / WHY: carry this view's own prior closing state
+  lines: # REUSED / WHY: reconcile inventory, accumulation and equity together
+    - {account: 資産:普通預金, debit: 740000}
+    - {account: 資産:有価証券:SBI, debit: 225000, quantity: 15, unit: FUND-A}
+    - {account: 資産:備品, debit: 1080000}
+    - {account: 資産:減価償却累計額, credit: 216000}
+    - {account: 資本:元入金, credit: 1829000}

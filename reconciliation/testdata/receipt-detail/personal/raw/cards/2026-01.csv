@@ -1,0 +1,7 @@
+date,description,charge,payment,balance
+2026-01-01,Opening,0,0,0
+2026-01-07,Synthetic Market,12000,0,12000
+2026-01-15,"Sofa delivery
+order S-15",60000,0,72000
+2026-01-19,Synthetic Rail,8000,0,80000
+2026-01-31,Closing balance,0,0,80000

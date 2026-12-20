@@ -1,0 +1,11 @@
+# Journal excerpt; the same financial content has separate acceptance contexts
+date: 2026-12-31
+status: draft
+lines:
+  - account: 費用:支払手数料
+    debit: 1000
+  - account: 資産:普通預金
+    credit: 1000
+views: # NEW / WHY: acceptance can differ by reporting purpose
+  view: tax # NEW / WHY: identify the separately approved view
+  status: posted # REUSED / WHY: only after approval binds this resolved content

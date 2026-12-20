@@ -1,0 +1,8 @@
+derivations:
+  - id: tax-policy.included-amount
+    target: line
+    point: tax-policy.included-tax
+    point_version: 1
+    when: 'true'
+    expr: "tax_of(inputs['line.debit'] + inputs['line.credit'], int(inputs['line.tax.rate']), true)"
+    message: {en: Propose the tax already included in the recorded gross amount.}

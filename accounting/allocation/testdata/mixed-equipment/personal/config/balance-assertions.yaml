@@ -1,0 +1,9 @@
+schema_version: 1
+assertions:
+  - id: bank-close
+    date: 2026-12-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    expected: 100000
+    evidence: {path: raw/bank.csv, sha: sha256:26879267c18283cb3d0c349d8e4320e0e51b8d86c548d1acc3c04caec44f8830, locator: L3}

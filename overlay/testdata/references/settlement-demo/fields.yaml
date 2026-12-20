@@ -1,0 +1,25 @@
+fields:
+  book.settlement_demo:
+    type: map
+    description:
+      en: Accounts and units this book settles through.
+      ja: この帳簿の決済に使う勘定科目と単位です。
+  book.settlement_demo.gain_account:
+    type: account
+    account_types: [income, expense]
+    when: has(book.settlement_demo) && type(book.settlement_demo) == map
+    required: true
+    description:
+      en: Where gains and losses on settlement are recorded.
+      ja: 決済の損益を記録する勘定科目です。
+  book.settlement_demo.cash_accounts:
+    type: accounts
+    account_types: [asset]
+    description:
+      en: Accounts the money arrives in.
+      ja: 入金先の勘定科目です。
+  book.settlement_demo.unit:
+    type: unit
+    description:
+      en: The unit sold.
+      ja: 販売する単位です。

@@ -1,0 +1,6 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Assets:Fund, type: asset}
+  - {path: Equity:Opening, type: equity}
+  - {path: Income:FundGain, type: income}

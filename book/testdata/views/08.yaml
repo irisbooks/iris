@@ -1,0 +1,24 @@
+# journals/2026/12/31-sale.md — draft candidate variants
+date: 2026-12-31
+status: draft
+lines:
+  - account: 資産:普通預金
+    debit: 120000
+  - account: 資産:有価証券:SBI
+    credit: 50000
+    quantity: 5
+    unit: FUND-A
+    lot: LOT#A # DOMAIN PROPOSAL / WHY: FIFO allocation for this result
+  - account: 収益:売却益
+    credit: 70000
+views: # NEW / WHY: retain a different result for the same source sale
+  view: tax # NEW / WHY: select moving average under this example's book policy
+  lines: # REUSED / WHY: replace all postings to preserve a balanced journal
+    - account: 資産:普通預金
+      debit: 120000
+    - account: 資産:有価証券:SBI
+      credit: 75000
+      quantity: 5
+      unit: FUND-A
+    - account: 収益:売却益
+      credit: 45000

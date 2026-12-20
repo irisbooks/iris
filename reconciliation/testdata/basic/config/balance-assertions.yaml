@@ -1,0 +1,13 @@
+schema_version: 1
+assertions:
+  - id: bank-jan31
+    date: 2026-01-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 990
+    evidence:
+      path: raw/statement.csv
+      sha: sha256:47413ca394cff9cf18438ee55b45076994c84426b511e06fe5daafc3d05847bd
+      locator: line 2 closing_balance

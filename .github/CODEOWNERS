@@ -1,0 +1,3 @@
+# A changed golden is a changed result, so the maintainer reviews it
+# (TESTING.md, "The golden contract").
+/cmd/iris/testdata/golden/ @hirosato

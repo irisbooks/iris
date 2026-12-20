@@ -1,0 +1,5 @@
+date,account,balance
+2026-05-02,Assets:KeiReceivable,20000
+2026-05-04,Assets:KeiReceivable,0
+2026-12-29,Liabilities:KeiPayable,18000
+2026-12-31,Liabilities:KeiPayable,0

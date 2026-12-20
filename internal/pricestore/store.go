@@ -1,0 +1,491 @@
+// Package pricestore stores user-scoped prices in calendar-year JSONL files.
+// Confirmed server facts and pending local edits are distinct; timestamps are
+// provenance, never conflict-resolution clocks. Price files stay outside books.
+package pricestore
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/irisbooks/iris/internal/userconfig"
+	"github.com/irisbooks/iris/jsonx"
+)
+
+const (
+	fileName = "prices.jsonl"
+	fileMode = 0o600
+	dirMode  = 0o700
+)
+const (
+	OriginLocal   = "local"
+	OriginServer  = "server"
+	originDiscard = "discard"
+)
+
+type Observation struct {
+	Unit         string    `json:"unit"`
+	Currency     string    `json:"currency"`
+	Date         string    `json:"date"`
+	ValueMicro   int64     `json:"valueMicro" amount:"micro,as=price"`
+	Source       string    `json:"source,omitempty"`
+	Origin       string    `json:"origin"`
+	RecordedAt   time.Time `json:"recordedAt"`
+	RecordedBy   string    `json:"recordedBy,omitempty"`
+	Revision     int64     `json:"revision,omitzero"`
+	BaseRevision int64     `json:"baseRevision,omitzero"`
+	EditID       string    `json:"editId,omitempty"`
+	ParentEditID string    `json:"parentEditId,omitempty"`
+	AckEditID    string    `json:"ackEditId,omitempty"`
+	Legacy       bool      `json:"legacy,omitzero"`
+}
+
+func (o Observation) key() string { return o.Unit + "\x00" + o.Currency + "\x00" + o.Date }
+func same(a, b Observation) bool  { return a.ValueMicro == b.ValueMicro && a.Source == b.Source }
+
+type Conflict struct {
+	Local  Observation `json:"local"`
+	Server Observation `json:"server"`
+}
+
+// FolderDir holds a parent folder's own settings and prices. It mirrors the user
+// level directory, so the same files mean the same thing at either level.
+const FolderDir = ".irisbooks"
+
+// Store paths point at the yearly directory, with the legacy file alongside it.
+type Store struct{ path, legacy string }
+
+func Open() (*Store, error) {
+	dir, err := userconfig.Dir()
+	if err != nil {
+		return nil, err
+	}
+	return OpenAt(filepath.Join(dir, fileName)), nil
+}
+func OpenAt(path string) *Store {
+	if strings.HasSuffix(path, ".jsonl") {
+		return &Store{path: strings.TrimSuffix(path, ".jsonl"), legacy: path}
+	}
+	return &Store{path: path, legacy: path + ".jsonl"}
+}
+func (s *Store) Path() string { return s.path }
+
+// OpenFolder is a parent folder's own price log. It travels with the folder and
+// never syncs: the server's price table is per user.
+func OpenFolder(parent string) *Store {
+	return OpenAt(filepath.Join(parent, FolderDir, "prices"))
+}
+
+// Exists says whether the log has been started. Reading one that hasn't would
+// create it, and a folder shouldn't change because someone looked at it.
+func (s *Store) Exists() bool {
+	_, err := os.Stat(s.path)
+	return err == nil
+}
+
+// Layer puts a folder's prices over the user's, one series at a time. A folder
+// that prices a unit owns that unit: a newer personal price mustn't leak into a
+// client's valuation. Units it doesn't price fall through to the user's log.
+func Layer(folder, user []Observation) []Observation {
+	series := func(o Observation) string { return o.Unit + "\x00" + o.Currency }
+	owned := map[string]bool{}
+	out := append([]Observation{}, folder...)
+	for _, o := range folder {
+		owned[series(o)] = true
+	}
+	for _, o := range user {
+		if !owned[series(o)] {
+			out = append(out, o)
+		}
+	}
+	sortObservations(out)
+	return out
+}
+func (s *Store) locked(fn func() error) error {
+	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
+		return err
+	}
+	unlock, err := lockFile(context.Background(), s.path+".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := s.migrate(); err != nil {
+		return err
+	}
+	return fn()
+}
+
+// A separate pass lock serializes syncs while allowing local captures during HTTP calls.
+func (s *Store) LockSync(ctx context.Context) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
+		return nil, err
+	}
+	return lockFile(ctx, s.path+".sync.lock")
+}
+func yearPath(root, date string) (string, error) {
+	d, err := time.Parse("2006-01-02", date)
+	if err != nil || d.Year() < 1 {
+		return "", fmt.Errorf("invalid price date %q", date)
+	}
+	return filepath.Join(root, fmt.Sprintf("%04d.jsonl", d.Year())), nil
+}
+func readLog(path string) ([]Observation, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	out := []Observation{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for line := 1; sc.Scan(); line++ {
+		raw := strings.TrimSpace(sc.Text())
+		if raw == "" {
+			continue
+		}
+		var o Observation
+		if err := jsonv2.Unmarshal([]byte(raw), &o); err != nil {
+			return nil, fmt.Errorf("pricestore: %s line %d: %w", path, line, err)
+		}
+		if _, err := yearPath(filepath.Dir(path), o.Date); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, sc.Err()
+}
+func validateObservation(o Observation) error {
+	if strings.TrimSpace(o.Unit) == "" || strings.TrimSpace(o.Currency) == "" || o.ValueMicro <= 0 || o.Revision < 0 || o.BaseRevision < 0 {
+		return errors.New("pricestore: unit, currency, positive price and non-negative revisions required")
+	}
+	_, err := yearPath("", o.Date)
+	return err
+}
+
+func appendLog(path string, o Observation) error {
+	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
+		return err
+	}
+	b, err := jsonx.Marshal(o)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		_ = f.Truncate(info.Size())
+		return err
+	}
+	return f.Sync()
+}
+
+// Migration writes into a temporary directory and publishes it once. A crash
+// before rename leaves the original authoritative; the legacy file is retained.
+func (s *Store) migrate() error {
+	if _, err := os.Stat(s.path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if _, err := os.Stat(s.legacy); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	obs, err := readLog(s.legacy)
+	if err != nil {
+		return err
+	}
+	// Preserve the old timestamp fold, then use append order for new captures.
+	sort.SliceStable(obs, func(i, j int) bool { return obs[i].RecordedAt.Before(obs[j].RecordedAt) })
+	tmp, err := os.MkdirTemp(filepath.Dir(s.path), ".prices-migrate-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	groups := map[string][]Observation{}
+	for i, o := range obs {
+		if o.Origin != OriginServer {
+			o.Origin, o.Legacy = OriginLocal, true
+			b, _ := jsonx.Marshal(o)
+			sum := sha256.Sum256(append(b, []byte(fmt.Sprint(i))...))
+			o.EditID = hex.EncodeToString(sum[:])
+		}
+		path, err := yearPath(tmp, o.Date)
+		if err != nil {
+			return err
+		}
+		groups[path] = append(groups[path], o)
+	}
+	for path, rows := range groups {
+		if err := appendMany(path, rows); err != nil {
+			return err
+		}
+	}
+	return os.Rename(tmp, s.path)
+}
+func (s *Store) years() ([]string, error) {
+	entries, err := os.ReadDir(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, e := range entries {
+		name := e.Name()
+		if len(name) == 10 && strings.HasSuffix(name, ".jsonl") && !e.IsDir() {
+			if _, err := time.Parse("2006", name[:4]); err != nil {
+				continue
+			}
+			out = append(out, filepath.Join(s.path, name))
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+func newEditID() (string, error) {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(id[:]), nil
+}
+
+func (s *Store) Append(o Observation) error {
+	return s.locked(func() error {
+		if err := validateObservation(o); err != nil {
+			return err
+		}
+		path, err := yearPath(s.path, o.Date)
+		if err != nil {
+			return err
+		}
+		if o.RecordedAt.IsZero() {
+			o.RecordedAt = time.Now().UTC()
+		}
+		if o.Origin == "" {
+			o.Origin = OriginLocal
+		}
+		if o.Origin == OriginLocal {
+			log, err := readLog(path)
+			if err != nil {
+				return err
+			}
+			c := foldCells(log)[o.key()]
+			if c.pending != nil {
+				o.BaseRevision, o.Legacy, o.ParentEditID = c.pending.BaseRevision, c.pending.Legacy, c.pending.EditID
+			} else if c.confirmed != nil {
+				o.BaseRevision = c.confirmed.Revision
+			}
+			o.EditID, err = newEditID()
+			if err != nil {
+				return err
+			}
+		}
+		return appendLog(path, o)
+	})
+}
+func (s *Store) Load() ([]Observation, error) {
+	var out []Observation
+	err := s.locked(func() error {
+		paths, err := s.years()
+		if err != nil {
+			return err
+		}
+		for _, path := range paths {
+			rows, err := readLog(path)
+			if err != nil {
+				return err
+			}
+			out = append(out, rows...)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Fold returns effective facts; a conflicted pending edit uses the confirmed fact.
+func Fold(obs []Observation) map[string]Observation {
+	out := map[string]Observation{}
+	for k, c := range foldCells(obs) {
+		if o := c.effective(); o != nil {
+			out[k] = *o
+		}
+	}
+	return out
+}
+func sortObservations(out []Observation) {
+	sort.Slice(out, func(i, j int) bool { return out[i].key() < out[j].key() })
+}
+
+// Read one year at a time, discarding raw events before moving to the next.
+func (s *Store) view(wantEffective, wantPending, wantConflicts bool, year int) (effective, pending []Observation, conflicts []Conflict, err error) {
+	err = s.locked(func() error {
+		paths, e := s.years()
+		if e != nil {
+			return e
+		}
+		for _, path := range paths {
+			if year != 0 && filepath.Base(path) != fmt.Sprintf("%04d.jsonl", year) {
+				continue
+			}
+			log, e := readLog(path)
+			if e != nil {
+				return e
+			}
+			for _, c := range foldCells(log) {
+				if o := c.effective(); wantEffective && o != nil {
+					effective = append(effective, *o)
+				}
+				if wantPending && c.pending != nil {
+					pending = append(pending, *c.pending)
+				}
+				if wantConflicts && c.conflicted() {
+					conflicts = append(conflicts, Conflict{Local: *c.pending, Server: *c.confirmed})
+				}
+			}
+		}
+		return nil
+	})
+	sortObservations(effective)
+	sortObservations(pending)
+	sort.Slice(conflicts, func(i, j int) bool { return conflicts[i].Local.key() < conflicts[j].Local.key() })
+	return
+}
+func (s *Store) Latest() ([]Observation, error) {
+	out, _, _, err := s.view(true, false, false, 0)
+	return out, err
+}
+func (s *Store) Pending() ([]Observation, error) {
+	_, out, _, err := s.view(false, true, false, 0)
+	return out, err
+}
+func (s *Store) Conflicts() ([]Conflict, error) {
+	_, _, out, err := s.view(false, false, true, 0)
+	return out, err
+}
+
+// ErrConflictChanged is a choice made on a conflict that has since changed:
+// resolved elsewhere, edited again here, or changed again in the cloud.
+var ErrConflictChanged = errors.New("price conflict changed; list conflicts again")
+
+// Resolve guards the displayed local edit and server revision against changes
+// while the user decides. Keeping local creates a new edit against that revision.
+func (s *Store) Resolve(unit, currency, date, choice string, revision int64, editID string) error {
+	return s.ResolveAll([]Resolution{{Unit: unit, Currency: currency, Date: date, Choice: choice, Revision: revision, EditID: editID}})
+}
+
+// Resolution is one choice on a listed conflict: "local" or "server", with the
+// server revision and local edit ID that were shown.
+type Resolution struct {
+	Unit, Currency, Date string
+	Choice               string
+	Revision             int64
+	EditID               string
+}
+
+// ResolveAll makes every choice or none. A choice on a conflict that changed,
+// or one named twice, refuses them all, so a choice made for many prices never
+// lands on some of them.
+func (s *Store) ResolveAll(choices []Resolution) error {
+	return s.locked(func() error {
+		type write struct {
+			path string
+			o    Observation
+		}
+		cells := map[string]map[string]cell{}
+		chosen := map[string]bool{}
+		writes := make([]write, 0, len(choices))
+		for _, r := range choices {
+			path, err := yearPath(s.path, r.Date)
+			if err != nil {
+				return err
+			}
+			if cells[path] == nil {
+				log, err := readLog(path)
+				if err != nil {
+					return err
+				}
+				cells[path] = foldCells(log)
+			}
+			key := (Observation{Unit: r.Unit, Currency: r.Currency, Date: r.Date}).key()
+			c := cells[path][key]
+			if chosen[key] || !c.conflicted() || c.confirmed.Revision != r.Revision || c.pending.EditID != r.EditID {
+				return ErrConflictChanged
+			}
+			chosen[key] = true
+			o := *c.pending
+			switch r.Choice {
+			case "server":
+				o.Origin, o.AckEditID = originDiscard, o.EditID
+			case "local":
+				o.BaseRevision, o.Legacy, o.RecordedAt = r.Revision, false, time.Now().UTC()
+				o.EditID, err = newEditID()
+				if err != nil {
+					return err
+				}
+			default:
+				return errors.New("choose local or server")
+			}
+			writes = append(writes, write{path, o})
+		}
+		for _, w := range writes {
+			if err := appendLog(w.path, w.o); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ReportPrices captures effective prices and conflicts under one read lock.
+func (s *Store) ReportPrices() ([]Observation, []Conflict, error) {
+	effective, _, conflicts, err := s.view(true, false, true, 0)
+	return effective, conflicts, err
+}
+
+// Files inventories only owned files without migrating or creating anything.
+// Uninstall dry runs must leave the legacy log and unknown neighbours untouched.
+func (s *Store) Files() ([]string, error) {
+	out := []string{s.legacy, s.path + ".lock", s.path + ".sync.lock", filepath.Join(s.path, "sync-state.json")}
+	years, err := s.years()
+	if err != nil {
+		return nil, err
+	}
+	return append(out, years...), nil
+}
+
+func (s *Store) ReportPricesYear(year int) ([]Observation, []Conflict, error) {
+	if year < 0 || year > 9999 {
+		return nil, nil, errors.New("year must be 1–9999")
+	}
+	effective, _, conflicts, err := s.view(true, false, true, year)
+	return effective, conflicts, err
+}
+func (s *Store) syncEdits() ([]Observation, []Conflict, error) {
+	_, pending, conflicts, err := s.view(false, true, true, 0)
+	return pending, conflicts, err
+}

@@ -1,0 +1,10 @@
+# Asset excerpt; remaining shared fields are as in example 1
+name: Laptop
+useful_life_months: 36
+depreciation_expense_account: 費用:減価償却費
+views: # NEW / WHY: several overrides use the same entry shape
+  - view: management # NEW / WHY: reference the selected purpose
+    name: Laptop — internal equipment register # REUSED / WHY: change the display label
+  - view: tax # NEW / WHY: reference the selected purpose
+    useful_life_months: 60 # REUSED / WHY: use a different life assumption
+    depreciation_expense_account: 費用:税務用償却費 # REUSED / WHY: use a view-specific account

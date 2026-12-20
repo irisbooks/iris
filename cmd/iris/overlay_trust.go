@@ -1,0 +1,317 @@
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/userconfig"
+	"github.com/irisbooks/iris/overlay"
+)
+
+// Trust for the book layer.
+//
+// A book's config/overlays/ may have been written by anyone with write
+// access — the user's LLM, a colleague, whoever shared the clone. Its
+// rules and recipes run on this machine, so the first time a CLI meets a
+// given version of it, it shows the content hash and the files and asks
+// once — the same posture as VS Code workspace trust. The answer is
+// recorded for this user, outside every book, keyed by the book folder's
+// real absolute path and the layer sha (a changed layer is a new sha and
+// asks again; a moved folder asks again). Nothing inside the book folder
+// counts as consent: a shared folder could carry any file its author wants.
+// Non-interactive callers (the MCP server, --json) never prompt: they use
+// the published overlay only and say why, until `iris overlay trust`
+// records the layer.
+const trustStoreName = "trusted-overlays"
+
+// trustRecordKey stands for this book's trust record in selection snapshots,
+// so a trust change between preview and apply changes the revision.
+const trustRecordKey = "user-config:" + trustStoreName
+
+// trustStoreOverride replaces the store's location in tests, which must
+// never write the developer's own trust record.
+var trustStoreOverride string
+
+// trustStorePath sits next to the CLI's credentials and config.
+func trustStorePath() (string, error) {
+	if trustStoreOverride != "" {
+		return trustStoreOverride, nil
+	}
+	dir, err := userconfig.Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, trustStoreName), nil
+}
+
+// trustBookKey is the folder's real absolute path: a record never follows a
+// copy, clone or symlink to another folder.
+func trustBookKey(bookPath string) (string, error) {
+	abs, err := filepath.Abs(bookPath)
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	if strings.ContainsAny(abs, "\t\r\n") {
+		return "", fmt.Errorf("book path %q contains a tab or line break; trust cannot be recorded for it", abs)
+	}
+	return abs, nil
+}
+
+// trustedOverlaySHAs lists the layer shas this user trusted for the book, one
+// per line.
+func trustedOverlaySHAs(bookPath string) string {
+	key, err := trustBookKey(bookPath)
+	if err != nil {
+		return ""
+	}
+	path, err := trustStorePath()
+	if err != nil {
+		return ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var out strings.Builder
+	for _, line := range strings.Split(string(b), "\n") {
+		if sha, p, ok := strings.Cut(line, "\t"); ok && sha != "" && p == key {
+			out.WriteString(sha + "\n")
+		}
+	}
+	return out.String()
+}
+
+func bookLayerPresent(bookPath string) bool {
+	_, err := os.Stat(filepath.Join(bookPath, filepath.FromSlash(book.DirOverlays), "overlay.yaml"))
+	return err == nil
+}
+
+// loadTrustedBookLayer merges the book layer onto published when it
+// exists, loads, and is trusted (or is trusted now, interactively).
+// Untrusted layers leave published behavior available with a warning. A trusted
+// layer that cannot load fails closed; dropping an active local policy would
+// substitute different behavior during an interrupted parent/pin transition.
+func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, interactive bool) (*overlay.Overlay, []book.Issue) {
+	if !bookLayerPresent(bookPath) {
+		return published, nil
+	}
+	manifest := book.DirOverlays + "/overlay.yaml"
+	merged, err := overlay.LoadBookLayer(os.DirFS(bookPath), book.DirOverlays, published)
+	if err != nil {
+		if sha, _, hashErr := overlay.RetainBookLayer(os.DirFS(bookPath)); hashErr == nil && isTrustedOverlay(bookPath, sha) {
+			return nil, []book.Issue{book.NewIssue("error", manifest, book.MsgOverlayBookLayerError, map[string]any{"err": err.Error()})}
+		}
+		return published, []book.Issue{book.NewIssue("warning", manifest, book.MsgOverlayBookLayerError,
+			map[string]any{"err": err.Error()})}
+	}
+	if isTrustedOverlay(bookPath, merged.BookSHA) {
+		return merged, nil
+	}
+	if interactive && promptTrustOverlay(bookPath, merged) {
+		if err := recordTrustedOverlay(bookPath, merged.BookSHA); err != nil {
+			fmt.Fprintf(os.Stderr, "iris: could not record trust: %v\n", err)
+		}
+		return merged, nil
+	}
+	return published, []book.Issue{book.NewIssue("warning", manifest, book.MsgOverlayBookLayerUntrusted,
+		map[string]any{"sha": merged.BookSHA})}
+}
+
+func isTrustedOverlay(bookPath, sha string) bool {
+	if sha == "" {
+		return false
+	}
+	for _, line := range strings.Split(trustedOverlaySHAs(bookPath), "\n") {
+		if line == sha {
+			return true
+		}
+	}
+	return false
+}
+
+func recordTrustedOverlay(bookPath, sha string) error {
+	if sha == "" || strings.ContainsAny(sha, " \t\r\n") {
+		return fmt.Errorf("invalid layer hash %q", sha)
+	}
+	if isTrustedOverlay(bookPath, sha) {
+		return nil
+	}
+	key, err := trustBookKey(bookPath)
+	if err != nil {
+		return err
+	}
+	p, err := trustStorePath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = fmt.Fprintf(f, "%s\t%s\n", sha, key)
+	return err
+}
+
+// forgetTrustedOverlay removes one record this process added, for rollback.
+func forgetTrustedOverlay(bookPath, sha string) error {
+	key, err := trustBookKey(bookPath)
+	if err != nil {
+		return err
+	}
+	p, err := trustStorePath()
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	var keep strings.Builder
+	for _, line := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
+		if line != "" && line != sha+"\t"+key {
+			keep.WriteString(line + "\n")
+		}
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, []byte(keep.String()), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// bookLayerFiles lists the layer's files, book-relative.
+func bookLayerFiles(bookPath, dir string) []string {
+	var out []string
+	root := filepath.Join(bookPath, filepath.FromSlash(dir))
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(bookPath, p)
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	return out
+}
+
+func describeBookLayer(w *os.File, bookPath string, merged *overlay.Overlay, dir string) {
+	if dir == book.DirOverlays {
+		fmt.Fprintf(w, "This book carries its own overlay layer (book:%s):\n", merged.BookSHA)
+	} else {
+		fmt.Fprintf(w, "Retained local overlay (book:%s), with original parents %s:\n", merged.BookSHA, merged.Pin())
+	}
+	for _, f := range bookLayerFiles(bookPath, dir) {
+		fmt.Fprintf(w, "  %s\n", f)
+	}
+	n := 0
+	for _, r := range merged.Rules {
+		if r.Layer == "book" {
+			n++
+		}
+	}
+	nr, nd := 0, 0
+	for _, r := range merged.Recipes {
+		if r.Layer == "book" {
+			nr++
+		}
+	}
+	for _, d := range merged.Derivations {
+		if d.Layer == "book" {
+			nd++
+		}
+	}
+	fmt.Fprintf(w, "  %d rule(s), %d recipe(s), %d derivation(s) on top of %s.\n", n, nr, nd, merged.Pin())
+	fmt.Fprintln(w, "  Its rules can refuse writes and its recipes can propose figures on this machine;")
+	fmt.Fprintln(w, "  they cannot read files, reach the network, or change the engine's own checks.")
+}
+
+func promptTrustOverlay(bookPath string, merged *overlay.Overlay) bool {
+	describeBookLayer(os.Stderr, bookPath, merged, book.DirOverlays)
+	fmt.Fprint(os.Stderr, "Trust it on this machine? [y/N] ")
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return true
+	}
+	return false
+}
+
+// cmdOverlayTrust records the current layer or an exact retained local source
+// as trusted, without a prompt. This is the explicit form for scripts and
+// MCP-only setups that never see a terminal.
+func cmdOverlayTrust(args []string) int {
+	const cmd = "iris overlay trust"
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	source := fs.String("source", "", "Exact retained book:HASH to trust for historical replay; selection unchanged")
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "Usage: %s [--source book:HASH] [book-path]\n", cmd)
+		fmt.Fprintln(fs.Output(), "Trust the current local layer, or one retained local definition and its original parents, on this machine.")
+		fmt.Fprintln(fs.Output(), "Does not activate packages, change book sources, or transfer trust to another machine.")
+	}
+	if err := parseBookFlags(fs, args, 0); err != nil {
+		return flagExitCode(err)
+	}
+	if fs.NArg() > 1 || *source != "" && !strings.HasPrefix(*source, "book:") {
+		fs.Usage()
+		return 2
+	}
+	bookPath, code := resolveBookPath(cmd, firstArg(fs), os.Stderr)
+	if code != 0 {
+		return code
+	}
+	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
+		return 1
+	}
+	dir := book.DirOverlays
+	var merged *overlay.Overlay
+	if *source != "" {
+		// Explicit trust may inspect only the requested retained identity. Its
+		// content hash and exact original parents must verify before recording it.
+		retained := bookOverlaySource(bookPath)
+		retained.TrustedLocal = func(sha string) bool { return *source == "book:"+sha }
+		merged, err = retained.Lookup(*source)
+		if err == nil && *source != "book:"+merged.BookSHA {
+			err = fmt.Errorf("retained local definition changed while checking; inspect it again")
+		}
+		if err == nil {
+			dir = filepath.ToSlash(filepath.Join(book.DirOverlayPackages, "local", merged.BookSHA, book.DirOverlays))
+		}
+	} else {
+		if !bookLayerPresent(bookPath) {
+			fmt.Fprintf(os.Stderr, "%s: this book has no %s/overlay.yaml\n", cmd, book.DirOverlays)
+			return 1
+		}
+		published, _ := publishedOverlay(bookPath, cfg)
+		merged, err = overlay.LoadBookLayer(os.DirFS(bookPath), book.DirOverlays, published)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
+		return 1
+	}
+	describeBookLayer(os.Stdout, bookPath, merged, dir)
+	if isTrustedOverlay(bookPath, merged.BookSHA) {
+		fmt.Println("Already trusted on this machine.")
+		return 0
+	}
+	if err := recordTrustedOverlay(bookPath, merged.BookSHA); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
+		return 1
+	}
+	fmt.Printf("Trusted: book:%s recorded for this folder on this machine.\n", merged.BookSHA)
+	return 0
+}

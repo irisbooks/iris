@@ -1,0 +1,15 @@
+# journals/2026/01/01-laptop-purchase.md — alternative recognition workflow
+date: 2026-01-01
+status: draft
+lines:
+  - account: 資産:備品
+    debit: 1080000
+  - account: 資産:普通預金
+    credit: 1080000
+views: # NEW / WHY: different recognition starts at acquisition
+  view: tax # NEW / WHY: identify the alternative treatment
+  lines: # REUSED / WHY: replace the purchase journal, preserving the single payment
+    - account: 費用:備品購入費
+      debit: 1080000
+    - account: 資産:普通預金
+      credit: 1080000

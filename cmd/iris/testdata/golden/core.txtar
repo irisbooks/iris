@@ -1,0 +1,2234 @@
+# The engine alone: a business book with no packages. Every command names its
+# dates, so nothing depends on the day the test runs. The draft (Invoice 002)
+# shows only where drafts are asked for.
+
+exits 0 iris validate --json book
+cmp stdout want/validate.json
+
+exits 0 iris report tb --as-of 2026-12-31 --json book
+cmp stdout want/tb.json
+
+exits 0 iris report pl --from 2026-01-01 --to 2026-12-31 --json book
+cmp stdout want/pl.json
+
+exits 0 iris report pl --include-drafts --from 2026-01-01 --to 2026-12-31 --json book
+cmp stdout want/pl-with-drafts.json
+
+exits 0 iris report bs --as-of 2026-12-31 --json book
+cmp stdout want/bs.json
+
+exits 0 iris report trend --from 2026-01-01 --to 2026-12-31 --json book
+cmp stdout want/trend.json
+
+exits 0 iris report cf --from 2026-01-01 --to 2026-12-31 --json book
+cmp stdout want/cf.json
+
+exits 0 iris report ledger --account Assets:Bank --from 2026-01-01 --as-of 2026-12-31 --json book
+cmp stdout want/ledger-bank.json
+
+exits 0 iris report sum --by account --from 2026-01-01 --to 2026-12-31 --json book
+cmp stdout want/sum-by-account.json
+
+exits 0 iris export --as-of 2026-12-31 --out book/export --json book
+cmp stdout want/export.json
+cmp book/export/journals.csv want/export/journals.csv
+cmp book/export/trial-balance.csv want/export/trial-balance.csv
+cmp book/export/ledger-assets-bank.csv want/export/ledger-assets-bank.csv
+
+# Year end: the next book opens at this one's closing balance sheet, with the
+# year's profit folded into Equity:Owner. Its JSON names absolute paths, so it
+# is compared with cmpenv, which -update doesn't rewrite.
+exits 0 iris yearend --to $WORK/next --json $WORK/book
+cmpenv stdout want/yearend.json
+cmp next/journals/2027-01/0000-opening-balances.md want/next/opening-balances.md
+
+exits 0 iris validate --json next
+cmp stdout want/next/validate.json
+exits 0 iris report bs --as-of 2027-01-01 --json next
+cmp stdout want/next/bs.json
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000000
+name: Golden Core
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Cash', type: asset, section: current, cash: true}
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Assets:Receivables', type: asset, section: current}
+  - {path: 'Assets:Equipment', type: asset, section: non_current}
+  - {path: 'Assets:EquipmentAccumulatedDepreciation', type: asset, section: non_current, contra: 'Assets:Equipment'}
+  - {path: 'Liabilities:Payables', type: liability, section: current}
+  - {path: 'Liabilities:Loan', type: liability, section: non_current}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Income:Sales', type: income, section: sales}
+  - {path: 'Income:Interest', type: income, section: non_operating}
+  - {path: 'Expenses:Rent', type: expense, section: operating}
+  - {path: 'Expenses:OfficeSupplies', type: expense, section: operating}
+  - {path: 'Expenses:Depreciation', type: expense, section: operating}
+-- book/journals/2026-01/invoice-001.md --
+---
+schema_version: 1
+date: 2026-01-31
+payee: Example Client
+status: posted
+lines:
+  - {account: Assets:Receivables, debit: "3000.00"}
+  - {account: Income:Sales, credit: "3000.00"}
+---
+Invoice 001, January work.
+-- book/journals/2026-01/laptop.md --
+---
+schema_version: 1
+date: 2026-01-10
+payee: Example Store
+status: posted
+lines:
+  - {account: Assets:Equipment, debit: "2400.00"}
+  - {account: Assets:Bank, credit: "2400.00"}
+---
+A laptop for client work.
+-- book/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "10000.00"}
+  - {account: Equity:Owner, credit: "10000.00"}
+---
+Opening capital.
+-- book/journals/2026-02/payment-001.md --
+---
+schema_version: 1
+date: 2026-02-15
+payee: Example Client
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "3000.00"}
+  - {account: Assets:Receivables, credit: "3000.00"}
+---
+Invoice 001 paid.
+-- book/journals/2026-02/rent.md --
+---
+schema_version: 1
+date: 2026-02-01
+payee: Example Landlord
+status: posted
+lines:
+  - {account: Expenses:Rent, debit: "800.00"}
+  - {account: Assets:Bank, credit: "800.00"}
+---
+February rent.
+-- book/journals/2026-02/supplies.md --
+---
+schema_version: 1
+date: 2026-02-20
+payee: Example Store
+status: posted
+lines:
+  - {account: Expenses:OfficeSupplies, debit: "45.50"}
+  - {account: Liabilities:Payables, credit: "45.50"}
+---
+Paper and toner, on account.
+-- book/journals/2026-03/cash-sale.md --
+---
+schema_version: 1
+date: 2026-03-05
+payee: Walk-in
+status: posted
+lines:
+  - {account: Assets:Cash, debit: "120.00"}
+  - {account: Assets:Bank, debit: "380.00"}
+  - {account: Income:Sales, credit: "500.00"}
+---
+Workshop seats, part cash, part card.
+-- book/journals/2026-03/depreciation.md --
+---
+schema_version: 1
+date: 2026-03-31
+payee: Depreciation
+status: posted
+lines:
+  - {account: Expenses:Depreciation, debit: "200.00"}
+  - {account: Assets:EquipmentAccumulatedDepreciation, credit: "200.00"}
+---
+Q1 depreciation on the laptop.
+-- book/journals/2026-03/draft-invoice.md --
+---
+schema_version: 1
+date: 2026-03-31
+payee: Example Client
+status: draft
+lines:
+  - {account: Assets:Receivables, debit: "999.00"}
+  - {account: Income:Sales, credit: "999.00"}
+---
+Invoice 002, not sent yet.
+-- book/journals/2026-03/interest.md --
+---
+schema_version: 1
+date: 2026-03-31
+payee: Example Bank
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "1.23"}
+  - {account: Income:Interest, credit: "1.23"}
+---
+Interest.
+-- book/journals/2026-03/loan.md --
+---
+schema_version: 1
+date: 2026-03-01
+payee: Example Bank
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "5000.00"}
+  - {account: Liabilities:Loan, credit: "5000.00"}
+---
+Equipment loan.
+-- want/validate.json --
+{
+  "assets": 0,
+  "book": "book",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 13,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 0,
+        "id": "balanced",
+        "of": 11,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "accounts",
+        "of": 23,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 0,
+        "id": "months",
+        "of": 11,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 13,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 23,
+    "packages": [],
+    "reproduced": []
+  },
+  "errors": 0,
+  "hints": 0,
+  "issues": [],
+  "journals": 11,
+  "notes": 0,
+  "ok": true,
+  "warnings": 0
+}
+-- want/tb.json --
+{
+  "asOf": "2026-12-31",
+  "balanced": true,
+  "currency": "USD",
+  "currencyScale": 2,
+  "rows": [
+    {
+      "account": "Assets:Cash",
+      "credits": "0.00",
+      "debits": "120.00",
+      "net": "120.00",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Bank",
+      "credits": "3200.00",
+      "debits": "18381.23",
+      "net": "15181.23",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Receivables",
+      "credits": "3000.00",
+      "debits": "3000.00",
+      "net": "0.00",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Equipment",
+      "credits": "0.00",
+      "debits": "2400.00",
+      "net": "2400.00",
+      "section": "non_current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:EquipmentAccumulatedDepreciation",
+      "contra": "Assets:Equipment",
+      "credits": "200.00",
+      "debits": "0.00",
+      "net": "-200.00",
+      "section": "non_current",
+      "type": "asset"
+    },
+    {
+      "account": "Liabilities:Payables",
+      "credits": "45.50",
+      "debits": "0.00",
+      "net": "45.50",
+      "section": "current",
+      "type": "liability"
+    },
+    {
+      "account": "Liabilities:Loan",
+      "credits": "5000.00",
+      "debits": "0.00",
+      "net": "5000.00",
+      "section": "non_current",
+      "type": "liability"
+    },
+    {
+      "account": "Equity:Owner",
+      "credits": "10000.00",
+      "debits": "0.00",
+      "net": "10000.00",
+      "type": "equity"
+    },
+    {
+      "account": "Income:Sales",
+      "credits": "3500.00",
+      "debits": "0.00",
+      "net": "3500.00",
+      "section": "sales",
+      "type": "income"
+    },
+    {
+      "account": "Income:Interest",
+      "credits": "1.23",
+      "debits": "0.00",
+      "net": "1.23",
+      "section": "non_operating",
+      "type": "income"
+    },
+    {
+      "account": "Expenses:Rent",
+      "credits": "0.00",
+      "debits": "800.00",
+      "net": "800.00",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:OfficeSupplies",
+      "credits": "0.00",
+      "debits": "45.50",
+      "net": "45.50",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:Depreciation",
+      "credits": "0.00",
+      "debits": "200.00",
+      "net": "200.00",
+      "section": "operating",
+      "type": "expense"
+    }
+  ],
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "totalCredit": "24946.73",
+  "totalDebit": "24946.73"
+}
+-- want/pl.json --
+{
+  "currency": "USD",
+  "currencyScale": 2,
+  "expenses": [
+    {
+      "account": "Expenses:Rent",
+      "credits": "0.00",
+      "debits": "800.00",
+      "net": "800.00",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:OfficeSupplies",
+      "credits": "0.00",
+      "debits": "45.50",
+      "net": "45.50",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:Depreciation",
+      "credits": "0.00",
+      "debits": "200.00",
+      "net": "200.00",
+      "section": "operating",
+      "type": "expense"
+    }
+  ],
+  "from": "2026-01-01",
+  "income": [
+    {
+      "account": "Income:Sales",
+      "credits": "3500.00",
+      "debits": "0.00",
+      "net": "3500.00",
+      "section": "sales",
+      "type": "income"
+    },
+    {
+      "account": "Income:Interest",
+      "credits": "1.23",
+      "debits": "0.00",
+      "net": "1.23",
+      "section": "non_operating",
+      "type": "income"
+    }
+  ],
+  "lines": [
+    {
+      "accounts": [
+        "Income:Sales"
+      ],
+      "amount": "3500.00",
+      "id": "sales",
+      "kind": "section",
+      "label": {
+        "en": "Sales",
+        "ja": "売上高"
+      },
+      "type": "income"
+    },
+    {
+      "amount": "3500.00",
+      "id": "gross_profit",
+      "kind": "subtotal",
+      "label": {
+        "en": "Gross profit",
+        "ja": "売上総利益"
+      }
+    },
+    {
+      "accounts": [
+        "Expenses:Rent",
+        "Expenses:OfficeSupplies",
+        "Expenses:Depreciation"
+      ],
+      "amount": "1045.50",
+      "id": "operating",
+      "kind": "section",
+      "label": {
+        "en": "Operating expenses",
+        "ja": "販売費及び一般管理費"
+      },
+      "type": "expense"
+    },
+    {
+      "amount": "2454.50",
+      "id": "operating_profit",
+      "kind": "subtotal",
+      "label": {
+        "en": "Operating profit",
+        "ja": "営業利益"
+      }
+    },
+    {
+      "accounts": [
+        "Income:Interest"
+      ],
+      "amount": "1.23",
+      "id": "non_operating+extraordinary",
+      "kind": "section",
+      "label": {
+        "en": "Other income",
+        "ja": "その他の収益"
+      },
+      "type": "income"
+    },
+    {
+      "amount": "2455.73",
+      "id": "profit_before_tax",
+      "kind": "subtotal",
+      "label": {
+        "en": "Profit before tax",
+        "ja": "税引前当期純利益"
+      }
+    },
+    {
+      "amount": "2455.73",
+      "id": "net_income",
+      "kind": "subtotal",
+      "label": {
+        "en": "Net income",
+        "ja": "当期純利益"
+      }
+    }
+  ],
+  "net": "2455.73",
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "totalExpense": "1045.50",
+  "totalIncome": "3501.23"
+}
+-- want/pl-with-drafts.json --
+{
+  "currency": "USD",
+  "currencyScale": 2,
+  "expenses": [
+    {
+      "account": "Expenses:Rent",
+      "credits": "0.00",
+      "debits": "800.00",
+      "net": "800.00",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:OfficeSupplies",
+      "credits": "0.00",
+      "debits": "45.50",
+      "net": "45.50",
+      "section": "operating",
+      "type": "expense"
+    },
+    {
+      "account": "Expenses:Depreciation",
+      "credits": "0.00",
+      "debits": "200.00",
+      "net": "200.00",
+      "section": "operating",
+      "type": "expense"
+    }
+  ],
+  "from": "2026-01-01",
+  "income": [
+    {
+      "account": "Income:Sales",
+      "credits": "4499.00",
+      "debits": "0.00",
+      "net": "4499.00",
+      "section": "sales",
+      "type": "income"
+    },
+    {
+      "account": "Income:Interest",
+      "credits": "1.23",
+      "debits": "0.00",
+      "net": "1.23",
+      "section": "non_operating",
+      "type": "income"
+    }
+  ],
+  "lines": [
+    {
+      "accounts": [
+        "Income:Sales"
+      ],
+      "amount": "4499.00",
+      "id": "sales",
+      "kind": "section",
+      "label": {
+        "en": "Sales",
+        "ja": "売上高"
+      },
+      "type": "income"
+    },
+    {
+      "amount": "4499.00",
+      "id": "gross_profit",
+      "kind": "subtotal",
+      "label": {
+        "en": "Gross profit",
+        "ja": "売上総利益"
+      }
+    },
+    {
+      "accounts": [
+        "Expenses:Rent",
+        "Expenses:OfficeSupplies",
+        "Expenses:Depreciation"
+      ],
+      "amount": "1045.50",
+      "id": "operating",
+      "kind": "section",
+      "label": {
+        "en": "Operating expenses",
+        "ja": "販売費及び一般管理費"
+      },
+      "type": "expense"
+    },
+    {
+      "amount": "3453.50",
+      "id": "operating_profit",
+      "kind": "subtotal",
+      "label": {
+        "en": "Operating profit",
+        "ja": "営業利益"
+      }
+    },
+    {
+      "accounts": [
+        "Income:Interest"
+      ],
+      "amount": "1.23",
+      "id": "non_operating+extraordinary",
+      "kind": "section",
+      "label": {
+        "en": "Other income",
+        "ja": "その他の収益"
+      },
+      "type": "income"
+    },
+    {
+      "amount": "3454.73",
+      "id": "profit_before_tax",
+      "kind": "subtotal",
+      "label": {
+        "en": "Profit before tax",
+        "ja": "税引前当期純利益"
+      }
+    },
+    {
+      "amount": "3454.73",
+      "id": "net_income",
+      "kind": "subtotal",
+      "label": {
+        "en": "Net income",
+        "ja": "当期純利益"
+      }
+    }
+  ],
+  "net": "3454.73",
+  "selection": {
+    "draftSourcesIncluded": true,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "comparison",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "totalExpense": "1045.50",
+  "totalIncome": "4500.23"
+}
+-- want/bs.json --
+{
+  "asOf": "2026-12-31",
+  "assets": [
+    {
+      "account": "Assets:Cash",
+      "credits": "0.00",
+      "debits": "120.00",
+      "net": "120.00",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Bank",
+      "credits": "3200.00",
+      "debits": "18381.23",
+      "net": "15181.23",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Equipment",
+      "credits": "0.00",
+      "debits": "2400.00",
+      "net": "2400.00",
+      "section": "non_current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:EquipmentAccumulatedDepreciation",
+      "contra": "Assets:Equipment",
+      "credits": "200.00",
+      "debits": "0.00",
+      "net": "-200.00",
+      "section": "non_current",
+      "type": "asset"
+    }
+  ],
+  "balanced": true,
+  "contraNets": [
+    {
+      "account": "Assets:Equipment",
+      "deduction": "200.00",
+      "gross": "2400.00",
+      "net": "2200.00"
+    }
+  ],
+  "currency": "USD",
+  "currencyScale": 2,
+  "currentEarnings": "2455.73",
+  "equity": [
+    {
+      "account": "Equity:Owner",
+      "credits": "10000.00",
+      "debits": "0.00",
+      "net": "10000.00",
+      "type": "equity"
+    }
+  ],
+  "liabilities": [
+    {
+      "account": "Liabilities:Payables",
+      "credits": "45.50",
+      "debits": "0.00",
+      "net": "45.50",
+      "section": "current",
+      "type": "liability"
+    },
+    {
+      "account": "Liabilities:Loan",
+      "credits": "5000.00",
+      "debits": "0.00",
+      "net": "5000.00",
+      "section": "non_current",
+      "type": "liability"
+    }
+  ],
+  "lines": {
+    "assets": [
+      {
+        "accounts": [
+          "Assets:Cash",
+          "Assets:Bank"
+        ],
+        "amount": "15301.23",
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current assets",
+          "ja": "流動資産"
+        }
+      },
+      {
+        "accounts": [
+          "Assets:Equipment",
+          "Assets:EquipmentAccumulatedDepreciation"
+        ],
+        "amount": "2200.00",
+        "id": "non_current",
+        "kind": "section",
+        "label": {
+          "en": "Non-current assets",
+          "ja": "固定資産"
+        }
+      }
+    ],
+    "liabilities": [
+      {
+        "accounts": [
+          "Liabilities:Payables"
+        ],
+        "amount": "45.50",
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current liabilities",
+          "ja": "流動負債"
+        }
+      },
+      {
+        "accounts": [
+          "Liabilities:Loan"
+        ],
+        "amount": "5000.00",
+        "id": "non_current",
+        "kind": "section",
+        "label": {
+          "en": "Non-current liabilities",
+          "ja": "固定負債"
+        }
+      }
+    ]
+  },
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "totalAssets": "17501.23",
+  "totalEquity": "10000.00",
+  "totalLiabilities": "5045.50"
+}
+-- want/trend.json --
+{
+  "assets": [
+    {
+      "account": "Assets:Cash",
+      "total": "120.00",
+      "type": "asset",
+      "values": [
+        "0.00",
+        "0.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00",
+        "120.00"
+      ]
+    },
+    {
+      "account": "Assets:Bank",
+      "total": "15181.23",
+      "type": "asset",
+      "values": [
+        "7600.00",
+        "9800.00",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23",
+        "15181.23"
+      ]
+    },
+    {
+      "account": "Assets:Receivables",
+      "total": "0.00",
+      "type": "asset",
+      "values": [
+        "3000.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    },
+    {
+      "account": "Assets:Equipment",
+      "total": "2400.00",
+      "type": "asset",
+      "values": [
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00",
+        "2400.00"
+      ]
+    },
+    {
+      "account": "Assets:EquipmentAccumulatedDepreciation",
+      "contra": "Assets:Equipment",
+      "total": "-200.00",
+      "type": "asset",
+      "values": [
+        "0.00",
+        "0.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00",
+        "-200.00"
+      ]
+    }
+  ],
+  "balanced": true,
+  "currency": "USD",
+  "currencyScale": 2,
+  "currentEarnings": {
+    "total": "2455.73",
+    "values": [
+      "3000.00",
+      "2154.50",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73",
+      "2455.73"
+    ]
+  },
+  "equity": [
+    {
+      "account": "Equity:Owner",
+      "total": "10000.00",
+      "type": "equity",
+      "values": [
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00",
+        "10000.00"
+      ]
+    }
+  ],
+  "expenses": [
+    {
+      "account": "Expenses:Rent",
+      "total": "800.00",
+      "type": "expense",
+      "values": [
+        "0.00",
+        "800.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    },
+    {
+      "account": "Expenses:OfficeSupplies",
+      "total": "45.50",
+      "type": "expense",
+      "values": [
+        "0.00",
+        "45.50",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    },
+    {
+      "account": "Expenses:Depreciation",
+      "total": "200.00",
+      "type": "expense",
+      "values": [
+        "0.00",
+        "0.00",
+        "200.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    }
+  ],
+  "from": "2026-01-01",
+  "income": [
+    {
+      "account": "Income:Sales",
+      "total": "3500.00",
+      "type": "income",
+      "values": [
+        "3000.00",
+        "0.00",
+        "500.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    },
+    {
+      "account": "Income:Interest",
+      "total": "1.23",
+      "type": "income",
+      "values": [
+        "0.00",
+        "0.00",
+        "1.23",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    }
+  ],
+  "liabilities": [
+    {
+      "account": "Liabilities:Payables",
+      "total": "45.50",
+      "type": "liability",
+      "values": [
+        "0.00",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50",
+        "45.50"
+      ]
+    },
+    {
+      "account": "Liabilities:Loan",
+      "total": "5000.00",
+      "type": "liability",
+      "values": [
+        "0.00",
+        "0.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00",
+        "5000.00"
+      ]
+    }
+  ],
+  "lines": {
+    "assets": [
+      {
+        "accounts": [
+          "Assets:Cash",
+          "Assets:Bank",
+          "Assets:Receivables"
+        ],
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current assets",
+          "ja": "流動資産"
+        },
+        "total": "15301.23",
+        "values": [
+          "10600.00",
+          "9800.00",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23",
+          "15301.23"
+        ]
+      },
+      {
+        "accounts": [
+          "Assets:Equipment",
+          "Assets:EquipmentAccumulatedDepreciation"
+        ],
+        "id": "non_current",
+        "kind": "section",
+        "label": {
+          "en": "Non-current assets",
+          "ja": "固定資産"
+        },
+        "total": "2200.00",
+        "values": [
+          "2400.00",
+          "2400.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00",
+          "2200.00"
+        ]
+      }
+    ],
+    "liabilities": [
+      {
+        "accounts": [
+          "Liabilities:Payables"
+        ],
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current liabilities",
+          "ja": "流動負債"
+        },
+        "total": "45.50",
+        "values": [
+          "0.00",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50",
+          "45.50"
+        ]
+      },
+      {
+        "accounts": [
+          "Liabilities:Loan"
+        ],
+        "id": "non_current",
+        "kind": "section",
+        "label": {
+          "en": "Non-current liabilities",
+          "ja": "固定負債"
+        },
+        "total": "5000.00",
+        "values": [
+          "0.00",
+          "0.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00",
+          "5000.00"
+        ]
+      }
+    ],
+    "profitAndLoss": [
+      {
+        "accounts": [
+          "Income:Sales"
+        ],
+        "id": "sales",
+        "kind": "section",
+        "label": {
+          "en": "Sales",
+          "ja": "売上高"
+        },
+        "total": "3500.00",
+        "type": "income",
+        "values": [
+          "3000.00",
+          "0.00",
+          "500.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      },
+      {
+        "id": "gross_profit",
+        "kind": "subtotal",
+        "label": {
+          "en": "Gross profit",
+          "ja": "売上総利益"
+        },
+        "total": "3500.00",
+        "values": [
+          "3000.00",
+          "0.00",
+          "500.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      },
+      {
+        "accounts": [
+          "Expenses:Rent",
+          "Expenses:OfficeSupplies",
+          "Expenses:Depreciation"
+        ],
+        "id": "operating",
+        "kind": "section",
+        "label": {
+          "en": "Operating expenses",
+          "ja": "販売費及び一般管理費"
+        },
+        "total": "1045.50",
+        "type": "expense",
+        "values": [
+          "0.00",
+          "845.50",
+          "200.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      },
+      {
+        "id": "operating_profit",
+        "kind": "subtotal",
+        "label": {
+          "en": "Operating profit",
+          "ja": "営業利益"
+        },
+        "total": "2454.50",
+        "values": [
+          "3000.00",
+          "-845.50",
+          "300.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      },
+      {
+        "accounts": [
+          "Income:Interest"
+        ],
+        "id": "non_operating+extraordinary",
+        "kind": "section",
+        "label": {
+          "en": "Other income",
+          "ja": "その他の収益"
+        },
+        "total": "1.23",
+        "type": "income",
+        "values": [
+          "0.00",
+          "0.00",
+          "1.23",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      },
+      {
+        "id": "profit_before_tax",
+        "kind": "subtotal",
+        "label": {
+          "en": "Profit before tax",
+          "ja": "税引前当期純利益"
+        },
+        "total": "2455.73",
+        "values": [
+          "3000.00",
+          "-845.50",
+          "301.23",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      },
+      {
+        "id": "net_income",
+        "kind": "subtotal",
+        "label": {
+          "en": "Net income",
+          "ja": "当期純利益"
+        },
+        "total": "2455.73",
+        "values": [
+          "3000.00",
+          "-845.50",
+          "301.23",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      }
+    ]
+  },
+  "months": [
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "netIncome": {
+    "total": "2455.73",
+    "values": [
+      "3000.00",
+      "-845.50",
+      "301.23",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00"
+    ]
+  },
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "totalAssets": {
+    "total": "17501.23",
+    "values": [
+      "13000.00",
+      "12200.00",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23",
+      "17501.23"
+    ]
+  },
+  "totalEquity": {
+    "total": "10000.00",
+    "values": [
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00",
+      "10000.00"
+    ]
+  },
+  "totalExpenses": {
+    "total": "1045.50",
+    "values": [
+      "0.00",
+      "845.50",
+      "200.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00"
+    ]
+  },
+  "totalIncome": {
+    "total": "3501.23",
+    "values": [
+      "3000.00",
+      "0.00",
+      "501.23",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00"
+    ]
+  },
+  "totalLiabilities": {
+    "total": "5045.50",
+    "values": [
+      "0.00",
+      "45.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50",
+      "5045.50"
+    ]
+  }
+}
+-- want/cf.json --
+{
+  "balanced": true,
+  "cashAccounts": [
+    "Assets:Cash",
+    "Assets:Bank"
+  ],
+  "closingCash": "15301.23",
+  "currency": "USD",
+  "currencyScale": 2,
+  "financing": {
+    "rows": [
+      {
+        "account": "Liabilities:Loan",
+        "inflow": "5000.00",
+        "net": "5000.00",
+        "outflow": "0.00"
+      },
+      {
+        "account": "Equity:Owner",
+        "inflow": "10000.00",
+        "net": "10000.00",
+        "outflow": "0.00"
+      }
+    ],
+    "total": "15000.00"
+  },
+  "from": "2026-01-01",
+  "investing": {
+    "rows": [
+      {
+        "account": "Assets:Equipment",
+        "inflow": "0.00",
+        "net": "-2400.00",
+        "outflow": "2400.00"
+      }
+    ],
+    "total": "-2400.00"
+  },
+  "netChange": "15301.23",
+  "openingCash": "0.00",
+  "operating": {
+    "rows": [
+      {
+        "account": "Assets:Receivables",
+        "inflow": "3000.00",
+        "net": "3000.00",
+        "outflow": "0.00"
+      },
+      {
+        "account": "Income:Sales",
+        "inflow": "500.00",
+        "net": "500.00",
+        "outflow": "0.00"
+      },
+      {
+        "account": "Income:Interest",
+        "inflow": "1.23",
+        "net": "1.23",
+        "outflow": "0.00"
+      },
+      {
+        "account": "Expenses:Rent",
+        "inflow": "0.00",
+        "net": "-800.00",
+        "outflow": "800.00"
+      }
+    ],
+    "total": "2701.23"
+  },
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "unclassified": [],
+  "unclassifiedTotal": "0.00"
+}
+-- want/ledger-bank.json --
+{
+  "account": "Assets:Bank",
+  "closingBalance": "15181.23",
+  "closingBalanceSide": "debit",
+  "currency": "USD",
+  "currencyScale": 2,
+  "entries": [
+    {
+      "account": "Assets:Bank",
+      "balance": "10000.00",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Equity:Owner",
+        "kind": "account"
+      },
+      "credit": "0.00",
+      "date": "2026-01-01",
+      "debit": "10000.00",
+      "filePath": "../journals/2026-01/opening.md",
+      "payee": "Owner",
+      "status": "posted",
+      "summary": "Opening capital."
+    },
+    {
+      "account": "Assets:Bank",
+      "balance": "7600.00",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Assets:Equipment",
+        "kind": "account"
+      },
+      "credit": "2400.00",
+      "date": "2026-01-10",
+      "debit": "0.00",
+      "filePath": "../journals/2026-01/laptop.md",
+      "payee": "Example Store",
+      "status": "posted",
+      "summary": "A laptop for client work."
+    },
+    {
+      "account": "Assets:Bank",
+      "balance": "6800.00",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Expenses:Rent",
+        "kind": "account"
+      },
+      "credit": "800.00",
+      "date": "2026-02-01",
+      "debit": "0.00",
+      "filePath": "../journals/2026-02/rent.md",
+      "payee": "Example Landlord",
+      "status": "posted",
+      "summary": "February rent."
+    },
+    {
+      "account": "Assets:Bank",
+      "balance": "9800.00",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Assets:Receivables",
+        "kind": "account"
+      },
+      "credit": "0.00",
+      "date": "2026-02-15",
+      "debit": "3000.00",
+      "filePath": "../journals/2026-02/payment-001.md",
+      "payee": "Example Client",
+      "status": "posted",
+      "summary": "Invoice 001 paid."
+    },
+    {
+      "account": "Assets:Bank",
+      "balance": "14800.00",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Liabilities:Loan",
+        "kind": "account"
+      },
+      "credit": "0.00",
+      "date": "2026-03-01",
+      "debit": "5000.00",
+      "filePath": "../journals/2026-03/loan.md",
+      "payee": "Example Bank",
+      "status": "posted",
+      "summary": "Equipment loan."
+    },
+    {
+      "account": "Assets:Bank",
+      "balance": "15180.00",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Income:Sales",
+        "kind": "account"
+      },
+      "credit": "0.00",
+      "date": "2026-03-05",
+      "debit": "380.00",
+      "filePath": "../journals/2026-03/cash-sale.md",
+      "payee": "Walk-in",
+      "sameSide": [
+        {
+          "account": "Assets:Cash",
+          "amount": "120.00"
+        }
+      ],
+      "status": "posted",
+      "summary": "Workshop seats, part cash, part card."
+    },
+    {
+      "account": "Assets:Bank",
+      "balance": "15181.23",
+      "balanceSide": "debit",
+      "counter": {
+        "account": "Income:Interest",
+        "kind": "account"
+      },
+      "credit": "0.00",
+      "date": "2026-03-31",
+      "debit": "1.23",
+      "filePath": "../journals/2026-03/interest.md",
+      "payee": "Example Bank",
+      "status": "posted",
+      "summary": "Interest."
+    }
+  ],
+  "from": "2026-01-01",
+  "months": [
+    {
+      "balance": "7600.00",
+      "balanceSide": "debit",
+      "credit": "2400.00",
+      "cumulativeCredit": "2400.00",
+      "cumulativeDebit": "10000.00",
+      "debit": "10000.00",
+      "month": "2026-01"
+    },
+    {
+      "balance": "9800.00",
+      "balanceSide": "debit",
+      "credit": "800.00",
+      "cumulativeCredit": "3200.00",
+      "cumulativeDebit": "13000.00",
+      "debit": "3000.00",
+      "month": "2026-02"
+    },
+    {
+      "balance": "15181.23",
+      "balanceSide": "debit",
+      "credit": "0.00",
+      "cumulativeCredit": "3200.00",
+      "cumulativeDebit": "18381.23",
+      "debit": "5381.23",
+      "month": "2026-03"
+    }
+  ],
+  "openingBalance": "0.00",
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "totalCredit": "3200.00",
+  "totalDebit": "18381.23"
+}
+-- want/sum-by-account.json --
+{
+  "currency": "USD",
+  "currencyScale": 2,
+  "from": "2026-01-01",
+  "groupBy": [
+    "account"
+  ],
+  "rows": [
+    {
+      "credit": "3200.00",
+      "debit": "18381.23",
+      "keys": [
+        "Assets:Bank"
+      ],
+      "lines": 7,
+      "net": "15181.23"
+    },
+    {
+      "credit": "0.00",
+      "debit": "120.00",
+      "keys": [
+        "Assets:Cash"
+      ],
+      "lines": 1,
+      "net": "120.00"
+    },
+    {
+      "credit": "0.00",
+      "debit": "2400.00",
+      "keys": [
+        "Assets:Equipment"
+      ],
+      "lines": 1,
+      "net": "2400.00"
+    },
+    {
+      "credit": "200.00",
+      "debit": "0.00",
+      "keys": [
+        "Assets:EquipmentAccumulatedDepreciation"
+      ],
+      "lines": 1,
+      "net": "-200.00"
+    },
+    {
+      "credit": "3000.00",
+      "debit": "3000.00",
+      "keys": [
+        "Assets:Receivables"
+      ],
+      "lines": 2,
+      "net": "0.00"
+    },
+    {
+      "credit": "10000.00",
+      "debit": "0.00",
+      "keys": [
+        "Equity:Owner"
+      ],
+      "lines": 1,
+      "net": "-10000.00"
+    },
+    {
+      "credit": "0.00",
+      "debit": "200.00",
+      "keys": [
+        "Expenses:Depreciation"
+      ],
+      "lines": 1,
+      "net": "200.00"
+    },
+    {
+      "credit": "0.00",
+      "debit": "45.50",
+      "keys": [
+        "Expenses:OfficeSupplies"
+      ],
+      "lines": 1,
+      "net": "45.50"
+    },
+    {
+      "credit": "0.00",
+      "debit": "800.00",
+      "keys": [
+        "Expenses:Rent"
+      ],
+      "lines": 1,
+      "net": "800.00"
+    },
+    {
+      "credit": "1.23",
+      "debit": "0.00",
+      "keys": [
+        "Income:Interest"
+      ],
+      "lines": 1,
+      "net": "-1.23"
+    },
+    {
+      "credit": "3500.00",
+      "debit": "0.00",
+      "keys": [
+        "Income:Sales"
+      ],
+      "lines": 2,
+      "net": "-3500.00"
+    },
+    {
+      "credit": "5000.00",
+      "debit": "0.00",
+      "keys": [
+        "Liabilities:Loan"
+      ],
+      "lines": 1,
+      "net": "-5000.00"
+    },
+    {
+      "credit": "45.50",
+      "debit": "0.00",
+      "keys": [
+        "Liabilities:Payables"
+      ],
+      "lines": 1,
+      "net": "-45.50"
+    }
+  ],
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2026-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "to": "2026-12-31",
+  "totalCredit": "24946.73",
+  "totalDebit": "24946.73",
+  "totalLines": 21,
+  "totalNet": "0.00"
+}
+-- want/export.json --
+{
+  "asOf": "2026-12-31",
+  "files": [
+    "export/journals.csv",
+    "export/trial-balance.csv",
+    "export/ledger-assets-bank.csv",
+    "export/ledger-assets-cash.csv",
+    "export/ledger-assets-equipment.csv",
+    "export/ledger-assets-equipmentaccumulateddepreciation.csv",
+    "export/ledger-assets-receivables.csv",
+    "export/ledger-equity-owner.csv",
+    "export/ledger-expenses-depreciation.csv",
+    "export/ledger-expenses-officesupplies.csv",
+    "export/ledger-expenses-rent.csv",
+    "export/ledger-income-interest.csv",
+    "export/ledger-income-sales.csv",
+    "export/ledger-liabilities-loan.csv",
+    "export/ledger-liabilities-payables.csv"
+  ],
+  "from": "2026-01-01",
+  "journalCount": 11,
+  "outDir": "export"
+}
+-- want/export/journals.csv --
+﻿date,file,payee,status,line_no,account,debit,credit,memo,tags
+2026-01-01,book/journals/2026-01/opening.md,Owner,posted,1,Assets:Bank,10000.00,,,
+2026-01-01,book/journals/2026-01/opening.md,Owner,posted,2,Equity:Owner,,10000.00,,
+2026-01-10,book/journals/2026-01/laptop.md,Example Store,posted,1,Assets:Equipment,2400.00,,,
+2026-01-10,book/journals/2026-01/laptop.md,Example Store,posted,2,Assets:Bank,,2400.00,,
+2026-01-31,book/journals/2026-01/invoice-001.md,Example Client,posted,1,Assets:Receivables,3000.00,,,
+2026-01-31,book/journals/2026-01/invoice-001.md,Example Client,posted,2,Income:Sales,,3000.00,,
+2026-02-01,book/journals/2026-02/rent.md,Example Landlord,posted,1,Expenses:Rent,800.00,,,
+2026-02-01,book/journals/2026-02/rent.md,Example Landlord,posted,2,Assets:Bank,,800.00,,
+2026-02-15,book/journals/2026-02/payment-001.md,Example Client,posted,1,Assets:Bank,3000.00,,,
+2026-02-15,book/journals/2026-02/payment-001.md,Example Client,posted,2,Assets:Receivables,,3000.00,,
+2026-02-20,book/journals/2026-02/supplies.md,Example Store,posted,1,Expenses:OfficeSupplies,45.50,,,
+2026-02-20,book/journals/2026-02/supplies.md,Example Store,posted,2,Liabilities:Payables,,45.50,,
+2026-03-01,book/journals/2026-03/loan.md,Example Bank,posted,1,Assets:Bank,5000.00,,,
+2026-03-01,book/journals/2026-03/loan.md,Example Bank,posted,2,Liabilities:Loan,,5000.00,,
+2026-03-05,book/journals/2026-03/cash-sale.md,Walk-in,posted,1,Assets:Cash,120.00,,,
+2026-03-05,book/journals/2026-03/cash-sale.md,Walk-in,posted,2,Assets:Bank,380.00,,,
+2026-03-05,book/journals/2026-03/cash-sale.md,Walk-in,posted,3,Income:Sales,,500.00,,
+2026-03-31,book/journals/2026-03/depreciation.md,Depreciation,posted,1,Expenses:Depreciation,200.00,,,
+2026-03-31,book/journals/2026-03/depreciation.md,Depreciation,posted,2,Assets:EquipmentAccumulatedDepreciation,,200.00,,
+2026-03-31,book/journals/2026-03/draft-invoice.md,Example Client,draft,1,Assets:Receivables,999.00,,,
+2026-03-31,book/journals/2026-03/draft-invoice.md,Example Client,draft,2,Income:Sales,,999.00,,
+2026-03-31,book/journals/2026-03/interest.md,Example Bank,posted,1,Assets:Bank,1.23,,,
+2026-03-31,book/journals/2026-03/interest.md,Example Bank,posted,2,Income:Interest,,1.23,,
+-- want/export/trial-balance.csv --
+﻿# as_of,2026-12-31,,
+account,debits,credits,net
+Assets:Cash,120.00,,120.00
+Assets:Bank,18381.23,3200.00,15181.23
+Assets:Receivables,3000.00,3000.00,
+Assets:Equipment,2400.00,,2400.00
+Assets:EquipmentAccumulatedDepreciation,,200.00,-200.00
+Liabilities:Payables,,45.50,-45.50
+Liabilities:Loan,,5000.00,-5000.00
+Equity:Owner,,10000.00,-10000.00
+Income:Sales,,3500.00,-3500.00
+Income:Interest,,1.23,-1.23
+Expenses:Rent,800.00,,800.00
+Expenses:OfficeSupplies,45.50,,45.50
+Expenses:Depreciation,200.00,,200.00
+-- want/export/ledger-assets-bank.csv --
+﻿# account,Assets:Bank,,,,,,,,,
+date,file,description,counter_account,payee,debit,credit,balance_side,balance,opposite,same_side
+2026-01-01,book/journals/2026-01/opening.md,Opening capital.,Equity:Owner,Owner,10000.00,,Dr,10000.00,,
+2026-01-10,book/journals/2026-01/laptop.md,A laptop for client work.,Assets:Equipment,Example Store,,2400.00,Dr,7600.00,,
+,,Monthly total,,,10000.00,2400.00,,,,
+,,Cumulative total,,,10000.00,2400.00,,,,
+2026-02-01,book/journals/2026-02/rent.md,February rent.,Expenses:Rent,Example Landlord,,800.00,Dr,6800.00,,
+2026-02-15,book/journals/2026-02/payment-001.md,Invoice 001 paid.,Assets:Receivables,Example Client,3000.00,,Dr,9800.00,,
+,,Monthly total,,,3000.00,800.00,,,,
+,,Cumulative total,,,13000.00,3200.00,,,,
+2026-03-01,book/journals/2026-03/loan.md,Equipment loan.,Liabilities:Loan,Example Bank,5000.00,,Dr,14800.00,,
+2026-03-05,book/journals/2026-03/cash-sale.md,"Workshop seats, part cash, part card.",Income:Sales,Walk-in,380.00,,Dr,15180.00,,Assets:Cash 120.00
+2026-03-31,book/journals/2026-03/interest.md,Interest.,Income:Interest,Example Bank,1.23,,Dr,15181.23,,
+,,Monthly total,,,5381.23,,,,,
+,,Cumulative total,,,18381.23,3200.00,,,,
+-- want/yearend.json --
+{
+  "carryNotes": false,
+  "carryRaw": false,
+  "copyGrants": false,
+  "createCloudBook": false,
+  "createLocalBook": true,
+  "fiscalYear": 2027,
+  "journalsToMove": 0,
+  "openingJournal": "---\nschema_version: 1\ndate: \"2027-01-01\"\npayee: Opening balances (carried forward from FY2026)\nstatus: posted\ntags:\n  - opening-balance\nlines:\n  - account: Assets:Bank\n    debit: 15181.23\n  - account: Assets:Cash\n    debit: 120.00\n  - account: Assets:Equipment\n    debit: 2400.00\n  - account: Assets:EquipmentAccumulatedDepreciation\n    credit: 200.00\n  - account: Equity:Owner\n    credit: 12455.73\n  - account: Liabilities:Loan\n    credit: 5000.00\n  - account: Liabilities:Payables\n    credit: 45.50\n---\n\nAuto-generated by `iris yearend` in the FY2026 book. Balance-sheet accounts carry forward at their closing balance; income, expense and the owner's accounts reset to zero and fold into Equity:Owner. Re-run the command after amending FY2026 while FY2027 is still open.\n",
+  "openingPath": "journals/2027-01/0000-opening-balances.md",
+  "sourcePath": "$WORK/book",
+  "status": "done",
+  "syncCloud": false,
+  "targetPath": "$WORK/next",
+  "transferInbox": false,
+  "unpostedDraftsExcluded": 1
+}
+-- want/next/opening-balances.md --
+---
+schema_version: 1
+date: "2027-01-01"
+payee: Opening balances (carried forward from FY2026)
+status: posted
+tags:
+  - opening-balance
+lines:
+  - account: Assets:Bank
+    debit: 15181.23
+  - account: Assets:Cash
+    debit: 120.00
+  - account: Assets:Equipment
+    debit: 2400.00
+  - account: Assets:EquipmentAccumulatedDepreciation
+    credit: 200.00
+  - account: Equity:Owner
+    credit: 12455.73
+  - account: Liabilities:Loan
+    credit: 5000.00
+  - account: Liabilities:Payables
+    credit: 45.50
+---
+
+Auto-generated by `iris yearend` in the FY2026 book. Balance-sheet accounts carry forward at their closing balance; income, expense and the owner's accounts reset to zero and fold into Equity:Owner. Re-run the command after amending FY2026 while FY2027 is still open.
+-- want/next/validate.json --
+{
+  "assets": 0,
+  "book": "next",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 13,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 0,
+        "id": "balanced",
+        "of": 1,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "accounts",
+        "of": 7,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 0,
+        "id": "months",
+        "of": 1,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 13,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 7,
+    "packages": [],
+    "reproduced": []
+  },
+  "errors": 0,
+  "hints": 0,
+  "issues": [],
+  "journals": 1,
+  "notes": 0,
+  "ok": true,
+  "warnings": 0
+}
+-- want/next/bs.json --
+{
+  "asOf": "2027-01-01",
+  "assets": [
+    {
+      "account": "Assets:Cash",
+      "credits": "0.00",
+      "debits": "120.00",
+      "net": "120.00",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Bank",
+      "credits": "0.00",
+      "debits": "15181.23",
+      "net": "15181.23",
+      "section": "current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:Equipment",
+      "credits": "0.00",
+      "debits": "2400.00",
+      "net": "2400.00",
+      "section": "non_current",
+      "type": "asset"
+    },
+    {
+      "account": "Assets:EquipmentAccumulatedDepreciation",
+      "contra": "Assets:Equipment",
+      "credits": "200.00",
+      "debits": "0.00",
+      "net": "-200.00",
+      "section": "non_current",
+      "type": "asset"
+    }
+  ],
+  "balanced": true,
+  "contraNets": [
+    {
+      "account": "Assets:Equipment",
+      "deduction": "200.00",
+      "gross": "2400.00",
+      "net": "2200.00"
+    }
+  ],
+  "currency": "USD",
+  "currencyScale": 2,
+  "currentEarnings": "0.00",
+  "equity": [
+    {
+      "account": "Equity:Owner",
+      "credits": "12455.73",
+      "debits": "0.00",
+      "net": "12455.73",
+      "type": "equity"
+    }
+  ],
+  "liabilities": [
+    {
+      "account": "Liabilities:Payables",
+      "credits": "45.50",
+      "debits": "0.00",
+      "net": "45.50",
+      "section": "current",
+      "type": "liability"
+    },
+    {
+      "account": "Liabilities:Loan",
+      "credits": "5000.00",
+      "debits": "0.00",
+      "net": "5000.00",
+      "section": "non_current",
+      "type": "liability"
+    }
+  ],
+  "lines": {
+    "assets": [
+      {
+        "accounts": [
+          "Assets:Cash",
+          "Assets:Bank"
+        ],
+        "amount": "15301.23",
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current assets",
+          "ja": "流動資産"
+        }
+      },
+      {
+        "accounts": [
+          "Assets:Equipment",
+          "Assets:EquipmentAccumulatedDepreciation"
+        ],
+        "amount": "2200.00",
+        "id": "non_current",
+        "kind": "section",
+        "label": {
+          "en": "Non-current assets",
+          "ja": "固定資産"
+        }
+      }
+    ],
+    "liabilities": [
+      {
+        "accounts": [
+          "Liabilities:Payables"
+        ],
+        "amount": "45.50",
+        "id": "current",
+        "kind": "section",
+        "label": {
+          "en": "Current liabilities",
+          "ja": "流動負債"
+        }
+      },
+      {
+        "accounts": [
+          "Liabilities:Loan"
+        ],
+        "amount": "5000.00",
+        "id": "non_current",
+        "kind": "section",
+        "label": {
+          "en": "Non-current liabilities",
+          "ja": "固定負債"
+        }
+      }
+    ]
+  },
+  "selection": {
+    "draftSourcesIncluded": false,
+    "inputHorizon": "2027-12-31",
+    "inventoryMethods": [],
+    "mode": "approved",
+    "viewConflicts": "error",
+    "views": [
+      ""
+    ]
+  },
+  "totalAssets": "17501.23",
+  "totalEquity": "12455.73",
+  "totalLiabilities": "5045.50"
+}

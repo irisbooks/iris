@@ -1,0 +1,77 @@
+# Fuzz every Fuzz target in the module each night (TESTING.md, "Properties
+# and fuzzing"). Pull requests run only each target's seeds; this searches
+# past them. When a target fails, the log prints the input that broke it:
+# save that file under the package's testdata/fuzz/<target>/ in a fix's pull
+# request and it runs as a regression test from then on. GitHub mails a
+# failed scheduled run to whoever last changed the schedule. It holds no
+# secrets and only reads.
+name: nightly
+
+on:
+  schedule:
+    - cron: "23 17 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: How long to fuzz each target, like 10m or 1h
+        default: 10m
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # go test -list prints a package's matching names, then its "ok" line.
+      - name: List the fuzz targets
+        id: list
+        run: |
+          set -o pipefail
+          go test -list '^Fuzz' ./... | awk '
+            /^Fuzz/ { names[++n] = $1; next }
+            /^ok/   { for (i = 1; i <= n; i++) printf "{\"package\":\"%s\",\"target\":\"%s\"}\n", $2, names[i]; n = 0 }
+          ' | jq -cs . | sed 's/^/targets=/' >>"$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: targets
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.targets.outputs.targets) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+      TARGET: ${{ matrix.target }}
+      FUZZTIME: ${{ inputs.fuzztime || '10m' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Fuzz
+        run: go test "$PACKAGE" -run '^$' -fuzz "^${TARGET}\$" -fuzztime "$FUZZTIME"
+      # A public repository uploads no artifacts, so the input goes to the log.
+      - name: Print the failing input
+        if: failure()
+        run: |
+          git ls-files --others --exclude-standard -- '*testdata/fuzz/*' | while read -r file; do
+            echo "::group::$file"
+            cat "$file"
+            echo "::endgroup::"
+          done

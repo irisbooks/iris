@@ -1,0 +1,11 @@
+functions:
+  - name: category_from_code
+    params: [{name: code, type: string}]
+    returns: string
+    expr: "code == 'PF_STD' ? 'taxable_purchase' : ''"
+  # Same private helper name/signature as the consumer, deliberately different.
+  # The regional calculation must keep using its own tax_of implementation.
+  - name: tax_of
+    params: [{name: amount, type: int}, {name: pct, type: int}, {name: inclusive, type: bool}]
+    returns: int
+    expr: '-999'

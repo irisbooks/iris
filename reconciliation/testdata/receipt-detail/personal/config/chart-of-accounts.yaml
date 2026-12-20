@@ -1,0 +1,11 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Assets:Cash, type: asset}
+  - {path: Equity:Opening, type: equity}
+  - {path: Income:Other, type: income}
+  - {path: Expenses:Groceries, type: expense}
+  - {path: Expenses:Transport, type: expense}
+  - {path: Expenses:Furniture, type: expense}
+  - {path: Expenses:Copies, type: expense}
+  - {path: Liabilities:Card, type: liability}

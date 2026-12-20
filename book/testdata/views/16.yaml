@@ -1,0 +1,10 @@
+# Proposed calculation-result bundle excerpt, not journal frontmatter
+journals: [] # DOMAIN PROPOSAL / WHY: the default view has an explicit zero-posting result
+views: # NEW / WHY: scope a manual/derived adjustment to one view
+  view: tax # NEW / WHY: select the view that requires the adjustment
+  journals: # REUSED / WHY: replace the root bundle with one complete journal
+    - date: 2026-12-31
+      status: draft
+      lines:
+        - {account: 費用:調整費用, debit: 1000}
+        - {account: 資産:評価調整, credit: 1000}

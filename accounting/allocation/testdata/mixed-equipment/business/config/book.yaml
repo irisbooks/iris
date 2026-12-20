@@ -1,0 +1,10 @@
+schema_version: 1
+book_id: equipment-business
+name: Equipment business example
+region: JP
+language: en
+currency: JPY
+scale: 0
+fiscal_year: 2026
+fiscal_start_month: 1
+overlays: []

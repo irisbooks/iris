@@ -1,0 +1,31 @@
+# iris works fully offline. Every function in the iris module that uses the
+# network directly is declared with the reason: here for the oss edition,
+# which never contacts IrisBooks, and in declared_online.txt for what the
+# online edition adds. netpolicy_test.go checks each edition (the oss edition
+# is the -tags oss build) and fails on an undeclared use and on a line nothing
+# matches any more.
+#
+# Before adding a line, ask whether the feature could work without the
+# network: embed what it needs instead of downloading it. A line belongs here
+# only when the network is the feature's purpose and the person asked for it
+# by running a command, calling a tool or pressing a button.
+#
+# Format: <pattern> <reason>. A pattern is package.Function or
+# package.Type.Method, with the package relative to the iris module, or the
+# import path of a third-party package. A trailing * covers every name with
+# that prefix; use it only where the whole prefix is network by definition.
+# Closures count as part of the function that holds them, so give a network
+# tool or handler a function of its own rather than declaring its builder.
+
+# The network layer. Callers outside these packages are declared below.
+internal/neterr.*          names network failures; every request goes through neterr.Do
+internal/update.*          downloads and verifies a release for iris update
+
+# Updates: only when asked, or daily once the person ticks the automatic check.
+cmd/iris.updateClient          builds the oss edition's release client: its own binaries, from the GitHub releases
+cmd/iris.runUpdate             iris update
+cmd/iris.checkUpdate           iris update and the online edition's MCP check_update tool look up the newest release
+
+# Overlays: a version newer than the ones built into iris, on request only.
+cmd/iris.overlayGet     iris overlay fetch, install and upgrade, and the online edition's iris view Packages screen (Check for packages, Download to read, Add, Update), download a published package release or the package index
+cmd/iris.overlayHTTP    iris overlay fetch, install and upgrade, and the online edition's iris view Packages screen (Check for packages, Download to read, Add, Update), download a published package release or the package index

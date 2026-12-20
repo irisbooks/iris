@@ -1,0 +1,20 @@
+# config/book.yaml — hypothetical package revisions, not published releases
+overlays:
+  - jp@2026.09.1
+  - investments-demo@0.1.0-example
+inventory: # DOMAIN PROPOSAL / WHY: resolve policy from the pinned package
+  recipe: 'investments-demo@0.1.0-example/allocate-disposal'
+  params:
+    method: fifo
+    accounts: {exact: ['資産:有価証券:SBI']}
+    commodity: FUND-A
+    gain_account: 収益:売却益
+views: # NEW / WHY: ordinary book fields can vary through the same structure
+  - view: management # NEW / WHY: use the shared pinned configuration
+    default: true # NEW / WHY: this remains the usual view
+  - view: tax # NEW / WHY: choose another verified policy revision
+    overlays: # REUSED / WHY: replace the complete pin array; keep every required package
+      - jp@2026.09.1
+      - investments-demo@0.2.0-example
+    inventory: # REUSED / WHY: the recipe reference must agree with the selected pins
+      recipe: 'investments-demo@0.2.0-example/allocate-disposal'

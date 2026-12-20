@@ -1,0 +1,13 @@
+id: journal.balance
+call: postings
+when: >-
+  !journal.lines.exists(l, l.unit != '' && l.side == 'credit')
+  && (!journal.lines.exists(l, has(l.jp_rsu)) || rsu_scope(book))
+with: >-
+  journal.lines.exists(l, has(l.jp_rsu)) && !rsu_recorded_form(book, journal)
+  ? rsu_posting_proposal(book, journal,
+      ledger_snapshot_v1(journals, date(string(book.fiscal_year) + '-01-01'), date(string(book.fiscal_year) + '-12-31')))
+  : {'amounts': []}
+description:
+  en: Fill both missing share-debit and salary-credit amounts from reviewed JPY or exact valuation facts. Ordinary monetary journals retain balancing. No cash, withholding or tax sale is invented.
+  ja: 未入力の株式の借方金額と給与の貸方金額を、確認済みの円換算額または正確なvaluation入力から同時に補完します。金額だけの通常の仕訳では、貸借補完がそのまま働きます。現金、源泉徴収、納税のための売却の明細は作りません。

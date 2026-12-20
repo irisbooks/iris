@@ -1,0 +1,12 @@
+# Proposed opening-position record excerpt, continuing the combined example
+account: 資産:有価証券:SBI # DOMAIN PROPOSAL / WHY: shared inventory scope
+commodity: FUND-A # DOMAIN PROPOSAL / WHY: shared physical commodity
+lots: # DOMAIN PROPOSAL / WHY: FIFO's remaining acquisition state
+  - {lot: LOT#A, acquired_at: 2026-01-01, quantity: 5, cost: 50000}
+  - {lot: LOT#B, acquired_at: 2026-06-01, quantity: 10, cost: 200000}
+views: # NEW / WHY: retain another basis using the same generic container
+  view: tax # NEW / WHY: identify the pooled calculation
+  lots: null # REUSED / WHY: remove the mutually exclusive inherited representation
+  pool: # DOMAIN PROPOSAL / WHY: an optional root field can be supplied only in this view
+    quantity: 15
+    cost: 225000

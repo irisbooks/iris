@@ -1,0 +1,50 @@
+schema_version: 1
+assertions:
+  - id: bank-june
+    date: 2026-06-30
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 900000
+    evidence: {path: raw/bank.csv, sha: sha256:5668d77fe567be6f02992a4f7a6074acc1f51826e93ecbc2e634b3b9fba6aad9, locator: L4}
+  - id: units-june
+    date: 2026-06-30
+    account: Assets:Fund
+    measure: quantity
+    unit: SYNTHFUND
+    scope: posted
+    expected: 100000
+    evidence: {path: raw/holdings.csv, sha: sha256:c46a0507db7a04982d2724d1aacb0127b28df3c66a79f36ac24ca98c5a0d37c7, locator: L2}
+  - id: cost-june
+    date: 2026-06-30
+    account: Assets:Fund
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 100000
+    evidence: {path: raw/holdings.csv, sha: sha256:c46a0507db7a04982d2724d1aacb0127b28df3c66a79f36ac24ca98c5a0d37c7, locator: L2}
+  - id: bank-august
+    date: 2026-08-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 926000
+    evidence: {path: raw/bank.csv, sha: sha256:5668d77fe567be6f02992a4f7a6074acc1f51826e93ecbc2e634b3b9fba6aad9, locator: L6}
+  - id: units-august
+    date: 2026-08-31
+    account: Assets:Fund
+    measure: quantity
+    unit: SYNTHFUND
+    scope: posted
+    expected: 80000
+    evidence: {path: raw/holdings.csv, sha: sha256:c46a0507db7a04982d2724d1aacb0127b28df3c66a79f36ac24ca98c5a0d37c7, locator: L3}
+  - id: cost-august
+    date: 2026-08-31
+    account: Assets:Fund
+    measure: amount
+    unit: JPY
+    scope: posted
+    expected: 80000
+    evidence: {path: raw/holdings.csv, sha: sha256:c46a0507db7a04982d2724d1aacb0127b28df3c66a79f36ac24ca98c5a0d37c7, locator: L3}

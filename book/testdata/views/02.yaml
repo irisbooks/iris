@@ -1,0 +1,15 @@
+# config/book.yaml — excerpt; book basics, units and pins omitted
+inventory: # DOMAIN PROPOSAL / WHY: common inventory calculation policy
+  recipe: 'investments-demo@0.1.0-example/allocate-disposal'
+  params:
+    method: fifo
+    accounts: {exact: ['資産:有価証券:SBI']}
+    commodity: FUND-A
+    gain_account: 収益:売却益
+views: # NEW / WHY: one container declares the book's accounting views
+  - view: management # NEW / WHY: stable selector; name remains an ordinary field
+    default: true # NEW / WHY: select the usual view once for the whole book
+  - view: tax # NEW / WHY: reference the second interpretation
+    inventory: # REUSED / WHY: override the same field accepted at the root
+      params:
+        method: moving-average # Change only this parameter; inherit the rest

@@ -1,0 +1,7 @@
+schema_version: 1
+# Categorization rules. The agent uses these as suggestions when proposing
+# journal entries from raw documents. Rules are additive — the agent may
+# override based on context.
+#
+# See notes/decisions.md for the policies that drive these rules.
+categorization: []

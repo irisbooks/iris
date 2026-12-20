@@ -1,0 +1,21 @@
+fields:
+  asset.toku_rei:
+    type: string
+    description:
+      en: Optional JP regime selected from evidence and eligibility. Omit for ordinary depreciation or ordinary expensing. The historical shoutoku_300k token uses the acquisition-date limit in this package.
+    enum:
+      - value: ikkatsu_3yr
+        label: {en: Three-year pooled depreciation}
+      - value: shoutoku_300k
+        label: {en: Small-business immediate deduction, dated limit}
+  asset.method:
+    type: string
+    required: true
+    description: {en: Recorded calculation method. Expensed requires useful_life_months absent or zero; declining_balance requires a recorded recipe schedule.}
+    enum:
+      - {value: expensed, label: {en: Full acquisition-month write-off}}
+      - {value: straight_line, label: {en: Straight line}}
+      - {value: declining_balance, label: {en: Recorded declining-balance schedule}}
+  book.consumption_tax:
+    type: map
+    description: {en: Optional consumption-tax facts. Absence leaves tax status undetermined; it does not establish exemption.}

@@ -1,0 +1,13 @@
+schema_version: 1
+book_id: fund-2026
+name: Synthetic fund management example
+region: JP
+language: en
+currency: JPY
+fiscal_year: 2026
+fiscal_start_month: 1
+overlays: []
+units:
+  - {symbol: SYNTHFUND, name: Synthetic fund (one whole unit), scale: 0}
+inventory:
+  params: {method: moving-average, gain_account: Income:FundGain}

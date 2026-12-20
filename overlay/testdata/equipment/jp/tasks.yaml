@@ -1,0 +1,40 @@
+tasks:
+  - id: jp.equipment
+    title: Record equipment
+    summary: Inspect an equipment record, its method and JP companion fields, then preview the existing schedule calculation.
+    target: asset
+    fields:
+      - asset.name
+      - asset.acquisition_date
+      - asset.acquisition_cost
+      - asset.method
+      - asset.useful_life_months
+      - asset.salvage_value
+      - asset.asset_account
+      - asset.depreciation_expense_account
+      - asset.accumulated_depreciation_account
+      - asset.acquisition_journal
+      - asset.toku_rei
+      - book.consumption_tax
+    rules:
+      - asset.toku-rei-unknown
+      - asset.regime-method
+      - asset.ikkatsu-useful-life
+      - asset.ikkatsu-salvage
+      - asset.ikkatsu-cost-range
+      - asset.shoutoku-expired
+      - asset.shoutoku-cost-max
+      - asset.shoutoku-cost-min
+    operations:
+      - {kind: core, id: asset.schedule}
+      - {kind: recipe, id: jp.teiritsu}
+    guide: jp.equipment
+    examples:
+      - tests/equipment.yaml#expensed-valid
+      - tests/equipment.yaml#expensed-invalid-life
+    coverage:
+      - Existing expensed, straight-line and recorded declining-balance calculations; per-record JP checks only.
+      - Whole-book annual deduction caps require iris validate over all assets.
+    judgment:
+      - Confirm eligibility, service date, accounting basis, evidence and selected regime with the owner; passing checks does not establish tax eligibility.
+      - Automatic business-use allocation is unavailable. Do not invent a percentage calculation or treat absent consumption-tax settings as exemption.

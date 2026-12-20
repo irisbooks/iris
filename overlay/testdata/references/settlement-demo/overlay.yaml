@@ -1,0 +1,6 @@
+# A test package whose settings name accounts and units: the reference field
+# types bindings 7 adds. Not a published package.
+id: settlement-demo
+version: 2026.11.1-dev
+requires_bindings: 7
+description: Settle sales through declared accounts. A fixture for reference settings.

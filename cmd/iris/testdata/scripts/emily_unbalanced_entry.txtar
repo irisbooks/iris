@@ -1,0 +1,56 @@
+# Scenario: Emily fat-fingers an amount.
+#
+# Same freelancer, a few entries in. Recording another purchase, Emily
+# mistypes the credit — she enters ¥4,000 against a ¥5,000 debit, so the
+# entry doesn't balance. She runs validate before sending anything to her
+# accountant, iris refuses the book and tells her exactly which file is off
+# and by how much. She corrects the amount, re-validates, and it's clean.
+#
+# This is the failure path: validate must catch an unbalanced entry,
+# exit non-zero, and name the offending file.
+
+exec iris init --name GoldenPath --region JP --currency JPY book
+mkdir book/journals/2026-04
+
+# Emily records the purchase but types 4000 where she meant 5000.
+cp typo.md book/journals/2026-04/j001.md
+
+# Validate refuses: non-zero exit, and the error names the file plus the
+# debit/credit mismatch so she knows exactly what to fix.
+! exec iris validate book
+stderr 'journals/2026-04/j001\.md'
+stderr '貸借が不一致'
+stderr '借方=5000、貸方=4000'
+
+# She fixes the credit to 5000. Same file, corrected amount.
+cp fixed.md book/journals/2026-04/j001.md
+
+# Now the book validates cleanly.
+exec iris validate book
+
+-- typo.md --
+---
+schema_version: 1
+date: 2026-04-16
+payee: Amazon
+status: posted
+lines:
+  - account: 費用:消耗品費
+    debit: 5000
+  - account: 資産:普通預金
+    credit: 4000
+---
+USB-C cable.
+-- fixed.md --
+---
+schema_version: 1
+date: 2026-04-16
+payee: Amazon
+status: posted
+lines:
+  - account: 費用:消耗品費
+    debit: 5000
+  - account: 資産:普通預金
+    credit: 5000
+---
+USB-C cable.

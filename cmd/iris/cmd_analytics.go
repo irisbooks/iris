@@ -1,0 +1,122 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/irisbooks/iris/analytics"
+	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/clock"
+)
+
+func cmdAnalytics(args []string) int {
+	return dispatch("iris analytics", analyticsSubcommands, args, printAnalyticsUsage)
+}
+
+var analyticsSubcommands = []cmd{{name: "export", run: cmdAnalyticsExport}}
+
+func printAnalyticsUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: iris analytics export [flags] [FOLDER ...]\nExport local portfolio facts to a DuckDB file. Reads local files and prices; no network.\nRun 'iris analytics export -h' for flags.")
+}
+
+func cmdAnalyticsExport(args []string) int {
+	fs := flag.NewFlagSet("iris analytics export", flag.ContinueOnError)
+	parent := fs.String("books-dir", "", "Parent folder containing annual books")
+	output := fs.String("out", "", "New DuckDB output file; existing files are never overwritten")
+	currency := fs.String("currency", "", "Reporting currency, required for mixed book currencies")
+	executable := fs.String("duckdb", "duckdb", "Native DuckDB executable")
+	asJSON := addJSONFlag(fs)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: iris analytics export --books-dir PARENT --out portfolio.duckdb [--currency CUR] [--duckdb EXECUTABLE] [--json]\nOr provide explicit book folders instead of --books-dir. Reads local files and prices; no network.")
+	}
+	if err := parseFlags(fs, args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	fail := func(err error) int { fmt.Fprintf(os.Stderr, "iris analytics export: %v\n", err); return 1 }
+	paths := fs.Args()
+	if *output == "" || (*parent == "") == (len(paths) == 0) {
+		return fail(fmt.Errorf("provide --out and either --books-dir or explicit folders"))
+	}
+	if *parent != "" {
+		entries, err := os.ReadDir(*parent)
+		if err != nil {
+			return fail(err)
+		}
+		for _, e := range entries {
+			path := filepath.Join(*parent, e.Name())
+			if e.IsDir() && book.IsBook(path) {
+				paths = append(paths, path)
+			}
+		}
+	}
+	if len(paths) == 0 {
+		return fail(fmt.Errorf("no books found"))
+	}
+	settings, err := effectiveSettings(*parent)
+	if err != nil {
+		return fail(err)
+	}
+	in := analytics.Input{Currency: strings.ToUpper(strings.TrimSpace(*currency)), GeneratedAt: clock.Now()}
+	if in.Currency == "" {
+		in.Currency = settings.ReportingCurrency
+	}
+	for _, path := range paths {
+		b, err := analytics.ReadBook(path)
+		if err != nil {
+			return fail(fmt.Errorf("%s: %w", path, err))
+		}
+		in.Books = append(in.Books, b)
+	}
+	if in.Currency == "" {
+		in.Currency = in.Books[0].Config.Currency
+		in.Scale = in.Books[0].Config.Scale
+		for _, b := range in.Books {
+			if b.Config.Currency != in.Currency || b.Config.Scale != in.Scale {
+				return fail(fmt.Errorf("mixed book currencies/scales require --currency"))
+			}
+		}
+	} else {
+		var ok bool
+		in.Scale, ok = book.DefaultScale(in.Currency)
+		if !ok {
+			return fail(fmt.Errorf("unknown reporting currency %s", in.Currency))
+		}
+	}
+	prices, conflicts, err := reportPricesFor(*parent)
+	if err != nil {
+		return fail(err)
+	}
+	if len(conflicts) > 0 {
+		return fail(fmt.Errorf("settle the price conflicts in iris view (Settings → Price history) before exporting analytics"))
+	}
+	for _, p := range prices {
+		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, ValueMicro: p.ValueMicro, Source: p.Source})
+	}
+	data, err := analytics.Compile(in)
+	if err != nil {
+		return fail(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err = analytics.Export(ctx, *executable, *output, data); err != nil {
+		return fail(err)
+	}
+	return emitOutput(struct {
+		Path           string    `json:"path"`
+		SchemaVersion  int       `json:"schemaVersion"`
+		Books          int       `json:"books"`
+		Positions      int       `json:"positions"`
+		CoverageIssues int       `json:"coverageIssues"`
+		Currency       string    `json:"currency"`
+		GeneratedAt    time.Time `json:"generatedAt"`
+	}{*output, analytics.SchemaVersion, len(data.Sources), len(data.States), len(data.Coverage), in.Currency, in.GeneratedAt}, nil, *asJSON, textOptions{})
+}

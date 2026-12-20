@@ -1,0 +1,48 @@
+id: realized
+output: figures
+description:
+  en: Prepare ordinary USD realized currency gains as miscellaneous-income supporting figures. Transfers preserve basis; unrealized currency movements and securities holding-period FX are excluded.
+  ja: 通常の米ドル現預金の実現為替差損益を雑所得の申告準備資料として計算します。口座移動では取得費を引き継ぎ、未実現損益と株式保有中の為替変動は含めません。
+params:
+  - {name: from, type: string, doc: Period start YYYY-MM-DD.}
+  - {name: to, type: string, doc: Period end YYYY-MM-DD.}
+let:
+  basis: inventory_basis_v1(journals, 'jp-foreign-currency.cash', date(from), date(to))
+  snapshot: ledger_snapshot_v1(journals, date(string(book.fiscal_year) + '-01-01'), date(to))
+  source_guard: currency_require(snapshot.entries.filter(j, j.lines.exists(l, l.account in basis.policy_facts.inventory_accounts)).all(j, currency_source_scope(basis.policy_facts, j)))
+  interpreted: basis.disposals.map(d, currency_finish_disposal(currency_interpret_disposal(d, basis.policy_facts, snapshot.entries)))
+result: >-
+  {'period_from': from, 'period_to': to, 'income_category': 'miscellaneous',
+   'realized_fx_gain': sum(interpreted.map(d, d.gain)) + source_guard, 'remaining_allocation_cost': sum(basis.positions.map(p, p.basis)),
+   'remaining_carrying_value': sum(basis.positions.map(p, p.carrying)), 'basis': basis}
+report:
+  title: {en: Realized foreign-exchange gain, ja: 外貨の為替差損益（実現分）}
+  sections:
+    - title: {en: Period, ja: 期間}
+      figures:
+        - {key: period_from, label: {en: Period start, ja: 期間の開始日}, kind: date}
+        - {key: period_to, label: {en: Period end, ja: 期間の終了日}, kind: date}
+        - {key: income_category, label: {en: Income category, ja: 所得区分}, kind: text, values: {miscellaneous: {en: Miscellaneous income, ja: 雑所得}}}
+    - title: {en: Realized, ja: 実現した差損益}
+      figures:
+        - {key: realized_fx_gain, label: {en: Realized foreign-exchange gain or loss, ja: 為替差損益}, kind: amount}
+        - key: basis.disposals
+          label: {en: Each use of foreign cash, ja: 外貨の払出しごとの取得原価}
+          kind: rows
+          columns:
+            - {key: date, label: {en: Date, ja: 日付}, kind: date}
+            - {key: source, label: {en: Entry, ja: 仕訳}, kind: journal}
+            - {key: basis, label: {en: Allocated cost, ja: 配分取得原価}, kind: amount}
+            - {key: recorded_cost, label: {en: Recorded cost, ja: 記帳した原価}, kind: amount}
+    - title: {en: Remaining foreign cash, ja: 残っている外貨}
+      figures:
+        - {key: remaining_allocation_cost, label: {en: Remaining allocated cost, ja: 残存する配分取得原価}, kind: amount}
+        - {key: remaining_carrying_value, label: {en: Remaining carrying value, ja: 残存する帳簿価額}, kind: amount}
+        - key: basis.positions
+          label: {en: By account and currency, ja: 科目・通貨ごとの内訳}
+          kind: rows
+          columns:
+            - {key: account, label: {en: Account, ja: 勘定科目}, kind: text}
+            - {key: unit, label: {en: Currency, ja: 通貨}, kind: text}
+            - {key: basis, label: {en: Allocated cost, ja: 配分取得原価}, kind: amount}
+            - {key: carrying, label: {en: Carrying value, ja: 帳簿価額}, kind: amount}

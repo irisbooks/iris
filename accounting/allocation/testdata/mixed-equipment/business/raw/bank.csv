@@ -1,0 +1,4 @@
+date,description,delta,closing_balance
+2026-01-01,Opening,0,500000
+2026-05-01,Equipment purchase,-240049,259951
+2026-12-31,Year close,0,259951

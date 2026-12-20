@@ -1,0 +1,180 @@
+schema_version: 1
+# Starter chart of accounts — aligned with 青色申告決算書 (Japanese blue-return)
+# standard categories. Add or rename accounts as you need them. Commented
+# entries are standard 青色申告 accounts — uncomment as they apply.
+
+accounts:
+  # Assets
+  - path: Assets:Cash
+    type: asset
+    section: current
+    cash: true
+    description: Cash on hand, including the till and petty cash. Money in a bank account goes to Bank.
+
+  - path: Assets:Bank
+    type: asset
+    section: current
+    cash: true
+    description: The business bank account. Record its deposits and withdrawals to match the statement.
+
+  - path: Assets:Receivables
+    type: asset
+    section: current
+    description: Amounts customers owe for sales already recorded. Reduce it when the payment arrives.
+
+  # Equity
+  - path: Equity:Owner
+    type: equity
+    description: The owner's capital in the business, equal to assets minus liabilities at the start of the year. Updated when the year is closed.
+
+  # Income
+  - path: Income:Sales
+    type: income
+    section: sales
+    description: Sales of the business's main goods and services.
+
+  # Expenses — standard 青色申告 categories (minimal starter)
+  - path: Expenses:OfficeSupplies
+    type: expense
+    section: operating
+    description: Items used up quickly and low-cost equipment you don't record as an asset, such as stationery or small devices.
+
+  - path: Expenses:Uncategorized
+    type: expense
+    description: A holding place until the right account is known. Move each line out once it is, and keep this empty.
+
+# Additional 青色申告 accounts — uncomment as needed:
+#
+# Assets:
+#   - path: Assets:OwnerWithdrawal             # 事業主貸
+#     type: asset
+#     description: Business money taken out for the owner's personal use.
+#     owner: true                            # the owner's own money — left out of Net Worth
+#   - path: Assets:Inventory                   # 棚卸資産
+#     type: asset
+#     section: current
+#     description: Goods and materials still on hand at the end of the period.
+#   - path: Assets:Equipment                   # 工具器具備品 (>¥100k items)
+#     type: asset
+#     section: non_current
+#     description: Computers, machines and fittings used for years, recorded as an asset and depreciated. Items you expense at once go to OfficeSupplies.
+#   - path: Assets:EquipmentAccumulatedDepreciation  # 減価償却累計額
+#     type: asset
+#     section: non_current
+#     contra: Assets:Equipment  # contra account — deducted from Equipment on the balance sheet
+#     description: Depreciation recorded so far on Equipment. The balance sheet shows it as a deduction from Equipment.
+#   - path: Assets:Vehicle                     # 車両運搬具
+#     type: asset
+#     section: non_current
+#     description: Cars, vans and motorbikes used in the business.
+#   - path: Assets:VehicleAccumulatedDepreciation  # 減価償却累計額
+#     type: asset
+#     section: non_current
+#     contra: Assets:Vehicle  # contra account — deducted from Vehicle on the balance sheet
+#     description: Depreciation recorded so far on Vehicle. The balance sheet shows it as a deduction from Vehicle.
+#   - path: Assets:PrepaidConsumptionTax       # 仮払消費税
+#     type: asset
+#     section: current
+#     description: Consumption tax paid on purchases and expenses, when amounts are recorded net of tax.
+#
+# Liabilities:
+#   - path: Liabilities:Payables               # 買掛金
+#     type: liability
+#     section: current
+#     description: Amounts owed to suppliers for goods bought and not yet paid.
+#   - path: Liabilities:Loans                  # 借入金
+#     type: liability
+#     section: non_current
+#     description: Loan balances owed to banks and others. Principal repayments reduce it; interest goes to Interest.
+#   - path: Liabilities:Accrued                # 未払金
+#     type: liability
+#     section: current
+#     description: Amounts owed for things other than stock, such as card spending not yet settled or unpaid expenses.
+#   - path: Liabilities:Withholding            # 預り金 (源泉徴収)
+#     type: liability
+#     section: current
+#     description: Amounts withheld from pay or fees and held until paid over, such as income tax withheld or social insurance.
+#   - path: Liabilities:OwnerLoan              # 事業主借
+#     type: liability
+#     description: The owner's personal money put into the business.
+#     owner: true                            # the owner's own money — left out of Net Worth
+#   - path: Liabilities:ReceivedConsumptionTax # 仮受消費税
+#     type: liability
+#     section: current
+#     description: Consumption tax collected on sales, when amounts are recorded net of tax.
+#
+# Income:
+#   - path: Income:Miscellaneous               # 雑収入
+#     type: income
+#     section: non_operating
+#     description: Income outside the main business.
+#
+# Expenses (青色申告 standard categories):
+#   - path: Expenses:Taxes                     # 租税公課
+#     type: expense
+#     section: operating
+#     description: Taxes and public fees the business pays, such as stamp duty and business property or vehicle taxes.
+#   - path: Expenses:Shipping                  # 荷造運賃
+#     type: expense
+#     section: operating
+#     description: Postage, courier fees and packing materials for sending goods.
+#   - path: Expenses:Utilities                 # 水道光熱費
+#     type: expense
+#     section: operating
+#     description: Electricity, gas and water for the business.
+#   - path: Expenses:Travel                    # 旅費交通費
+#     type: expense
+#     section: operating
+#     description: Trains, buses and taxis for work, and business trips including lodging.
+#   - path: Expenses:Communication             # 通信費
+#     type: expense
+#     section: operating
+#     description: Phone, internet and postage.
+#   - path: Expenses:Advertising               # 広告宣伝費
+#     type: expense
+#     section: operating
+#     description: Ads, flyers, online advertising and promotional items.
+#   - path: Expenses:Entertainment             # 接待交際費
+#     type: expense
+#     section: operating
+#     description: Meals and gifts for customers and business partners.
+#   - path: Expenses:Insurance                 # 損害保険料
+#     type: expense
+#     section: operating
+#     description: Business insurance premiums, such as fire, vehicle and liability cover.
+#   - path: Expenses:Repairs                   # 修繕費
+#     type: expense
+#     section: operating
+#     description: Repairs and upkeep of business equipment, premises and vehicles.
+#   - path: Expenses:Depreciation              # 減価償却費
+#     type: expense
+#     section: operating
+#     description: The share of equipment and vehicle cost charged to this year.
+#   - path: Expenses:Welfare                   # 福利厚生費
+#     type: expense
+#     section: operating
+#     description: Staff health and welfare, such as health checks and staff events.
+#   - path: Expenses:Wages                     # 給料賃金
+#     type: expense
+#     section: operating
+#     description: Wages, salaries and bonuses paid to employees.
+#   - path: Expenses:Outsourcing               # 外注工賃
+#     type: expense
+#     section: operating
+#     description: Work contracted out to other people or companies.
+#   - path: Expenses:Interest                  # 利子割引料
+#     type: expense
+#     section: non_operating
+#     description: Interest on loans.
+#   - path: Expenses:Rent                      # 地代家賃
+#     type: expense
+#     section: operating
+#     description: Rent for the office, shop or parking.
+#   - path: Expenses:BadDebt                   # 貸倒金
+#     type: expense
+#     section: operating
+#     description: Receivables that can no longer be collected.
+#   - path: Expenses:Misc                      # 雑費
+#     type: expense
+#     section: operating
+#     description: Small, occasional costs that no other account fits.

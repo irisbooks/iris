@@ -1,0 +1,9 @@
+# Asset excerpt; generic arithmetic example, not a tax election
+acquisition_cost: 1080000
+method: straight_line
+useful_life_months: 36
+salvage_value: 0
+views: # NEW / WHY: changing a method uses the same override mechanism
+  view: tax # NEW / WHY: identify the alternative
+  method: expensed # REUSED / WHY: use the existing immediate-write-off calculation
+  useful_life_months: null # REUSED / WHY: clear the inherited life; expensed has no life parameter

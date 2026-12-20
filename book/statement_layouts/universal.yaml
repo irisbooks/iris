@@ -1,0 +1,32 @@
+# The statement layout every book gets until a region package supplies its
+# own: generic multi-step lines a reader of any accounting framework knows.
+# Sections are the fixed core vocabulary (book.Section); this file decides
+# their grouping, order, labels and subtotals.
+id: universal
+label: {en: Standard, ja: 標準}
+profit_and_loss:
+  - {section: sales, type: income, label: {en: Sales, ja: 売上高}}
+  - {section: cost_of_sales, type: expense, label: {en: Cost of sales, ja: 売上原価}}
+  - {subtotal: gross_profit, label: {en: Gross profit, ja: 売上総利益}}
+  - {section: operating, type: income, label: {en: Other operating income, ja: その他の営業収益}}
+  - {section: operating, type: expense, label: {en: Operating expenses, ja: 販売費及び一般管理費}}
+  - {subtotal: operating_profit, label: {en: Operating profit, ja: 営業利益}}
+  - {section: [non_operating, extraordinary], type: income, label: {en: Other income, ja: その他の収益}}
+  - {section: [non_operating, extraordinary], type: expense, label: {en: Other expenses, ja: その他の費用}}
+  - {subtotal: profit_before_tax, label: {en: Profit before tax, ja: 税引前当期純利益}}
+  - {section: income_tax, type: expense, label: {en: Tax on profit, ja: 税金費用}}
+  - {subtotal: net_income, label: {en: Net income, ja: 当期純利益}}
+balance_sheet:
+  assets:
+    - {section: current, label: {en: Current assets, ja: 流動資産}}
+    - {section: non_current, label: {en: Non-current assets, ja: 固定資産}}
+  liabilities:
+    - {section: current, label: {en: Current liabilities, ja: 流動負債}}
+    - {section: non_current, label: {en: Non-current liabilities, ja: 固定負債}}
+# How the cash flow statement classifies a cash movement by its 相手勘定;
+# the first matching rule wins. An account's cash_flow overrides it.
+cash_flow:
+  - {section: non_current, type: asset, flow: investing}
+  - {section: non_current, type: liability, flow: financing}
+  - {type: equity, flow: financing}
+  - {flow: operating}

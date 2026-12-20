@@ -1,0 +1,31 @@
+# 固定データでエラー・対象外・提案・集計を確認するゴールデンテストです。
+book: {region: JP}
+cases:
+  - name: matching account requires memo
+    journal:
+      lines: [{account: "収益:Sales", credit: 11000}]
+    expect:
+      - {rule: sales.memo-required, en: A selected sales line needs a memo., ja: 対象の売上明細にはメモが必要です}
+  - name: unrelated account is ignored
+    journal:
+      lines: [{account: "収益:Other", credit: 11000}]
+    expect: []
+  - name: channel is proposed only when absent
+    journal:
+      lines:
+        - {account: "収益:Sales", credit: 11000, memo: invoice}
+        - {account: "収益:Sales", credit: 1000, memo: invoice, sales: {channel: store}}
+    expect: []
+    propose:
+      - {id: sales.channel, line: 0, field: sales.channel, value: online}
+  - name: only selected posted sales inside the period are summed
+    recipe:
+      id: jp-sales-demo.monthly-sales
+      params: {accounts: {exact: ["収益:Sales"]}, from: "2026-09-01", to: "2026-09-30"}
+    journals:
+      - {date: 2026-09-01, status: posted, lines: [{account: "収益:Sales", credit: 10000}]}
+      - {date: 2026-09-02, status: posted, lines: [{account: "収益:Sales", debit: 1000}]}
+      - {date: 2026-09-03, status: posted, lines: [{account: "収益:Other", credit: 999}]}
+      - {date: 2026-09-04, status: draft, lines: [{account: "収益:Sales", credit: 999}]}
+      - {date: 2026-10-01, status: posted, lines: [{account: "収益:Sales", credit: 999}]}
+    figures: {total_sales: 9000}

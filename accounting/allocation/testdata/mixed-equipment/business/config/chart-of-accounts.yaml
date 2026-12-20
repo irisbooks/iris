@@ -1,0 +1,9 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Equity:Opening, type: equity}
+  - {path: Assets:Equipment, type: asset}
+  - {path: Assets:AccumulatedDepreciation, type: asset}
+  - {path: Expenses:Depreciation, type: expense}
+  - {path: Expenses:AcquisitionError, type: expense}
+  - {path: Equity:OwnerDrawings, type: equity}

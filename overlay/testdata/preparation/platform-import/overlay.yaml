@@ -1,0 +1,6 @@
+id: platform-import
+version: 1-dev
+requires_bindings: 5
+region: JP
+requires_overlays: {tax-policy: [1-dev]}
+description: Development proof of a checked platform-invoice tax-code adapter, not an import connector or released treatment package.

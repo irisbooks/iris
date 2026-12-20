@@ -1,0 +1,15 @@
+# レシピは対象科目と期間を受け取り、posted の明細を月別に集計します。
+id: monthly-sales
+output: figures
+description:
+  en: Monthly sales figures for explicitly selected accounts; a demonstration, not a statutory return.
+  ja: 選択した科目の月別売上集計。法定申告書ではない動作例です。
+params:
+  - {name: accounts, type: account_selector, doc: Exact account references or an explicit subtree/contains selector.}
+  - {name: from, type: string, doc: Period start YYYY-MM-DD.}
+  - {name: to, type: string, doc: Period end YYYY-MM-DD.}
+let:
+  totals: sums(select_accounts(journals, accounts), ['month'], date(from), date(to))
+result: >-
+  {'total_sales': totals.total_credit - totals.total_debit,
+   'months': totals.rows, 'accounts': accounts.exact}

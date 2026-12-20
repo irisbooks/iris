@@ -1,0 +1,8 @@
+schema_version: 1
+accounts:
+  - {path: Assets:Bank, type: asset}
+  - {path: Assets:BusinessClearing, type: asset}
+  - {path: Equity:Opening, type: equity}
+  - {path: Equity:OwnerContribution, type: equity}
+  - {path: Expenses:Rent, type: expense}
+  - {path: Income:Reimbursement, type: income}

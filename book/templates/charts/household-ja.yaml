@@ -1,0 +1,21 @@
+schema_version: 1
+# 家計用の初期科目。記録したい資産・収入・支出に合わせて追加できます。
+# 科目の選択だけで税務上の取扱いは決まりません。
+accounts:
+  - {path: '資産:現金', type: asset, description: '財布や手元にある現金。', cash: true}
+  - {path: '資産:預金', type: asset, description: '銀行口座の残高。', cash: true}
+  - {path: '資産:投資', type: asset, description: '株式・投資信託などの投資。'}
+  - {path: '資産:家財', type: asset, description: '資産として管理したい家財。'}
+  - {path: '負債:クレジットカード', type: liability, description: 'まだ引き落とされていないカードの利用額。'}
+  - {path: '負債:借入金', type: liability, description: '住宅ローン・自動車ローンなどの残高。'}
+  - {path: '純資産:期首残高', type: equity, owner: true, description: '記録を始めたときの純資産。この帳簿に引き継いだ残高です。'}
+  - {path: '収入:給与', type: income, description: '勤め先からの給与。'}
+  - {path: '収入:その他', type: income, description: 'そのほかの収入。'}
+  - {path: '支出:住居', type: expense, description: '家賃など、住まいにかかる費用。'}
+  - {path: '支出:食費', type: expense, description: '食料品と外食。'}
+  - {path: '支出:水道光熱', type: expense, description: '電気・ガス・水道の料金。'}
+  - {path: '支出:交通', type: expense, description: '電車・バスの運賃、ガソリン代、駐車場代など。'}
+  - {path: '支出:医療', type: expense, description: '診察や薬などの医療費。'}
+  - {path: '支出:教育', type: expense, description: '学費・教材・習い事。'}
+  - {path: '支出:娯楽', type: expense, description: '趣味・旅行・レジャー。'}
+  - {path: '支出:その他', type: expense, description: 'ほかに当てはまらない支出。'}

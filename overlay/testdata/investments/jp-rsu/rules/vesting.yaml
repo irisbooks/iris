@@ -1,0 +1,15 @@
+rules:
+  - id: rsu.scope
+    target: journal
+    when: journal.lines.exists(l, has(l.jp_rsu))
+    assert: rsu_scope(book)
+    message:
+      en: Confirm Japan-resident employee scope, no domestic salary-statement inclusion or withholding, and self-assessment.
+      ja: 日本居住・勤務の従業員、国内給与の源泉徴収票への未算入、日本の源泉徴収なし、自己申告納税を明示してください。
+  - id: rsu.valuation
+    target: journal
+    when: journal.lines.exists(l, has(l.jp_rsu)) && rsu_scope(book)
+    assert: rsu_journal_valid(book, journal, book.jp_rsu.income_account)
+    message:
+      en: Record one gross share acquisition and equal salary with unique event/grant/payer, dated price and TTM evidence, exact integer coefficients/scales and explicit rounding.
+      ja: 株式取得と同額の給与に、イベント・付与・支払者、株価とTTMの適用日と根拠、整数係数・小数桁数、端数処理を記録してください。

@@ -1,0 +1,3 @@
+# .mcp.json holds an AI app's settings with paths on this computer, so it
+# only works here. (.iris/ keeps itself out of git.)
+.mcp.json

@@ -1,0 +1,5 @@
+id: tax-policy
+version: 1-dev
+requires_bindings: 5
+region: JP
+description: Development proof of explicit invoice classification followed by tax-included arithmetic. Not a released tax package.

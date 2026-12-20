@@ -1,0 +1,16 @@
+schema_version: 1
+assertions:
+  - id: bank-after-purchase
+    date: 2026-05-01
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    expected: 259951
+    evidence: {path: raw/bank.csv, sha: sha256:e5b2ead238810f1664ac317b00a75a36819b20cfaefaf3976d310c3152b03a82, locator: L3}
+  - id: bank-close
+    date: 2026-12-31
+    account: Assets:Bank
+    measure: amount
+    unit: JPY
+    expected: 259951
+    evidence: {path: raw/bank.csv, sha: sha256:e5b2ead238810f1664ac317b00a75a36819b20cfaefaf3976d310c3152b03a82, locator: L4}

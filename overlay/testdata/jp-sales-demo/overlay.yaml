@@ -1,0 +1,8 @@
+# 税区分の機能と組み合わせるテスト用パッケージ。対応版を明示します。
+id: jp-sales-demo
+version: 2026.10.1
+region: JP
+requires_bindings: 2
+requires_overlays:
+  jp-tax-classification: ['2026.10.1']
+description: Non-statutory sales example demonstrating composable overlays.
