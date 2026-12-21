@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/clock"
 )
 
 // Soft-warning thresholds. These are not hard limits — they trigger
@@ -27,8 +28,9 @@ const (
 	linesWarnThreshold = 200
 )
 
-// nowFn is overridable in tests for the past/future-date warnings.
-var nowFn = func() time.Time { return time.Now().UTC() }
+// nowFn is the instant the past/future-date warnings read the book's
+// today from; tests pin it.
+var nowFn = clock.Now
 
 // validateJournal parses a journals/**/*.md file and applies structural
 // checks: date presence, status enum, line shape (exactly one of
@@ -38,7 +40,11 @@ var nowFn = func() time.Time { return time.Now().UTC() }
 // status transitions — are deliberately NOT enforced here. Those live
 // behind POST /journals so drafts (status=draft) can be saved
 // unbalanced while the user is still entering an entry.
-func validateJournal(path string, body []byte, scale int, units book.Units) (*ParsedPayload, error) {
+//
+// region is the book's (config/book.yaml#region): the date warnings compare
+// the journal's date with today where the book is kept, which in Tokyo
+// before 09:00 is already a day ahead of UTC.
+func validateJournal(path string, body []byte, scale int, units book.Units, region string) (*ParsedPayload, error) {
 	// Journal files must end in .md. The client sync walker
 	// (book.IsSyncable) only enumerates journals/**/*.md, so a non-.md
 	// journal accepted here would project into DSQL yet stay invisible to
@@ -70,7 +76,7 @@ func validateJournal(path string, body []byte, scale int, units book.Units) (*Pa
 
 	issues, warnings := structuralJournalIssues(j)
 	if !j.Date.IsZero() {
-		warnings = append(journalDateWarnings(j.Date.Time, nowFn()), warnings...)
+		warnings = append(journalDateWarnings(j.Date.Time, book.TodayAt(nowFn(), region)), warnings...)
 	}
 
 	if len(issues) > 0 {
@@ -202,17 +208,22 @@ func isFinalStatus(s book.JournalStatus) bool {
 // any future date (typically a forward-dated entry needs explicit
 // awareness). The hard limits (DATE_OUT_OF_RANGE) are still enforced by
 // the invariants layer.
-func journalDateWarnings(d, now time.Time) []Issue {
+//
+// today is the book's date as book.TodayAt gives it: midnight UTC, the
+// shape of a parsed journal date, so the two compare as dates. An instant
+// in its place would make an entry dated today "future" until the clock
+// passed midnight UTC.
+func journalDateWarnings(d, today time.Time) []Issue {
 	if d.IsZero() {
 		return nil
 	}
 	var out []Issue
-	if d.After(now) {
+	if d.After(today) {
 		out = append(out, MsgWarning("frontmatter.date", "", book.MsgJournalDateFuture,
-			map[string]any{"date": d.Format("2006-01-02"), "today": now.Format("2006-01-02")}))
-	} else if now.Sub(d) > pastDateWarnDays*24*time.Hour {
+			map[string]any{"date": d.Format("2006-01-02"), "today": today.Format("2006-01-02")}))
+	} else if today.Sub(d) > pastDateWarnDays*24*time.Hour {
 		out = append(out, MsgWarning("frontmatter.date", "", book.MsgJournalDatePast,
-			map[string]any{"date": d.Format("2006-01-02"), "days": pastDateWarnDays, "today": now.Format("2006-01-02")}))
+			map[string]any{"date": d.Format("2006-01-02"), "days": pastDateWarnDays, "today": today.Format("2006-01-02")}))
 	}
 	return out
 }

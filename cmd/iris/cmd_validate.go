@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
@@ -161,6 +160,12 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	// validation runs in two layers: structural (validate.validateAsset,
 	// region-neutral) and the overlay's rules (optional — only fires when
 	// the book's region has an overlay, like JP).
+
+	// The book's date, not UTC's: at 01:00 on 1 January in Tokyo, UTC is
+	// still in the old year, and DATE_OUT_OF_RANGE's year range would end
+	// a year early.
+	today := book.Today(cfg.Region)
+
 	// rawAttachmentExists answers JournalSourceRef's MISSING_REF check
 	// using the local file system. Treats any stat error (Stat fails,
 	// IsNotExist, permission) as "doesn't exist" so the user sees a
@@ -238,7 +243,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 				Journal: &j,
 			}
 			for _, iss := range verdict.OfflineJournalChecks(
-				payload, rawAttachmentExists, time.Now(),
+				payload, rawAttachmentExists, today,
 			) {
 				out = append(out, validateIssueToBookIssue(iss, rel))
 			}
