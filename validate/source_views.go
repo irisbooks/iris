@@ -98,17 +98,18 @@ func SourceViewSet(extra map[string]any) (book.ViewSet, error) {
 
 // ValidateSourcePathWithUnits preserves the unresolved source while checking
 // each declared config/journal variant with ordinary native parsing. It never
-// compiles or evaluates Overlay expressions.
-func ValidateSourcePathWithUnits(path string, body []byte, contentType string, scale int, units book.Units, set book.ViewSet) (*ParsedPayload, error) {
+// compiles or evaluates Overlay expressions. scale, units and region are
+// the book's, as ValidatePathWithUnits takes them.
+func ValidateSourcePathWithUnits(path string, body []byte, contentType string, scale int, units book.Units, region string, set book.ViewSet) (*ParsedPayload, error) {
 	if path != book.FileBook && !strings.HasPrefix(path, book.DirJournals+"/") && !strings.HasPrefix(path, book.DirAssets+"/") {
-		return ValidatePathWithUnits(path, body, contentType, scale, units)
+		return ValidatePathWithUnits(path, body, contentType, scale, units, region)
 	}
 	hasViews, err := book.HasAccountingViews(path, body)
 	if err != nil {
 		return nil, err
 	}
 	if !hasViews {
-		return ValidatePathWithUnits(path, body, contentType, scale, units)
+		return ValidatePathWithUnits(path, body, contentType, scale, units, region)
 	}
 	doc, err := book.ParseDocument(path, body)
 	if err != nil {
@@ -156,7 +157,7 @@ func ValidateSourcePathWithUnits(path string, body []byte, contentType string, s
 		if resolvedBytes > maxResolvedSourceBytes {
 			return nil, fmt.Errorf("resolved view data exceeds 16 MiB")
 		}
-		parsed, err := ValidatePathWithUnits(path, raw, contentType, scale, units)
+		parsed, err := ValidatePathWithUnits(path, raw, contentType, scale, units, region)
 		if err != nil {
 			var failure *Error
 			if errors.As(err, &failure) {

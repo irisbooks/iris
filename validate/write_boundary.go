@@ -218,11 +218,12 @@ func (e *Error) Error() string {
 
 // ValidatePath validates with an empty unit table — equivalent to a
 // book that declares no non-book units. Commodity-tagged journal lines
-// (those with a `unit:`) fail to parse under this path. File-mode and
-// non-journal callers use it; the server write path threads the book's
-// real unit table via ValidatePathWithUnits.
+// (those with a `unit:`) fail to parse under this path. With no region,
+// a journal's date warnings read today in UTC. File-mode and non-journal
+// callers use it; the server write path threads the book's real unit
+// table and region via ValidatePathWithUnits.
 func ValidatePath(path string, body []byte, contentType string, scale int) (*ParsedPayload, error) {
-	return ValidatePathWithUnits(path, body, contentType, scale, book.Units{})
+	return ValidatePathWithUnits(path, body, contentType, scale, book.Units{}, "")
 }
 
 // ValidatePathWithUnits dispatches to a per-prefix validator. Content-type
@@ -239,9 +240,15 @@ func ValidatePath(path string, body []byte, contentType string, scale int) (*Par
 // lines. Server callers read it from book_config_projection.units;
 // pass book.Units{} when no unit context exists.
 //
+// region is the book's region (config/book.yaml#region). A journal's
+// past/future-date warnings compare its date with today in the region's
+// time zone (book.TodayAt): at 08:00 in Tokyo it is still yesterday in
+// UTC, and an entry dated today would read as forward-dated. Pass "" when
+// no region context exists; today is then the UTC date.
+//
 // Returns a non-nil *ParsedPayload on success. On failure, always returns
 // *Error so handler code can assert the type.
-func ValidatePathWithUnits(path string, body []byte, contentType string, scale int, units book.Units) (*ParsedPayload, error) {
+func ValidatePathWithUnits(path string, body []byte, contentType string, scale int, units book.Units, region string) (*ParsedPayload, error) {
 	if err := checkPathShape(path); err != nil {
 		return nil, err
 	}
@@ -301,7 +308,7 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 		return pp, nil
 
 	case strings.HasPrefix(path, book.DirJournals+"/"):
-		return validateJournal(path, body, scale, units)
+		return validateJournal(path, body, scale, units, region)
 
 	case strings.HasPrefix(path, book.DirAssets+"/"):
 		return validateAsset(path, body, scale)

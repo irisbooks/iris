@@ -454,6 +454,50 @@ lines:
 	}
 }
 
+// TestValidateJournal_DateWarningsReadTheBooksToday pins the clock at 08:00
+// in Tokyo (23:00 UTC the day before). A JP book's today is the Tokyo date,
+// so an entry dated today is not forward-dated and the 90-day window counts
+// back from it; a book with no region reads today in UTC.
+func TestValidateJournal_DateWarningsReadTheBooksToday(t *testing.T) {
+	freezeNow(t, time.Date(2026, 12, 20, 23, 0, 0, 0, time.UTC))
+	cases := []struct {
+		date, region string
+		want         book.MsgCode // "" for no date warning
+		today        string
+	}{
+		{"2026-12-21", "JP", "", ""},
+		{"2026-12-22", "JP", book.MsgJournalDateFuture, "2026-12-21"},
+		{"2026-12-21", "", book.MsgJournalDateFuture, "2026-12-20"},
+		// 91 days before the Tokyo date, 90 before the UTC one.
+		{"2026-09-21", "JP", book.MsgJournalDatePast, "2026-12-21"},
+		{"2026-09-21", "", "", ""},
+	}
+	for _, c := range cases {
+		body := "---\nschema_version: 1\ndate: " + c.date + "\npayee: Shop\nstatus: draft\n" +
+			"lines:\n  - account: \"費用:会議費\"\n    debit: 1500\n  - account: \"資産:銀行\"\n    credit: 1500\n---\n"
+		path := "journals/" + c.date[:7] + "/x.md"
+		pp, err := ValidatePathWithUnits(path, []byte(body), "", 0, book.Units{}, c.region)
+		if err != nil {
+			t.Fatalf("%s in %q: %v", c.date, c.region, err)
+		}
+		var got []Issue
+		for _, w := range pp.Warnings {
+			if w.Field == "frontmatter.date" {
+				got = append(got, w)
+			}
+		}
+		if c.want == "" {
+			if len(got) != 0 {
+				t.Errorf("%s in %q: want no date warning, got %+v", c.date, c.region, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].MsgCode != c.want || got[0].Args["today"] != c.today {
+			t.Errorf("%s in %q: want %s with today %s, got %+v", c.date, c.region, c.want, c.today, got)
+		}
+	}
+}
+
 func TestValidateJournal_RecentPastNoWarning(t *testing.T) {
 	freezeNow(t, time.Date(2026, 5, 5, 0, 0, 0, 0, time.UTC))
 	// 30 days ago — well within tolerance.

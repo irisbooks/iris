@@ -57,6 +57,17 @@ func localBookCurrency() string {
 	return cfg.Currency
 }
 
+// localBookToday is today where the book in the current directory is kept,
+// or the UTC date outside a book: a price recorded at 08:00 in Tokyo is
+// today's, though UTC is still on yesterday.
+func localBookToday() time.Time {
+	cfg, err := book.ParseConfigFile(book.FileBook)
+	if err != nil {
+		return book.Today("")
+	}
+	return book.Today(cfg.Region)
+}
+
 func printLocalPriceUsage(w io.Writer) {
 	online := findSubcommand(priceSubcommands, "sync") != nil
 	if online {
@@ -88,7 +99,7 @@ func cmdPriceAdd(args []string) int {
 	unit := fs.String("unit", "", "Unit symbol (e.g. BTC, USD, XAU, 7203). Required.")
 	priceStr := fs.String("price", "", "Value of ONE unit (decimal OK, e.g. 9850000 or 155.50). Required.")
 	currency := fs.String("currency", "", "Reporting currency (e.g. JPY, USD). Default: current book's currency.")
-	date := fs.String("date", "", "Observation date YYYY-MM-DD. Default: today (UTC).")
+	date := fs.String("date", "", "Observation date YYYY-MM-DD. Default: today in the current book's region (UTC outside a book).")
 	source := fs.String("source", "", "Where the value came from (e.g. coingecko, manual).")
 	parent := fs.String("books-dir", "", "Record in this parent folder's own price history, not your personal log.")
 	asJSON := addJSONFlag(fs)
@@ -112,7 +123,7 @@ func cmdPriceAdd(args []string) int {
 		fmt.Fprintln(os.Stderr, "iris price add: --price must be positive")
 		return 2
 	}
-	when := time.Now().UTC().Format("2006-01-02")
+	when := localBookToday().Format("2006-01-02")
 	if *date != "" {
 		if _, err := time.Parse("2006-01-02", *date); err != nil {
 			fmt.Fprintf(os.Stderr, "iris price add: invalid --date %q\n", *date)

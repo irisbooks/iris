@@ -827,7 +827,7 @@ func scheduleTotals(rows []scheduleRow, fyStart, fyEnd time.Time, scale int) sch
 func bookYearRange(cfg book.Config) (int, time.Time, time.Time) {
 	fy := cfg.FiscalYear
 	if fy == 0 {
-		fy = book.FiscalYearForDate(time.Now(), cfg.FiscalStartMonth)
+		fy = book.FiscalYearForDate(book.Today(cfg.Region), cfg.FiscalStartMonth)
 	}
 	start, end := book.FiscalYearRange(fy, cfg.FiscalStartMonth)
 	return fy, start, end
