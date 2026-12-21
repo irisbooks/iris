@@ -165,7 +165,9 @@ func FuzzStatementsReconcile(f *testing.F) {
 }
 
 // FuzzReadOrder checks I4: the order journals are read in changes no
-// report, and renaming their files changes no figure.
+// report, and renaming their files changes no figure. inventoryReadOrder
+// checks the same of the inventory calculations on a trading book, whose
+// renames keep each day's order.
 func FuzzReadOrder(f *testing.F) {
 	addSeeds(f)
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -185,6 +187,8 @@ func FuzzReadOrder(f *testing.F) {
 			renamed[i].FilePath = fmt.Sprintf("journals/%d-%02d/renamed-%03d.md", testgen.FiscalYear, renamed[i].Date.Month(), len(renamed)-i)
 		}
 		sameFigures(t, "I4 renamed", want, report(renamed, b.Accounts()))
+
+		inventoryReadOrder(t, data)
 	})
 }
 

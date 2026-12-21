@@ -89,7 +89,7 @@ CSV の書き出し、validate の診断、コマンドが書くファイル、�
 | I1 | 記帳済の仕訳は通貨ごとに貸借が一致する。試算表の借方合計と貸方合計が等しい | プロパティ（`FuzzStatementsReconcile`）、ゴールデン |
 | I2 | 資産＝負債＋純資産＋当期純利益 | プロパティ（`FuzzStatementsReconcile`）、ゴールデン |
 | I3 | 月次の損益の合計が年間の損益に等しい。勘定ごとの元帳の合計が試算表の行に等しい | プロパティ（`FuzzStatementsReconcile`） |
-| I4 | 仕訳ファイルを読む順序を変えても、どのレポートも変わらない。ファイル名を変えても、どの数字も変わらない | プロパティ（`FuzzReadOrder`） |
+| I4 | 仕訳ファイルを読む順序を変えても、どのレポートも変わらない。ファイル名を変えても、どの数字も変わらない。ただし、同じ日の在庫の動きはファイル名の順に計算するので、その順が変わる名前の変更では数字が変わることがある | プロパティ（`FuzzReadOrder`。在庫の計算（ledger、holdings、analytics、autocomplete）は、各日の順を保つ名前の変更で確かめる） |
 | I5 | 仕訳を貸借一致の2本に分けても、仕訳とその取消を足しても、どの残高も変わらない | プロパティ（`FuzzSplitAndReverse`） |
 | I6 | 下書きは、記帳済の仕訳だけを集計するレポートを変えない | プロパティ（`FuzzDraftsIgnored`）、ゴールデン |
 | I7 | iris が書き出すどのファイル（仕訳、資産、`book.yaml`、申告、前年の数字のファイル）でも、記録から書く場合も、読んだものを編集する場合（仕訳の承認、手で書いた `book.yaml`）も、読み込み→書き出し→読み込みで同じ記録に戻る。書き出しは何度しても同じで、正規形になる。どの金額も読み直すと同じ値になる | プロパティ（`FuzzJournalRoundTrip`、`FuzzAssetRoundTrip`、`FuzzConfigRoundTrip`、`FuzzFilingRoundTrip`、`FuzzPriorYearRoundTrip`、`FuzzAmountRoundTrip`、`FuzzAmountText`、`FuzzConfigIdentityEdits`、`FuzzDocumentWrites`）、ファズターゲット（`FuzzReadJournal`、`FuzzReadBookFiles`） |
