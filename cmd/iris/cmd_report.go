@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,19 +126,36 @@ func loadReportContext(cmd, arg string, selection ...reportSelection) (*reportCt
 	return loadSelectedReportContext(cmd, arg, options)
 }
 
-// loadChartTypes returns account-path → type from chart-of-accounts.yaml.
-// A missing or unparseable chart yields nil, which Classify treats as
-// "prefix heuristic only" — reports still work on a chartless book.
-func loadChartTypes(bookPath string) map[string]book.AccountType {
-	return accounting.ChartTypes(loadChartAccounts(bookPath))
+// loadChart reads config/chart-of-accounts.yaml as the reports do. A book
+// without one is chartless (nil): accounts in path order, classified by
+// their path prefix. A chart that can't be read, or lists an account
+// twice, is an error: going on without it would classify every account by
+// its prefix, and an account the chart names under another root would
+// land on the wrong statement.
+func loadChart(bookPath string) (*book.ChartOfAccounts, error) {
+	c, err := book.ParseChartFile(filepath.Join(bookPath, book.FileChart))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := accounting.NewChart(c); err != nil {
+		return nil, fmt.Errorf("%s: %w", book.FileChart, err)
+	}
+	return &c, nil
 }
 
-// loadChartAccounts returns chart-of-accounts.yaml's accounts in the order
-// it lists them, the order report rows follow. A missing or unparseable
-// chart yields nil (path order, prefix classification).
-func loadChartAccounts(bookPath string) []book.Account {
-	c, err := book.ParseChartFile(filepath.Join(bookPath, book.FileChart))
-	if err != nil {
+// loadChartAccounts is loadChart's accounts in the order the chart lists
+// them, the order report rows follow; nil for a chartless book.
+func loadChartAccounts(bookPath string) ([]book.Account, error) {
+	c, err := loadChart(bookPath)
+	return chartAccounts(c), err
+}
+
+// chartAccounts is a loaded chart's accounts; nil for a chartless book.
+func chartAccounts(c *book.ChartOfAccounts) []book.Account {
+	if c == nil {
 		return nil
 	}
 	return c.Accounts

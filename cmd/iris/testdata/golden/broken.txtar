@@ -17,6 +17,23 @@ cmp stdout want/validate-readable.json
 exits 1 iris report tb --as-of 2026-12-31 --json book
 cmp stderr want/tb-unbalanced.txt
 
+# A chart that can't be read stops the reports, the export and year end,
+# which would otherwise classify every account by its path prefix. Nothing
+# is written.
+exits 1 iris report bs --as-of 2026-12-31 --json badchart
+exits 1 iris export --as-of 2026-12-31 --out $WORK/export --json badchart
+! exists export
+exits 1 iris yearend --dry-run --json badchart
+! stdout .
+exits 1 iris yearend --to $WORK/next --json badchart
+! stdout .
+! exists next
+
+# So does a chart that lists an account twice.
+cp dup-chart.yaml badchart/config/chart-of-accounts.yaml
+exits 1 iris yearend --to $WORK/next --json badchart
+! exists next
+
 exits 2 iris validate --nosuch book
 stderr 'flag provided but not defined: -nosuch'
 exits 2 iris nosuchcommand
@@ -101,6 +118,38 @@ date: 2026-02-10
 lines: [
 ---
 Frontmatter that isn't YAML.
+-- badchart/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000003
+name: Golden Bad Chart
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- badchart/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true
+  - {path: 'Capital:Owner', type: equity, retained_earnings: true}
+-- badchart/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "1000.00"}
+  - {account: Capital:Owner, credit: "1000.00"}
+---
+Opening capital.
+-- dup-chart.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Capital:Owner', type: equity, retained_earnings: true}
+  - {path: 'Assets:Bank', type: asset, section: current}
 -- want/validate.json --
 {
   "assets": 0,
