@@ -135,7 +135,11 @@ func CompileAvailable(in Input) (Dataset, error) {
 				return err
 			}
 		}
-		for _, journal := range b.Journals {
+		// In path order like the assets, so the order the journals were
+		// read in doesn't change the rows (I4).
+		byPath := append([]book.Journal(nil), b.Journals...)
+		sort.SliceStable(byPath, func(i, j int) bool { return byPath[i].FilePath < byPath[j].FilePath })
+		for _, journal := range byPath {
 			if journal.Status != book.StatusPosted {
 				continue
 			}
