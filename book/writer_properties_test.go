@@ -269,7 +269,7 @@ func newConfig(s *testgen.Source) book.Config {
 		Region:           name("US", "JP", "GB")(s),
 		Language:         name("en", "ja")(s),
 		Currency:         name("USD", "JPY", "EUR")(s),
-		Scale:            s.Intn(book.MaxAmountScale + 1),
+		Scale:            s.Intn(book.MaxCurrencyScale + 1),
 		FiscalStartMonth: 1 + s.Intn(12),
 		CreatedAt:        timestamp(s),
 	}
@@ -290,7 +290,7 @@ func newConfig(s *testgen.Source) book.Config {
 	}
 	units := []string{"EUR"}
 	for range s.Intn(3) {
-		u := book.UnitDef{Symbol: name("BTC", "SHARE", "FUND-A")(s), Scale: s.Intn(book.MaxAmountScale + 1), Name: maybe(s, testgen.Text)}
+		u := book.UnitDef{Symbol: name("BTC", "SHARE", "FUND-A")(s), Scale: s.Intn(book.MaxUnitScale + 1), Name: maybe(s, testgen.Text)}
 		c.Units = append(c.Units, u)
 		units = append(units, u.Symbol)
 	}

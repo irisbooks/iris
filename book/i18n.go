@@ -678,7 +678,7 @@ var msgTemplates = map[MsgCode]msgTemplate{
 	MsgConfigRegionRequired:        {en: "required (ISO 3166-1 alpha-2, e.g. JP)", ja: "必須です(ISO 3166-1 alpha-2、例: JP)"},
 	MsgConfigCurrencyRequired:      {en: "required (ISO 4217, e.g. JPY)", ja: "必須です(ISO 4217、例: JPY)"},
 	MsgConfigFiscalStartRange:      {en: "must be 1-12", ja: "1〜12 で指定してください"},
-	MsgConfigScaleRange:            {en: "must be 0-6", ja: "0〜6 で指定してください"},
+	MsgConfigScaleRange:            {en: "must be between 0 and {{.max}}", ja: "0〜{{.max}} で指定してください"},
 
 	MsgOverlayRuleError: {
 		en: "package rule {{.rule}} could not be evaluated and was skipped: {{.err}}",

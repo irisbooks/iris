@@ -40,7 +40,7 @@ func CheckBalanceAssertions(cfg book.Config, chart *Chart, journals []book.Journ
 	if err := book.ValidateBalanceAssertions(source); err != nil {
 		return nil, err
 	}
-	if cfg.SchemaVersion != book.SchemaVersion || cfg.FiscalYear < 1 || cfg.FiscalYear > 9998 || cfg.FiscalStartMonth < 1 || cfg.FiscalStartMonth > 12 || cfg.Currency == "" || cfg.Scale < 0 || cfg.Scale > book.MaxAmountScale || chart == nil {
+	if cfg.SchemaVersion != book.SchemaVersion || cfg.FiscalYear < 1 || cfg.FiscalYear > 9998 || cfg.FiscalStartMonth < 1 || cfg.FiscalStartMonth > 12 || cfg.Currency == "" || book.CheckCurrencyScale(cfg.Scale) != nil || chart == nil {
 		return nil, fmt.Errorf("balance assertions require a fiscal year, start month, currency, precision and chart")
 	}
 	if _, named := cfg.Extra["views"]; named {
@@ -48,7 +48,7 @@ func CheckBalanceAssertions(cfg book.Config, chart *Chart, journals []book.Journ
 	}
 	units := map[string]bool{}
 	for _, unit := range cfg.Units {
-		if units[unit.Symbol] || unit.Scale < 0 || unit.Scale > book.MaxAmountScale {
+		if units[unit.Symbol] || book.CheckUnitScale(unit.Scale) != nil {
 			return nil, fmt.Errorf("balance assertions require unambiguous supported unit precision")
 		}
 		units[unit.Symbol] = true
@@ -90,7 +90,7 @@ func CheckBalanceAssertions(cfg book.Config, chart *Chart, journals []book.Journ
 			}
 		} else {
 			unit, ok := cfg.UnitTable().Lookup(item.Unit)
-			if !ok || unit.Scale < 0 || unit.Scale > book.MaxAmountScale {
+			if !ok || book.CheckUnitScale(unit.Scale) != nil {
 				return nil, fmt.Errorf("assertion %q: quantity unit precision is unavailable", item.ID)
 			}
 			scale = unit.Scale
@@ -152,7 +152,7 @@ func CheckBalanceAssertions(cfg book.Config, chart *Chart, journals []book.Journ
 			}
 			if line.Unit != "" {
 				unit, ok := cfg.UnitTable().Lookup(line.Unit)
-				if !ok || unit.Scale < 0 || unit.Scale > book.MaxAmountScale {
+				if !ok || book.CheckUnitScale(unit.Scale) != nil {
 					return nil, fmt.Errorf("assertion input %s has unknown quantity precision", journal.FilePath)
 				}
 			}
