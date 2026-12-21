@@ -310,8 +310,10 @@ type RuleMatch struct {
 	PayeeMatches   string `yaml:"payee_matches,omitempty"`
 	AttachmentType string `yaml:"attachment_type,omitempty"` // matches the primary attachment's type
 	MemoMatches    string `yaml:"memo_matches,omitempty"`
-	AmountMin      int64  `yaml:"amount_min,omitempty"`
-	AmountMax      int64  `yaml:"amount_max,omitempty"`
+	// AmountMin and AmountMax are decimal text in the book's currency,
+	// written as journal amounts are (`50000`, `49.99`).
+	AmountMin string `yaml:"amount_min,omitempty"`
+	AmountMax string `yaml:"amount_max,omitempty"`
 }
 
 // RuleProposal describes what the rule suggests when it fires.

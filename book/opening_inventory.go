@@ -85,25 +85,34 @@ func parseOpeningInventory(node *yaml.Node, scale int, units Units) ([]Inventory
 		o := InventoryOpening{Account: e.Account, Unit: e.Unit, Method: e.Method, AllocationPolicy: e.AllocationPolicy}
 		var quantity func(yaml.Node, string) (int64, error)
 		var cost func(yaml.Node, string) (*int64, error)
+		text := func(n yaml.Node, field string) (string, bool, error) {
+			t, ok, err := amountNodeText(n)
+			if err != nil {
+				return "", false, fmt.Errorf("%s.%s: %w", where, field, err)
+			}
+			return t, ok, nil
+		}
 		if legacy {
-			integer := func(n yaml.Node, field string) (int64, error) {
-				v, err := strconv.ParseInt(n.Value, 10, 64)
+			integer := func(t, field string) (int64, error) {
+				v, err := strconv.ParseInt(t, 10, 64)
 				if err != nil {
-					return 0, fmt.Errorf("%s.%s: %q is not a minor-unit integer", where, field, n.Value)
+					return 0, fmt.Errorf("%s.%s: %q is not a minor-unit integer", where, field, t)
 				}
 				return v, nil
 			}
 			quantity = func(n yaml.Node, field string) (int64, error) {
-				if null(n) {
-					return 0, nil
+				t, ok, err := text(n, field)
+				if !ok || err != nil {
+					return 0, err
 				}
-				return integer(n, field)
+				return integer(t, field)
 			}
 			cost = func(n yaml.Node, field string) (*int64, error) {
-				if null(n) {
-					return nil, nil
+				t, ok, err := text(n, field)
+				if !ok || err != nil {
+					return nil, err
 				}
-				v, err := integer(n, field)
+				v, err := integer(t, field)
 				return &v, err
 			}
 		} else {
@@ -112,20 +121,22 @@ func parseOpeningInventory(node *yaml.Node, scale int, units Units) ([]Inventory
 				return nil, fmt.Errorf("%s: unit %q is not in the book's unit table", where, e.Unit)
 			}
 			quantity = func(n yaml.Node, field string) (int64, error) {
-				if null(n) {
-					return 0, nil
+				t, ok, err := text(n, field)
+				if !ok || err != nil {
+					return 0, err
 				}
-				v, err := ParseDecimalAmount(n.Value, unit.Scale)
+				v, err := ParseDecimalAmount(t, unit.Scale)
 				if err != nil {
 					return 0, fmt.Errorf("%s.%s: %w", where, field, err)
 				}
 				return v, nil
 			}
 			cost = func(n yaml.Node, field string) (*int64, error) {
-				if null(n) {
-					return nil, nil
+				t, ok, err := text(n, field)
+				if !ok || err != nil {
+					return nil, err
 				}
-				v, err := ParseDecimalAmount(n.Value, scale)
+				v, err := ParseDecimalAmount(t, scale)
 				if err != nil {
 					return nil, fmt.Errorf("%s.%s: %w", where, field, err)
 				}

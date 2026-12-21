@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -80,6 +81,13 @@ func ParseBalanceAssertionsBytes(raw []byte) (BalanceAssertions, error) {
 			Expected yaml.Node       `yaml:"expected"`
 			Evidence BalanceEvidence `yaml:"evidence"`
 		} `yaml:"assertions"`
+	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(raw, &node); err != nil {
+		return BalanceAssertions{}, err
+	}
+	if err := rejectFractions(&node, reflect.TypeOf(source)); err != nil {
+		return BalanceAssertions{}, err
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	decoder.KnownFields(true)

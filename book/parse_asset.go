@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 
 	"gopkg.in/yaml.v3"
 )
@@ -49,6 +50,9 @@ func ParseAssetBytes(filePath string, content []byte, scale int) (Asset, error) 
 		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
 	}
 	if err := rejectYAMLReferences(&source); err != nil {
+		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
+	}
+	if err := rejectFractions(&source, reflect.TypeFor[rawAsset]()); err != nil {
 		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
 	}
 	var raw rawAsset

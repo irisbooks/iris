@@ -92,10 +92,10 @@ CSV の書き出し、validate の診断、コマンドが書くファイル、�
 | I4 | 仕訳ファイルを読む順序を変えても、どのレポートも変わらない。ファイル名を変えても、どの数字も変わらない | プロパティ（`FuzzReadOrder`） |
 | I5 | 仕訳を貸借一致の2本に分けても、仕訳とその取消を足しても、どの残高も変わらない | プロパティ（`FuzzSplitAndReverse`） |
 | I6 | 下書きは、記帳済の仕訳だけを集計するレポートを変えない | プロパティ（`FuzzDraftsIgnored`）、ゴールデン |
-| I7 | iris が書き出すどのファイル（仕訳、資産、`book.yaml`、申告、前年の数字のファイル）でも、読み込み→書き出し→読み込みで同じ記録に戻る。書き出しは何度しても同じで、正規形になる。どの金額も読み直すと同じ値になる | プロパティ（`FuzzJournalRoundTrip`、`FuzzAssetRoundTrip`、`FuzzConfigRoundTrip`、`FuzzFilingRoundTrip`、`FuzzPriorYearRoundTrip`、`FuzzAmountRoundTrip`、`FuzzAmountText`）、ファズターゲット（`FuzzReadJournal`、`FuzzReadBookFiles`） |
-| I8 | `yearend` が作る開始仕訳は貸借が一致する。翌年度の帳簿の期首の貸借対照表が、この帳簿の期末の貸借対照表に等しい。収益と費用はゼロから始まる | プロパティ（`FuzzYearEndCarriesForward`）、ゴールデン |
+| I7 | iris が書き出すどのファイル（仕訳、資産、`book.yaml`、申告、前年の数字のファイル）でも、記録から書く場合も、読んだものを編集する場合（仕訳の承認、手で書いた `book.yaml`）も、読み込み→書き出し→読み込みで同じ記録に戻る。書き出しは何度しても同じで、正規形になる。どの金額も読み直すと同じ値になる | プロパティ（`FuzzJournalRoundTrip`、`FuzzAssetRoundTrip`、`FuzzConfigRoundTrip`、`FuzzFilingRoundTrip`、`FuzzPriorYearRoundTrip`、`FuzzAmountRoundTrip`、`FuzzAmountText`、`FuzzConfigIdentityEdits`、`FuzzDocumentWrites`）、ファズターゲット（`FuzzReadJournal`、`FuzzReadBookFiles`） |
+| I8 | `yearend` が作る開始仕訳は貸借が一致し、検証を通る。単位をその原価とともに繰り越せない保有があれば、年度更新は止まる。翌年度の帳簿の期首の貸借対照表が、この帳簿の期末の貸借対照表に等しい。収益と費用はゼロから始まる | プロパティ（`FuzzYearEndCarriesForward`）、ゴールデン |
 | I9 | 在庫とロットでは、数量と取得原価の総量が変わらない。売却で払い出さなかった分は最小単位まで保有に残り、帳簿の保有を計算し直しても各仕訳の貸借が一致する。例外は単価に丸めた取得原価だけで、そのずれも丸めの幅に収まる | プロパティ（`FuzzReplayConserves`、`FuzzReplayBasisConserves`、`FuzzMulDiv`、`FuzzInventoryComparisonConserves`） |
-| I10 | どんなバイト列を読ませても、帳簿のファイルの読み込みがパニックしない（仕訳、文書、`book.yaml` などの設定ファイル、資産、申告、金額） | ファズターゲット（`FuzzReadJournal`、`FuzzReadBookFiles`、`FuzzAmountText`） |
+| I10 | どんなバイト列を読ませても、帳簿のファイルの読み込みがパニックしない（仕訳、文書、`book.yaml` などの設定ファイル、資産、申告、金額）。書かれた値と違う値を読むこともない。リストやマッピングで書いた金額や、整数のフィールドに書いた小数は拒否される | ファズターゲット（`FuzzReadJournal`、`FuzzReadBookFiles`、`FuzzAmountText`）、プロパティ（`FuzzAmountShape`、`FuzzWholeNumbers`） |
 | I11 | 同じ帳簿なら oss エディションと online エディションで同じ出力になる | ゴールデン（メンテナーが両エディションで実行） |
 | I12 | パッケージのリリースは、過去のリリースが出した結果を変えない | パッケージのゴールデン |
 | I13 | キャッシュフロー計算書の各区分の合計が、期間中の現金の増減に等しい | プロパティ（`FuzzStatementsReconcile`） |

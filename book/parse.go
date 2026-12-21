@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
+	"reflect"
 
 	"gopkg.in/yaml.v3"
 )
@@ -147,6 +147,9 @@ func parseJournalBytes(filePath string, content []byte, scale int, units Units, 
 	if err := rejectAccountingViewNode(&node, "a journal"); err != nil {
 		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
 	}
+	if err := rejectFractions(&node, reflect.TypeFor[rawJournal]()); err != nil {
+		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+	}
 
 	var raw rawJournal
 	if err := yaml.Unmarshal(fm, &raw); err != nil {
@@ -228,8 +231,10 @@ func parseJournalLines(filePath string, rawLines []rawJournalLine, scale int, un
 		line.Debit = debit
 		line.Credit = credit
 
-		qtyNode := rl.Quantity
-		hasQuantity := qtyNode.Kind != 0 && strings.TrimSpace(qtyNode.Value) != ""
+		qtyText, hasQuantity, err := amountNodeText(rl.Quantity)
+		if err != nil {
+			return nil, fmt.Errorf("%s: lines[%d].quantity: %w", filePath, i, err)
+		}
 		hasUnit := rl.Unit != ""
 		switch {
 		case hasQuantity && !hasUnit:
@@ -241,12 +246,12 @@ func parseJournalLines(filePath string, rawLines []rawJournalLine, scale int, un
 			if !ok {
 				return nil, fmt.Errorf("%s: lines[%d]: unknown unit %q (not a built-in currency or declared in config/book.yaml#units)", filePath, i, rl.Unit)
 			}
-			amt, err := parseAmountNode(qtyNode, u.Scale)
+			amt, err := ParseDecimalAmount(qtyText, u.Scale)
 			if err != nil {
 				return nil, fmt.Errorf("%s: lines[%d].quantity: %w", filePath, i, err)
 			}
 			if amt <= 0 {
-				return nil, fmt.Errorf("%s: lines[%d].quantity: must be positive (direction comes from debit/credit, not from quantity sign); got %q", filePath, i, qtyNode.Value)
+				return nil, fmt.Errorf("%s: lines[%d].quantity: must be positive (direction comes from debit/credit, not from quantity sign); got %q", filePath, i, qtyText)
 			}
 			line.Quantity = amt
 		}
@@ -311,10 +316,25 @@ func (line *rawJournalLine) UnmarshalYAML(node *yaml.Node) error {
 // int64 minor units. Absent / zero-kind nodes resolve to 0 so omitempty
 // fields round-trip correctly.
 func parseAmountNode(n yaml.Node, scale int) (int64, error) {
-	if n.Kind == 0 || n.Tag == "!!null" {
-		return 0, nil
+	text, ok, err := amountNodeText(n)
+	if !ok || err != nil {
+		return 0, err
 	}
-	return ParseDecimalAmount(n.Value, scale)
+	return ParseDecimalAmount(text, scale)
+}
+
+// amountNodeText returns the text of an amount written in YAML. ok is false
+// for an absent key or a null value. A list or a mapping is an error: its
+// Value is empty, and an amount must never be read from text that was not
+// written.
+func amountNodeText(n yaml.Node) (text string, ok bool, err error) {
+	if n.Kind == 0 || n.Tag == "!!null" {
+		return "", false, nil
+	}
+	if n.Kind != yaml.ScalarNode {
+		return "", false, fmt.Errorf("line %d: an amount must be one number, not %s", n.Line, yamlKindLocal(&n).en)
+	}
+	return n.Value, true, nil
 }
 
 // MaxConfigBytes bounds the raw input the config parsers accept, the
@@ -349,6 +369,9 @@ func (c *Config) UnmarshalYAML(node *yaml.Node) error {
 	// opening_inventory's amounts are decimals at scales the rest of the
 	// file sets, so it is read once those are known.
 	rest, opening := withoutKey(node, "opening_inventory")
+	if err := rejectFractions(rest, reflect.TypeFor[plainConfig]()); err != nil {
+		return err
+	}
 	if err := rest.Decode(&decoded); err != nil {
 		return err
 	}
@@ -420,7 +443,7 @@ func ParseChartBytes(content []byte) (ChartOfAccounts, error) {
 		return ChartOfAccounts{}, fmt.Errorf("chart-of-accounts.yaml: resolve accounting views before decoding a chart")
 	}
 	var c ChartOfAccounts
-	if err := yaml.Unmarshal(content, &c); err != nil {
+	if err := decodeWhole(content, &c); err != nil {
 		return ChartOfAccounts{}, fmt.Errorf("chart-of-accounts.yaml: %w", err)
 	}
 	return c, nil
@@ -446,8 +469,15 @@ func ParseRulesBytes(content []byte) (Rules, error) {
 		return Rules{}, fmt.Errorf("rules.yaml: resolve accounting views before decoding rules")
 	}
 	var r Rules
-	if err := yaml.Unmarshal(content, &r); err != nil {
+	if err := decodeWhole(content, &r); err != nil {
 		return Rules{}, fmt.Errorf("rules.yaml: %w", err)
+	}
+	for i, rule := range r.Categorization {
+		for _, amount := range [...]struct{ field, text string }{{"amount_min", rule.When.AmountMin}, {"amount_max", rule.When.AmountMax}} {
+			if err := checkDecimalText(amount.text); amount.text != "" && err != nil {
+				return Rules{}, fmt.Errorf("rules.yaml: categorization[%d].when.%s: %w", i, amount.field, err)
+			}
+		}
 	}
 	return r, nil
 }

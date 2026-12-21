@@ -483,6 +483,11 @@ func sameViewValue(a, b *yaml.Node) bool {
 func (d *Document) Serialize() ([]byte, error) { return d.render(d.root) }
 
 func (d *Document) render(root *yaml.Node) ([]byte, error) {
+	// A block that yaml.v3 wouldn't write back as it was read (leading line
+	// breaks, a tab first) is written double-quoted. The copy keeps d's own
+	// tree as it was read.
+	root = cloneNode(root)
+	quoteUnreadableText(root)
 	var out bytes.Buffer
 	if d.markdown {
 		out.WriteString("---\n")

@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,9 +18,11 @@ import (
 // entry balances; the next book's opening balance sheet is this book's
 // closing one, account by account, with the year's earnings and the owner's
 // accounts folded into the carry target; income, expense and the owner's
-// accounts start at zero; units keep their quantities; and the entry doesn't
-// depend on the order the journals are read in. The next year, the entry
-// plus a year of journals, is closed and checked the same way.
+// accounts start at zero; units keep their quantities; validate accepts the
+// entry, and a close that can't carry a holding's units with their cost is
+// refused, naming it; and the entry doesn't depend on the order the journals
+// are read in. The next year, the entry plus a year of journals, is closed
+// and checked the same way.
 func FuzzYearEndCarriesForward(f *testing.F) {
 	for _, seed := range testgen.Seeds(200) {
 		f.Add(seed)
@@ -71,11 +74,19 @@ func checkYearEnd(t *testing.T, cfg book.Config, journals []book.Journal, accoun
 	opening, _ := book.FiscalYearRange(fy+1, 1)
 
 	entry, ok, err := closingEntry(cfg, journals, types, owner, flagged, fy)
+	uncarried := uncarriedUnits(journals, types, closing, func(account string) bool { return account == target || !owner(account) })
 	if err != nil {
-		if ambiguous == nil {
-			t.Fatalf("FY%d: the close was refused, though %q is the carry target: %v", fy, target, err)
+		named := false
+		for _, k := range uncarried {
+			named = named || strings.Contains(err.Error(), k[0]) && strings.Contains(err.Error(), k[1])
+		}
+		if ambiguous == nil && !named {
+			t.Fatalf("FY%d: the close was refused, though %q is the carry target and every unit has money on its side: %v", fy, target, err)
 		}
 		return book.Journal{}, false
+	}
+	if len(uncarried) > 0 {
+		t.Fatalf("FY%d: the close went ahead, though %v hold units with no money on their side", fy, uncarried)
 	}
 	// Nothing to carry means the next book opens empty: the comparisons
 	// below then run against an empty opening entry.
@@ -96,6 +107,11 @@ func checkYearEnd(t *testing.T, cfg book.Config, journals []book.Journal, accoun
 	}
 	if debits != credits {
 		t.Fatalf("FY%d: the opening entry doesn't balance: debits %d, credits %d", fy, debits, credits)
+	}
+	if ok {
+		if errs := accounting.ValidateJournal(entry, nil); len(errs) > 0 {
+			t.Fatalf("FY%d: validate refuses the opening entry: %v\n%+v", fy, errs, entry.Lines)
+		}
 	}
 	if ok && (entry.Status != book.StatusPosted || !slices.Contains(entry.Tags, book.TagOpeningBalance) || !entry.Date.Equal(opening)) {
 		t.Fatalf("FY%d: the opening entry is %s, tagged %v, dated %s", fy, entry.Status, entry.Tags, entry.Date.Format("2006-01-02"))
@@ -126,6 +142,39 @@ func checkYearEnd(t *testing.T, cfg book.Config, journals []book.Journal, accoun
 		t.Fatalf("FY%d: reading the journals in reverse made another entry (ok=%v, err=%v)", fy, okAgain, err)
 	}
 	return entry, ok
+}
+
+// uncarriedUnits is each account and unit whose units the opening entry
+// can't carry with their cost: over the posted lines up to asOf of the
+// accounts keep accepts, a debit-side quantity whose lines carry no debit
+// money, or a credit-side quantity with no credit money.
+func uncarriedUnits(journals []book.Journal, types map[string]book.AccountType, asOf time.Time, keep func(string) bool) [][2]string {
+	quantity, money := map[[2]string]int64{}, map[[2]string]int64{}
+	for _, j := range journals {
+		if j.Status != book.StatusPosted || j.Date.After(asOf) {
+			continue
+		}
+		for _, l := range j.Lines {
+			switch t := accounting.Classify(l.Account, types); {
+			case l.Unit == "", t == book.AccountIncome, t == book.AccountExpense, !keep(l.Account):
+				continue
+			}
+			k := [2]string{l.Account, l.Unit}
+			if l.Side == book.SideCredit {
+				quantity[k] -= l.Quantity
+			} else {
+				quantity[k] += l.Quantity
+			}
+			money[k] += l.Debit - l.Credit
+		}
+	}
+	var out [][2]string
+	for k, q := range quantity {
+		if q > 0 && money[k] <= 0 || q < 0 && money[k] >= 0 {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // signedRows is a balance sheet's non-zero balances, debit minus credit,

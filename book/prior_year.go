@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 
@@ -140,6 +141,13 @@ func ParsePriorYearBytes(raw []byte, scale int) (PriorYear, error) {
 		return PriorYear{}, fmt.Errorf("%s exceeds %d bytes", FilePriorYear, MaxPriorYearBytes)
 	}
 	var f priorYearFile
+	var node yaml.Node
+	if err := yaml.Unmarshal(raw, &node); err != nil {
+		return PriorYear{}, fmt.Errorf("%s: %w", FilePriorYear, err)
+	}
+	if err := rejectFractions(&node, reflect.TypeOf(f)); err != nil {
+		return PriorYear{}, fmt.Errorf("%s: %w", FilePriorYear, err)
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil {
@@ -152,18 +160,21 @@ func ParsePriorYearBytes(raw []byte, scale int) (PriorYear, error) {
 		return PriorYear{}, fmt.Errorf("%s: fiscal_year, from and to are required, from on or before to", FilePriorYear)
 	}
 	amount := func(where string, n yaml.Node) (int64, error) {
-		if n.Kind == 0 || n.Tag == "!!null" {
+		text, ok, err := amountNodeText(n)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %s: %w", FilePriorYear, where, err)
+		}
+		if !ok {
 			return 0, nil
 		}
 		var v int64
-		var err error
 		if f.SchemaVersion == 1 {
-			v, err = strconv.ParseInt(n.Value, 10, 64)
+			v, err = strconv.ParseInt(text, 10, 64)
 		} else {
-			v, err = ParseDecimalAmount(n.Value, scale)
+			v, err = ParseDecimalAmount(text, scale)
 		}
 		if err != nil || v < 0 {
-			return 0, fmt.Errorf("%s: %s: %q is not a non-negative amount at scale %d", FilePriorYear, where, n.Value, scale)
+			return 0, fmt.Errorf("%s: %s: %q is not a non-negative amount at scale %d", FilePriorYear, where, text, scale)
 		}
 		return v, nil
 	}

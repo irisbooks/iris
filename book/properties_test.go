@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,6 +177,308 @@ func FuzzAmountText(f *testing.F) {
 			t.Fatalf("%q at scale %d read as %d, wrote %q, read back %d (%v)", text, scale, minor, written, again, err)
 		}
 	})
+}
+
+// amountReaders are the files that hold amounts, each with the readers that
+// take it and the paths of its amount fields. "*" stands for every item of a
+// list.
+var amountReaders = []struct {
+	name  string
+	write func(*testing.T, *testgen.Source, int) []byte
+	read  []func([]byte, int) error
+	paths []string
+}{
+	{"journal", writeJournal, []func([]byte, int) error{
+		func(b []byte, scale int) error {
+			_, err := book.ParseJournalBytes("journals/2026-01/x.md", b, scale, testgen.Units)
+			return err
+		},
+		func(b []byte, scale int) error {
+			_, err := book.ParseJournalTemplateBytes("journals/2026-01/x.md", b, scale, testgen.Units)
+			return err
+		},
+	}, []string{"lines.*.debit", "lines.*.credit", "lines.*.quantity"}},
+	{"asset", writeAsset, []func([]byte, int) error{
+		func(b []byte, scale int) error {
+			_, err := book.ParseAssetBytes("assets/2026/x.md", b, scale)
+			return err
+		},
+	}, []string{"acquisition_cost", "salvage_value", "schedule.*.amount", "disposal.proceeds"}},
+	{"prior year", writePriorYear, []func([]byte, int) error{
+		func(b []byte, scale int) error { _, err := book.ParsePriorYearBytes(b, scale); return err },
+	}, []string{"accounts.*.opening.debit", "accounts.*.opening.credit", "accounts.*.months.*.debit", "accounts.*.months.*.credit"}},
+	{"opening inventory", writeOpeningInventory, []func([]byte, int) error{
+		func(b []byte, _ int) error { _, err := book.ParseConfigBytes(b); return err },
+	}, []string{"opening_inventory.*.quantity", "opening_inventory.*.carrying_value", "opening_inventory.*.acquisition_cost",
+		"opening_inventory.*.allocation_cost", "opening_inventory.*.lots.*.quantity", "opening_inventory.*.lots.*.cost"}},
+}
+
+// FuzzAmountShape checks I10 for amounts: one written as a list or a mapping
+// instead of one number is refused by every reader, never read as another
+// amount (a list's or a mapping's text is empty, and reading that text gave
+// 0).
+func FuzzAmountShape(f *testing.F) {
+	for _, seed := range testgen.Seeds(seedCount) {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		s := testgen.NewSource(data)
+		r := testgen.Pick(s, amountReaders)
+		scale := testgen.Pick(s, scales)
+		written := r.write(t, s, scale)
+		var number yaml.Node
+		shape := "a list"
+		changed, found := editScalar(t, written, r.paths, func(n *yaml.Node) {
+			number = *n
+			if s.Chance(2) {
+				*n = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{&number}}
+			} else {
+				shape = "a mapping"
+				key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "amount"}
+				*n = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{key, &number}}
+			}
+		}, s)
+		if !found {
+			return
+		}
+		for i, read := range r.read {
+			if read(changed, scale) == nil {
+				t.Fatalf("%s reader %d read the amount %s written as %s:\n%s", r.name, i, number.Value, shape, changed)
+			}
+		}
+	})
+}
+
+// editScalar changes one of the non-null scalars at paths in a written
+// file, picked by s, and writes the file again with the same body. found is
+// false when no path holds one.
+func editScalar(t *testing.T, written []byte, paths []string, edit func(*yaml.Node), s *testgen.Source) (changed []byte, found bool) {
+	t.Helper()
+	fm, body, frontmatter := written, []byte(nil), false
+	if bytes.HasPrefix(written, []byte("---\n")) {
+		var err error
+		if fm, body, err = book.SplitFrontmatter(written); err != nil {
+			t.Fatalf("%v\n%s", err, written)
+		}
+		frontmatter = true
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(fm, &doc); err != nil {
+		t.Fatalf("%v\n%s", err, written)
+	}
+	var scalars []*yaml.Node
+	for _, path := range paths {
+		for _, n := range nodesAt(&doc, strings.Split(path, ".")) {
+			if n.Kind == yaml.ScalarNode && n.Tag != "!!null" {
+				scalars = append(scalars, n)
+			}
+		}
+	}
+	if len(scalars) == 0 {
+		return nil, false
+	}
+	edit(testgen.Pick(s, scalars))
+	changed, err := yaml.Marshal(&doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frontmatter {
+		changed = append(append(append([]byte("---\n"), changed...), "---\n"...), body...)
+	}
+	return changed, true
+}
+
+// nodesAt returns the nodes below n at path. "*" stands for every item of a
+// list and every value of a mapping.
+func nodesAt(n *yaml.Node, path []string) []*yaml.Node {
+	if len(path) == 0 {
+		return []*yaml.Node{n}
+	}
+	var out []*yaml.Node
+	switch {
+	case n.Kind == yaml.DocumentNode:
+		for _, c := range n.Content {
+			out = append(out, nodesAt(c, path)...)
+		}
+	case path[0] == "*" && n.Kind == yaml.SequenceNode:
+		for _, c := range n.Content {
+			out = append(out, nodesAt(c, path[1:])...)
+		}
+	case path[0] == "*" && n.Kind == yaml.MappingNode:
+		for i := 1; i < len(n.Content); i += 2 {
+			out = append(out, nodesAt(n.Content[i], path[1:])...)
+		}
+	case n.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == path[0] {
+				out = append(out, nodesAt(n.Content[i+1], path[1:])...)
+			}
+		}
+	}
+	return out
+}
+
+func writeJournal(t *testing.T, s *testgen.Source, scale int) []byte {
+	j := testgen.NewJournal(s, testgen.Chart(s), 0)
+	testgen.Quantities(s, &j)
+	written, err := book.SerializeJournal(j, scale, testgen.Units)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return written
+}
+
+func writeAsset(t *testing.T, s *testgen.Source, scale int) []byte {
+	written, err := book.SerializeAsset(newAsset(s), scale)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return written
+}
+
+func writePriorYear(t *testing.T, s *testgen.Source, scale int) []byte {
+	written, err := book.MarshalPriorYear(newPriorYear(s), scale)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return written
+}
+
+func writeOpeningInventory(t *testing.T, s *testgen.Source, _ int) []byte {
+	c := newConfig(s)
+	units := []string{"EUR"}
+	for _, u := range c.Units {
+		units = append(units, u.Symbol)
+	}
+	var entries []book.InventoryOpening
+	for range 1 + s.Intn(3) {
+		entries = append(entries, opening(s, units))
+	}
+	written, err := book.WithOpeningInventory(configFile(t, c), entries)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return written
+}
+
+// FuzzDocumentWrites checks I7 for the writes that go through a journal's
+// parsed tree (book.Document) rather than its record: written again,
+// without its views, approved, or edited in one field, the journal reads
+// back with every other field as it was, text included (a string that
+// starts with line breaks or holds a tab keeps them).
+func FuzzDocumentWrites(f *testing.F) {
+	for _, seed := range testgen.Seeds(seedCount) {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		s := testgen.NewSource(data)
+		scale := testgen.Pick(s, scales)
+		j := testgen.NewJournal(s, testgen.Chart(s), 0)
+		testgen.Quantities(s, &j)
+		j.Status = book.StatusDraft
+		written, err := book.SerializeJournal(j, scale, testgen.Units)
+		if err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		written = asBlocks(t, written, func(b []byte) bool {
+			read, err := book.ParseJournalBytes(j.FilePath, b, scale, testgen.Units)
+			return err == nil && journalDifference(j, read) == ""
+		})
+		doc, err := book.ParseDocument(j.FilePath, written)
+		if err != nil {
+			t.Fatalf("read as a document: %v\n%s", err, written)
+		}
+		check := func(how string, out []byte, err error, want book.Journal) {
+			t.Helper()
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", how, err, written)
+			}
+			got, err := book.ParseJournalBytes(j.FilePath, out, scale, testgen.Units)
+			if err != nil {
+				t.Fatalf("%s: the written journal doesn't read: %v\n%s", how, err, out)
+			}
+			if diff := journalDifference(want, got); diff != "" {
+				t.Fatalf("%s changed the %s:\n%s\n---- became ----\n%s", how, diff, written, out)
+			}
+		}
+		out, err := doc.Serialize()
+		check("writing the document again", out, err, j)
+		out, err = doc.BaseBytes()
+		check("writing the document without views", out, err, j)
+		out, err = book.ApproveJournalSource(j.FilePath, written, book.HashBytes(written))
+		approved := j
+		approved.Status = book.StatusPosted
+		check("approving", out, err, approved)
+		edited, err := doc.Edit("", []byte("tags: [edited]\n"), doc.Hash())
+		if err != nil {
+			t.Fatalf("edit: %v", err)
+		}
+		out, err = edited.Serialize()
+		tagged := j
+		tagged.Tags = []string{"edited"}
+		check("editing the tags", out, err, tagged)
+
+		correction, err := doc.CorrectionDraft("Reverses the entry.")
+		if err != nil {
+			t.Fatalf("correction: %v", err)
+		}
+		out, err = correction.Serialize()
+		reversed := j
+		reversed.Extra, reversed.Body = nil, "Reverses the entry."
+		reversed.Lines = slices.Clone(j.Lines)
+		for i, l := range reversed.Lines {
+			l.Debit, l.Credit = l.Credit, l.Debit
+			l.Side = map[book.Side]book.Side{book.SideDebit: book.SideCredit, book.SideCredit: book.SideDebit}[l.Side]
+			reversed.Lines[i] = l
+		}
+		check("drafting a correction", out, err, reversed)
+	})
+}
+
+// quotedValue is a mapping entry whose value is a double-quoted string.
+var quotedValue = regexp.MustCompile(`^( *)(- )?([A-Za-z_][A-Za-z0-9_]*): ("(?:[^"\\]|\\.)*")$`)
+
+// asBlocks rewrites the double-quoted text values of a written file that
+// hold a line break as literal blocks, as a person writes them, with an
+// indentation indicator so a block may start with a space or a line break.
+// A block is kept only where same says the file still reads as before: the
+// canonical form trims a space before a line break, which a block can't
+// hold.
+func asBlocks(t *testing.T, written []byte, same func([]byte) bool) []byte {
+	t.Helper()
+	lines := strings.SplitAfter(string(written), "\n")
+	for i, line := range lines {
+		m := quotedValue.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
+		if m == nil {
+			continue
+		}
+		var text string
+		if err := yaml.Unmarshal([]byte(m[4]), &text); err != nil || !strings.Contains(text, "\n") {
+			continue
+		}
+		indent := strings.Repeat(" ", len(m[1])+len(m[2])+2)
+		chomp, content := "-", text
+		switch {
+		case strings.HasSuffix(text, "\n\n"):
+			chomp, content = "+", text[:len(text)-1]
+		case strings.HasSuffix(text, "\n"):
+			chomp, content = "", text[:len(text)-1]
+		}
+		var block strings.Builder
+		fmt.Fprintf(&block, "%s%s%s: |2%s\n", m[1], m[2], m[3], chomp)
+		for _, l := range strings.Split(content, "\n") {
+			if l != "" {
+				block.WriteString(indent + l)
+			}
+			block.WriteString("\n")
+		}
+		was := lines[i]
+		lines[i] = block.String()
+		if !same([]byte(strings.Join(lines, ""))) {
+			lines[i] = was
+		}
+	}
+	return []byte(strings.Join(lines, ""))
 }
 
 // FuzzReadJournal checks I10 for journal files: any bytes either read or are

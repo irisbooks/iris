@@ -3,6 +3,7 @@ package book
 import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"reflect"
 
 	"gopkg.in/yaml.v3"
 )
@@ -35,6 +36,9 @@ func (in unitDefInput) resolve() (UnitDef, error) {
 // assume zero precision for custom units in book.yaml.
 func (u *UnitDef) UnmarshalYAML(node *yaml.Node) error {
 	var in unitDefInput
+	if err := rejectFractions(node, reflect.TypeOf(in)); err != nil {
+		return err
+	}
 	if err := node.Decode(&in); err != nil {
 		return err
 	}
