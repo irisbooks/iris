@@ -1594,9 +1594,14 @@ Offline cross-references show `iris docs` commands.
 ### iris --version
 
 ```bash
-iris --version          # iris 0.3.31
-iris --version --json   # {"version": "0.3.31"}
+iris --version             # iris 0.3.31 (online)
+iris --version --json      # {"version": "0.3.31", "edition": "online"}
+iris --version --licenses  # the licence of each piece of software in this binary
 ```
+
+The word in parentheses names the edition of iris that runs. `--licenses`
+prints iris's licence, then the licence of each piece of third-party software
+built into the binary, with the notices those licences ask to keep.
 
 ### iris update
 

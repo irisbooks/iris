@@ -386,6 +386,9 @@ where you can choose another range.
 
 The **Files** screen is a two-pane view of everything under `raw/`.
 Select a file and it renders inline — images, PDFs, parsed CSV tables, or text.
+A CSV or text file needn't be UTF-8: one exported in an older encoding, such as
+a Windows code page, is recognized and shown as written. If one still looks
+garbled, choose its encoding under **Encoding**, beside **Download**.
 The **Cited by** panel shows which journals reference the document, so you can
 jump from a receipt straight to the entry that booked it. Together with
 the link from each entry to its documents, this lets an auditor walk between
@@ -481,9 +484,11 @@ it.
   - **Security emails** — IrisBooks emails you when your password, sign-in
     email, passkeys or authenticator app change, and when a token, a connected
     app or the CLI is authorized. Each email's only link is **This wasn't me:
-    lock my account**. It works once for 7 days and locks the account at once:
-    every session and token stops and nobody can sign in until support
-    restores it. IrisBooks never emails you a sign-in link.
+    sign out everywhere**. It works once for 7 days and, like **Account
+    security**, signs out every device and revokes all API tokens, CLI
+    sessions and connected apps, without your having to sign in first. The
+    account stays usable: sign in again, change your password, and review your
+    passkeys and authenticator app. IrisBooks never emails you a sign-in link.
   - **Invite someone to IrisBooks** — send an invitation to IrisBooks without
     sharing a book. You can have 5 open at once; one stops counting when it's
     accepted or expires, not when you cancel it.

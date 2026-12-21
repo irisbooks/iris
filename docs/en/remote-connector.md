@@ -144,8 +144,9 @@ Nothing you change on the connector affects them.
     sends the whole file, frontmatter and body, in the format the
     [book file-format reference](book-format-reference.md) describes.
     IrisBooks names the file `YYYY-MM-DD-<slug>-NN.md` from its date and a
-    slug: an ASCII name the assistant gives for the payee (`smbc-card`), or
-    otherwise the payee's ASCII letters and digits (`entry` when it has none).
+    slug: a short name the assistant gives for the payee (`smbc-card`), or
+    otherwise the payee's letters and digits in its own script (`entry` when
+    it has none).
     An entry can be added as a draft or already posted. An entry's
     `attachments` cite only files already in the book; for a document with no
     path the assistant knows, such as one emailed to the book or uploaded in an

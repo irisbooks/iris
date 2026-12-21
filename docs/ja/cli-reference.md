@@ -1506,9 +1506,14 @@ JSON には `version`・`source: "bundled"`・`language: "en"`・`words` と、�
 ### iris --version
 
 ```bash
-iris --version          # iris 0.3.31
-iris --version --json   # {"version": "0.3.31"}
+iris --version             # iris 0.3.31 (online)
+iris --version --json      # {"version": "0.3.31", "edition": "online"}
+iris --version --licenses  # このバイナリに含まれるソフトウェアのライセンス
 ```
+
+括弧内は、動いている iris のエディションです。`--licenses` を付けると、iris
+のライセンスに続けて、バイナリに組み込まれたサードパーティ製ソフトウェアの
+ライセンスを、それぞれのライセンスが求める表示とともに出力します。
 
 ### iris update
 

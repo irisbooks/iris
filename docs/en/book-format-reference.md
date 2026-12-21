@@ -44,11 +44,11 @@ Notes:
   authoritative. Other layouts won't corrupt anything (reports, seals,
   and exports read dates, not folders), and `iris validate` names a
   journal whose folder doesn't match its date, so you can move it back.
-- The filename is the entry's permanent identity. Files you or your AI
-  write follow `YYYY-MM-DD-<payee>-NN.md`; entries the server creates, such
-  as those the remote connector adds, use `YYYY-MM-DD-<payee>-jNNN.md`,
-  keeping the payee's own script. Both are valid, and the separate numbering
-  means they never collide. The web app creates no journals.
+- The filename is the entry's permanent identity. New entries are named
+  `YYYY-MM-DD-<slug>-NN.md`: the slug comes from the payee in its own
+  script, and `NN` counts entries with the same date and slug. Entries the
+  remote connector added before this form end in `-jNNN.md`; both are
+  valid. The web app creates no journals.
 - `.iris/` holds the local book ID and sync state; it's machine-local and
   never synced. It carries its own `.gitignore`, so if you keep the book in
   git, none of it is committed. The book's root `.gitignore` also leaves out
@@ -527,7 +527,7 @@ Why this transaction happened (not a restatement of the lines).
 | Field | Required | Notes |
 | --- | --- | --- |
 | `date` | yes | `YYYY-MM-DD`; must match the filename prefix, except generated `0000-opening-balances.md` |
-| `payee` | no (recommended) | Native script OK; a new file's slug is its ASCII letters and digits, or a romanized name the writer gives |
+| `payee` | no (recommended) | Native script OK; a new file's slug is its letters and digits in that script, unless the writer gives one |
 | `status` | yes | `draft` / `posted` |
 | `tags` | no | Lowercase, free-form, for grouping |
 | `attachments` | no | `{path, type?, locator?}`; a `type` marks a causal source |
@@ -535,6 +535,7 @@ Why this transaction happened (not a restatement of the lines).
 | `lines[].memo` | no | Per-line note |
 | `lines[].quantity` + `unit` | no | Physical quantity for a unit from `book.yaml` `units` (always positive; direction comes from debit/credit) |
 | `lines[].<field>` | no | Fields a selected package defines on a line — see below |
+| other keys | no | Your own keys, on the entry or on a line — see below |
 | body | no | Free Markdown after the closing `---` |
 
 **Line count.** A journal takes at most **999 lines**, and you get a warning
@@ -566,6 +567,11 @@ computer can run for an entry written through the
 lines, such as a tax classification block. iris keeps them on the file, and the
 package's rules check them. `iris status --packages` lists each field with its
 accepted values; the package's page under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explains them.
+
+**Your own keys.** You or your assistant can add keys iris doesn't name, on the
+entry or on a line, such as an invoice number or who reviewed the entry. iris
+keeps them on the file, also when it rewrites the entry (`iris validate
+--apply` recording a package's suggestion, say). Reports don't read them.
 
 ## Defaults and inferred values
 
@@ -1188,6 +1194,15 @@ With cloud sync, `iris sync` mirrors the **syncable** files to the cloud:
   collaborator's copy would not match yours. `iris sync` reports such a file as
   rejected; rename it and sync again. Emailed and uploaded files are renamed
   automatically.
+- **Names are kept in the form a keyboard types.** Mac apps store an accented
+  name such as `café.pdf` with the accent as a separate mark (decomposed
+  Unicode), which Windows and Linux treat as a different name from the one
+  typed. `iris sync` on a Mac sends such a name in the typed (composed) form,
+  so the cloud and every collaborator see one name, and a journal can cite the
+  file in either form. The cloud refuses to create a file under a decomposed
+  name, which only an older iris, or a file copied from a Mac to Windows or
+  Linux, would send: update iris, or type the file's name again. Files already
+  in the cloud keep their names.
 
 ## Fund units, partial sales and dated valuation
 

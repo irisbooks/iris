@@ -53,9 +53,9 @@ before it changes anything.
 | `compiled/` | Reports generated for someone |
 
 Name a new entry `journals/YYYY-MM/YYYY-MM-DD-<slug>-NN.md`, with the date
-matching its `date:`. The slug is lowercase ASCII letters, digits and hyphens
-from the payee, romanized for a payee in another script (`smbc-card`), and
-`NN` counts from `01` for entries with the same date and slug. Write amounts as the currency writes them:
+matching its `date:`. The slug is the payee's letters and digits in its own
+script, lowercase, with hyphens between words (`smbc-card`), and `NN` counts
+from `01` for entries with the same date and slug. Write amounts as the currency writes them:
 `12.34` is 12.34 in a two-decimal book, not 1234 minor units. Write what an
 entry still waits on as `- [ ]` todos in its body, and tick (`- [x]`) or
 remove each when it is done. The

@@ -1784,9 +1784,9 @@ before it changes anything.
 | `compiled/` | Reports generated for someone |
 
 Name a new entry `journals/YYYY-MM/YYYY-MM-DD-<slug>-NN.md`, with the date
-matching its `date:`. The slug is lowercase ASCII letters, digits and hyphens
-from the payee, romanized for a payee in another script (`smbc-card`), and
-`NN` counts from `01` for entries with the same date and slug. Write amounts as the currency writes them:
+matching its `date:`. The slug is the payee's letters and digits in its own
+script, lowercase, with hyphens between words (`smbc-card`), and `NN` counts
+from `01` for entries with the same date and slug. Write amounts as the currency writes them:
 `12.34` is 12.34 in a two-decimal book, not 1234 minor units. Write what an
 entry still waits on as `- [ ]` todos in its body, and tick (`- [x]`) or
 remove each when it is done. The
@@ -2986,6 +2986,9 @@ where you can choose another range.
 
 The **Files** screen is a two-pane view of everything under `raw/`.
 Select a file and it renders inline — images, PDFs, parsed CSV tables, or text.
+A CSV or text file needn't be UTF-8: one exported in an older encoding, such as
+a Windows code page, is recognized and shown as written. If one still looks
+garbled, choose its encoding under **Encoding**, beside **Download**.
 The **Cited by** panel shows which journals reference the document, so you can
 jump from a receipt straight to the entry that booked it. Together with
 the link from each entry to its documents, this lets an auditor walk between
@@ -3081,9 +3084,11 @@ it.
   - **Security emails** — IrisBooks emails you when your password, sign-in
     email, passkeys or authenticator app change, and when a token, a connected
     app or the CLI is authorized. Each email's only link is **This wasn't me:
-    lock my account**. It works once for 7 days and locks the account at once:
-    every session and token stops and nobody can sign in until support
-    restores it. IrisBooks never emails you a sign-in link.
+    sign out everywhere**. It works once for 7 days and, like **Account
+    security**, signs out every device and revokes all API tokens, CLI
+    sessions and connected apps, without your having to sign in first. The
+    account stays usable: sign in again, change your password, and review your
+    passkeys and authenticator app. IrisBooks never emails you a sign-in link.
   - **Invite someone to IrisBooks** — send an invitation to IrisBooks without
     sharing a book. You can have 5 open at once; one stops counting when it's
     accepted or expires, not when you cancel it.
@@ -3486,8 +3491,9 @@ Nothing you change on the connector affects them.
     sends the whole file, frontmatter and body, in the format the
     [book file-format reference](https://irisbooks.io/docs/en/book-format-reference/) describes.
     IrisBooks names the file `YYYY-MM-DD-<slug>-NN.md` from its date and a
-    slug: an ASCII name the assistant gives for the payee (`smbc-card`), or
-    otherwise the payee's ASCII letters and digits (`entry` when it has none).
+    slug: a short name the assistant gives for the payee (`smbc-card`), or
+    otherwise the payee's letters and digits in its own script (`entry` when
+    it has none).
     An entry can be added as a draft or already posted. An entry's
     `attachments` cite only files already in the book; for a document with no
     path the assistant knows, such as one emailed to the book or uploaded in an
@@ -5425,9 +5431,14 @@ Offline cross-references show `iris docs` commands.
 ### iris --version
 
 ```bash
-iris --version          # iris 0.3.31
-iris --version --json   # {"version": "0.3.31"}
+iris --version             # iris 0.3.31 (online)
+iris --version --json      # {"version": "0.3.31", "edition": "online"}
+iris --version --licenses  # the licence of each piece of software in this binary
 ```
+
+The word in parentheses names the edition of iris that runs. `--licenses`
+prints iris's licence, then the licence of each piece of third-party software
+built into the binary, with the notices those licences ask to keep.
 
 ### iris update
 
@@ -5563,11 +5574,11 @@ Notes:
   authoritative. Other layouts won't corrupt anything (reports, seals,
   and exports read dates, not folders), and `iris validate` names a
   journal whose folder doesn't match its date, so you can move it back.
-- The filename is the entry's permanent identity. Files you or your AI
-  write follow `YYYY-MM-DD-<payee>-NN.md`; entries the server creates, such
-  as those the remote connector adds, use `YYYY-MM-DD-<payee>-jNNN.md`,
-  keeping the payee's own script. Both are valid, and the separate numbering
-  means they never collide. The web app creates no journals.
+- The filename is the entry's permanent identity. New entries are named
+  `YYYY-MM-DD-<slug>-NN.md`: the slug comes from the payee in its own
+  script, and `NN` counts entries with the same date and slug. Entries the
+  remote connector added before this form end in `-jNNN.md`; both are
+  valid. The web app creates no journals.
 - `.iris/` holds the local book ID and sync state; it's machine-local and
   never synced. It carries its own `.gitignore`, so if you keep the book in
   git, none of it is committed. The book's root `.gitignore` also leaves out
@@ -6061,7 +6072,7 @@ Why this transaction happened (not a restatement of the lines).
 | Field | Required | Notes |
 | --- | --- | --- |
 | `date` | yes | `YYYY-MM-DD`; must match the filename prefix, except generated `0000-opening-balances.md` |
-| `payee` | no (recommended) | Native script OK; a new file's slug is its ASCII letters and digits, or a romanized name the writer gives |
+| `payee` | no (recommended) | Native script OK; a new file's slug is its letters and digits in that script, unless the writer gives one |
 | `status` | yes | `draft` / `posted` |
 | `tags` | no | Lowercase, free-form, for grouping |
 | `attachments` | no | `{path, type?, locator?}`; a `type` marks a causal source |
@@ -6069,6 +6080,7 @@ Why this transaction happened (not a restatement of the lines).
 | `lines[].memo` | no | Per-line note |
 | `lines[].quantity` + `unit` | no | Physical quantity for a unit from `book.yaml` `units` (always positive; direction comes from debit/credit) |
 | `lines[].<field>` | no | Fields a selected package defines on a line — see below |
+| other keys | no | Your own keys, on the entry or on a line — see below |
 | body | no | Free Markdown after the closing `---` |
 
 **Line count.** A journal takes at most **999 lines**, and you get a warning
@@ -6100,6 +6112,11 @@ computer can run for an entry written through the
 lines, such as a tax classification block. iris keeps them on the file, and the
 package's rules check them. `iris status --packages` lists each field with its
 accepted values; the package's page under [Packages](https://github.com/irisbooks/overlays/blob/main/README.md) explains them.
+
+**Your own keys.** You or your assistant can add keys iris doesn't name, on the
+entry or on a line, such as an invoice number or who reviewed the entry. iris
+keeps them on the file, also when it rewrites the entry (`iris validate
+--apply` recording a package's suggestion, say). Reports don't read them.
 
 For assistants: `closed` is derived, never written to frontmatter, and never
 a value of `status`. A journal dated in a sealed fiscal year keeps its stored
@@ -6783,6 +6800,15 @@ With cloud sync, `iris sync` mirrors the **syncable** files to the cloud:
   collaborator's copy would not match yours. `iris sync` reports such a file as
   rejected; rename it and sync again. Emailed and uploaded files are renamed
   automatically.
+- **Names are kept in the form a keyboard types.** Mac apps store an accented
+  name such as `café.pdf` with the accent as a separate mark (decomposed
+  Unicode), which Windows and Linux treat as a different name from the one
+  typed. `iris sync` on a Mac sends such a name in the typed (composed) form,
+  so the cloud and every collaborator see one name, and a journal can cite the
+  file in either form. The cloud refuses to create a file under a decomposed
+  name, which only an older iris, or a file copied from a Mac to Windows or
+  Linux, would send: update iris, or type the file's name again. Files already
+  in the cloud keep their names.
 
 ## Fund units, partial sales and dated valuation
 
