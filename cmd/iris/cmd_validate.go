@@ -307,6 +307,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	}
 	if rep.BookOK && rep.ChartOK {
 		rep.Issues = append(rep.Issues, priorYearIssues(path, cfg, loadJournals)...)
+		rep.Issues = append(rep.Issues, sameDayOrderIssues(path, loadJournals)...)
 		if chart != nil {
 			rep.Issues = append(rep.Issues, accountHints(chart.Accounts, stats.used, strict)...)
 		}

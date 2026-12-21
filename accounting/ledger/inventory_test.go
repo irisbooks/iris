@@ -295,3 +295,47 @@ func TestGainCorrectionsPreserveSignAndAmbiguousBreakdowns(t *testing.T) {
 		t.Fatal("gain overflow accepted")
 	}
 }
+
+// B2's repro: a moving average buys 10 for 1000 and 10 for 3000 and sells 10
+// on one day. A day's movements are calculated in file-name order, so a
+// number after the date puts the sale between the purchases (cost 1000) or
+// after both (2000); the payee part of the names takes no part.
+func TestSameDayCostFollowsNumberedNames(t *testing.T) {
+	entry := func(lines string) string {
+		return "---\nschema_version: 1\ndate: 2026-03-02\nstatus: posted\nlines:\n" + lines + "---\n"
+	}
+	buy := func(amount int) string {
+		return fmt.Sprintf("  - {account: Assets:Investments, debit: %d, quantity: 10, unit: FUND-A}\n  - {account: Assets:Bank, credit: %d}\n", amount, amount)
+	}
+	sell := "  - {account: Assets:Investments, credit: 1500, quantity: 10, unit: FUND-A}\n  - {account: Assets:Bank, debit: 2500}\n  - {account: Income:Gain, credit: 1000}\n"
+	cost := func(sale string) int64 {
+		t.Helper()
+		in := inventoryInput(t, "moving-average", "Assets:Other")
+		for path, text := range map[string]string{
+			"journals/2026-03/2026-03-02-01-zeta-01.md":  entry(buy(1000)),
+			"journals/2026-03/2026-03-02-03-alpha-01.md": entry(buy(3000)),
+			sale: entry(sell),
+		} {
+			d, err := book.ParseDocument(path, []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Journals = append(in.Journals, d)
+		}
+		r, err := Build(in, Selection{Mode: accounting.Comparison})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Inventory["Assets:Investments"]["FUND-A"].Disposals[0].Cost
+	}
+	for sale, want := range map[string]int64{
+		"journals/2026-03/2026-03-02-02-broker-01.md": 1000,
+		"journals/2026-03/2026-03-02-02-aaa-01.md":    1000,
+		"journals/2026-03/2026-03-02-02-zzz-01.md":    1000,
+		"journals/2026-03/2026-03-02-04-aaa-01.md":    2000,
+	} {
+		if got := cost(sale); got != want {
+			t.Errorf("%s: cost %d, want %d", sale, got, want)
+		}
+	}
+}

@@ -37,6 +37,12 @@ const (
 	MsgFrontmatterFieldShape MsgCode = "frontmatter.field-shape"
 )
 
+// MsgInventorySameDayByName warns that file names decide the order of a
+// day's movements of a unit (cmd/iris validate): one journal adds it and
+// another takes it away, and not every one of them numbers its place after
+// its date.
+const MsgInventorySameDayByName MsgCode = "inventory.same-day-by-name"
+
 // Journal-level codes (emitted by accounting.ValidateJournal; defined here
 // so locale tables live in one place even though the accounting package
 // owns the validator).
@@ -318,6 +324,10 @@ var msgTemplates = map[MsgCode]msgTemplate{
 	MsgPriorYearOpeningEquity: {
 		en: "equity: last year closed at {{.expected}} with its profit, but the opening-balances entry carries {{.actual}} (debit positive); re-run `iris yearend` in last year's book so both agree",
 		ja: "純資産: 前期の利益を含む前期末の合計 {{.expected}} と期首残高の仕訳の {{.actual}}（借方をプラス）が一致しません。前期の帳簿で `iris yearend` を実行し直してください",
+	},
+	MsgInventorySameDayByName: {
+		en: "{{.date}}: {{.unit}} goes in and out that day ({{.files}}), and the calculations take a day's entries in file-name order. To put them in the order they happened, give each name a number after the date ({{.date}}-01-…, {{.date}}-02-…)",
+		ja: "{{.date}}: この日は {{.unit}} が増える仕訳と減る仕訳があり（{{.files}}）、計算はファイル名の順に行います。実際の順にするには、それぞれのファイル名の日付の後に番号を付けてください（{{.date}}-01-…、{{.date}}-02-…）",
 	},
 	MsgBookMissing:        {en: "config/book.yaml is missing", ja: "config/book.yaml が見つかりません"},
 	MsgBookParseError:     {en: "cannot parse config/book.yaml: {{.err}}", ja: "config/book.yaml を解析できません: {{.err}}"},
