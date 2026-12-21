@@ -88,6 +88,9 @@ func InitBook(opts InitOptions) (Config, error) {
 		// conventional scale.
 		opts.Scale, _ = DefaultScale(opts.Currency)
 	}
+	if err := CheckCurrencyScale(opts.Scale); err != nil {
+		return Config{}, fmt.Errorf("init: %w", err)
+	}
 	if opts.Name == "" {
 		opts.Name = filepath.Base(opts.Path)
 	}

@@ -41,7 +41,7 @@ func Compile(in Input) (Dataset, error) {
 // for the run as a whole (currency, prices, a repeated book).
 func CompileAvailable(in Input) (Dataset, error) {
 	out := Dataset{Prices: append([]Price(nil), in.Prices...), Openings: map[string][]book.InventoryOpening{}}
-	if in.Scale < 0 || in.Scale > 12 {
+	if book.CheckCurrencyScale(in.Scale) != nil {
 		return out, fmt.Errorf("valid reporting currency and scale are required")
 	}
 	if in.GeneratedAt.IsZero() {
@@ -280,7 +280,7 @@ func CompileAvailable(in Input) (Dataset, error) {
 				unitScale := 0
 				if k.unit != "" {
 					u, ok := c.UnitTable().Lookup(k.unit)
-					if !ok || u.Scale < 0 || u.Scale > 18 {
+					if !ok || book.CheckUnitScale(u.Scale) != nil {
 						return fmt.Errorf("invalid opening unit %s", k.unit)
 					}
 					unitScale = u.Scale
@@ -342,7 +342,7 @@ func CompileAvailable(in Input) (Dataset, error) {
 							return fmt.Errorf("unknown unit %s", key.unit)
 						}
 						scale = u.Scale
-						if scale < 0 || scale > 18 {
+						if book.CheckUnitScale(scale) != nil {
 							return fmt.Errorf("unsupported unit precision")
 						}
 					}

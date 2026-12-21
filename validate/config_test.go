@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book"
 )
 
 func TestValidateBookConfig_Valid(t *testing.T) {
@@ -284,5 +286,23 @@ accounts:
 		if _, err := validateChart("config/chart-of-accounts.yaml", []byte("schema_version: 1\naccounts:\n"+body)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// B12: the write boundary refuses a currency scale out of range on the
+// field, in the reader's language, as reading the book does.
+func TestValidateBookConfig_ScaleRange(t *testing.T) {
+	body := []byte("schema_version: 1\nname: BTC book\nregion: US\ncurrency: USD\nfiscal_start_month: 1\n")
+	if _, err := ValidatePath("config/book.yaml", append(body, []byte("scale: 8\n")...), "", 0); err != nil {
+		t.Fatalf("scale 8 refused: %v", err)
+	}
+	_, err := ValidatePath("config/book.yaml", append(body, []byte("scale: 9\n")...), "", 0)
+	var failure *Error
+	if !errors.As(err, &failure) || len(failure.Issues) != 1 {
+		t.Fatalf("scale 9: %v", err)
+	}
+	issue := failure.Issues[0]
+	if issue.Field != "scale" || issue.MsgCode != book.MsgConfigScaleRange || issue.Localize("ja") != "0〜8 で指定してください" {
+		t.Fatalf("scale 9: %+v (%q)", issue, issue.Localize("ja"))
 	}
 }

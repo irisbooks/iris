@@ -19,8 +19,8 @@ type unitDefInput struct {
 func (in unitDefInput) resolve() (UnitDef, error) {
 	out := UnitDef{Symbol: in.Symbol, Name: in.Name}
 	if in.Scale != nil {
-		if *in.Scale < 0 || *in.Scale > MaxAmountScale {
-			return UnitDef{}, fmt.Errorf("unit %q: scale must be between 0 and %d", in.Symbol, MaxAmountScale)
+		if err := CheckUnitScale(*in.Scale); err != nil {
+			return UnitDef{}, fmt.Errorf("unit %q: %w", in.Symbol, err)
 		}
 		out.Scale = *in.Scale
 		return out, nil

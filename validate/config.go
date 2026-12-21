@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,12 @@ func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 
 	cfg, err := book.ParseConfigBytes(body)
 	if err != nil {
+		// Reading refuses a currency scale out of range (book.CheckCurrencyScale);
+		// it is reported on the field, in the reader's language.
+		var scale *book.ScaleError
+		if errors.As(err, &scale) && !scale.Unit {
+			return nil, &Error{Path: path, Issues: []Issue{MsgError("scale", "", book.MsgConfigScaleRange, map[string]any{"max": scale.Max})}}
+		}
 		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: stripPathPrefix(err.Error())}}}
 	}
 
@@ -37,12 +44,6 @@ func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 	}
 	if cfg.FiscalStartMonth < 1 || cfg.FiscalStartMonth > 12 {
 		issues = append(issues, MsgError("fiscal_start_month", "", book.MsgConfigFiscalStartRange, nil))
-	}
-	if cfg.Scale < 0 || cfg.Scale > 6 {
-		// Hard error rather than warning — negative scale is nonsensical
-		// and >6 is past every real-world currency (CLF at 4 is the most
-		// exotic we'd ship). Lets us cap minor-unit arithmetic safely.
-		issues = append(issues, MsgError("scale", "", book.MsgConfigScaleRange, nil))
 	}
 
 	if len(issues) > 0 {

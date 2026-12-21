@@ -384,6 +384,9 @@ func (c *Config) UnmarshalYAML(node *yaml.Node) error {
 	if precision.Scale == nil {
 		decoded.Scale, _ = DefaultScale(decoded.Currency)
 	}
+	if err := CheckCurrencyScale(decoded.Scale); err != nil {
+		return err
+	}
 	if opening != nil && !null(*opening) {
 		entries, err := parseOpeningInventory(opening, decoded.Scale, Config(decoded).UnitTable())
 		if err != nil {
