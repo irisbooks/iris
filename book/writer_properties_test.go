@@ -9,11 +9,15 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/internal/testgen"
+	"github.com/irisbooks/iris/jsonx"
 )
 
 // maybe returns gen's value about half the time, and the zero value
@@ -368,6 +372,185 @@ func FuzzConfigRoundTrip(f *testing.F) {
 }
 
 func configDifference(want, got book.Config) string { return differs(want, got) }
+
+// wholeNumberReaders are the files with whole-number fields, each with its
+// reader and the paths of those fields.
+var wholeNumberReaders = []struct {
+	name  string
+	write func(*testing.T, *testgen.Source) []byte
+	read  func([]byte) error
+	paths []string
+}{
+	{"config/book.yaml", func(t *testing.T, s *testgen.Source) []byte { return configFile(t, newConfig(s)) },
+		func(b []byte) error { _, err := book.ParseConfigBytes(b); return err },
+		[]string{"schema_version", "scale", "fiscal_start_month", "fiscal_year", "units.*.scale", "archive.fiscal_year"}},
+	{"asset", func(t *testing.T, s *testgen.Source) []byte { return writeAsset(t, s, testgen.Pick(s, scales)) },
+		func(b []byte) error { _, err := book.ParseAssetBytes("assets/2026/x.md", b, 3); return err },
+		[]string{"schema_version", "useful_life_months", "schedule_source.bindings", "schedule_source.primitives.*"}},
+	{"journal", func(t *testing.T, s *testgen.Source) []byte { return writeJournal(t, s, 3) },
+		func(b []byte) error {
+			_, err := book.ParseJournalTemplateBytes("journals/2026-01/x.md", b, 3, testgen.Units)
+			return err
+		},
+		[]string{"schema_version"}},
+	{"filing", func(t *testing.T, s *testgen.Source) []byte {
+		written, err := book.SerializeFiling(newFiling(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return written
+	},
+		func(b []byte) error { _, err := book.ParseFilingBytes("filings/2026/x.yaml", b); return err },
+		[]string{"schema_version", "source.bindings", "source.primitives.*"}},
+	{"prior year", func(t *testing.T, s *testgen.Source) []byte { return writePriorYear(t, s, 3) },
+		func(b []byte) error { _, err := book.ParsePriorYearBytes(b, 3); return err },
+		[]string{"schema_version", "fiscal_year"}},
+	{"chart", func(t *testing.T, s *testgen.Source) []byte {
+		written, err := yaml.Marshal(testgen.Chart(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return written
+	},
+		func(b []byte) error { _, err := book.ParseChartBytes(b); return err },
+		[]string{"schema_version"}},
+}
+
+// FuzzWholeNumbers checks I10 for whole-number fields (a year, a month, a
+// scale, a useful life, a schema version): a fractional number in one is
+// refused, never read as the whole number below it.
+func FuzzWholeNumbers(f *testing.F) {
+	for _, seed := range testgen.Seeds(seedCount) {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		s := testgen.NewSource(data)
+		r := testgen.Pick(s, wholeNumberReaders)
+		written := r.write(t, s)
+		if err := r.read(written); err != nil {
+			t.Fatalf("%s: the written file doesn't read: %v\n%s", r.name, err, written)
+		}
+		var was string
+		changed, found := editScalar(t, written, r.paths, func(n *yaml.Node) {
+			was = n.Value
+			n.Value, n.Tag, n.Style = n.Value+testgen.Pick(s, []string{".5", ".9", ".0", ".25"}), "!!float", 0
+		}, s)
+		if found && r.read(changed) == nil {
+			t.Fatalf("%s read %s with a fraction added:\n%s", r.name, was, changed)
+		}
+	})
+}
+
+// FuzzConfigIdentityEdits checks I7 for the edits to a book.yaml a person
+// may have written by hand: NextYearConfig (the next book's identity, year
+// and creation time) and WithBookID read back as what they set, with every
+// other value as it was, whether a key is quoted, a value folded, written
+// on the next line or followed by a comment.
+func FuzzConfigIdentityEdits(f *testing.F) {
+	for _, seed := range testgen.Seeds(seedCount) {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		s := testgen.NewSource(data)
+		c := newConfig(s)
+		written := respell(t, s, configFile(t, c))
+		if read, err := book.ParseConfigBytes(written); err != nil || configDifference(c, read) != "" {
+			t.Fatalf("respelling changed the file (%v):\n%s", err, written)
+		}
+		id := name("lb_01jnew", "bk_01JNEW", "local id: 2")(s)
+		at := time.Date(2031, time.Month(1+s.Intn(12)), 1+s.Intn(28), s.Intn(24), 0, 0, 0, time.UTC)
+
+		next, err := book.NextYearConfig(written, id, 2031, at)
+		if err != nil {
+			t.Fatalf("next year: %v\n%s", err, written)
+		}
+		want := c
+		want.BookID, want.FiscalYear, want.CreatedAt = id, 2031, at
+		if got, err := book.ParseConfigBytes(next); err != nil || configDifference(want, got) != "" {
+			t.Fatalf("the next year's config reads as another (%v, %s):\n%s\n---- became ----\n%s", err, configDifference(want, got), written, next)
+		}
+
+		relinked, err := book.WithBookID(written, id)
+		if err != nil {
+			t.Fatalf("book id: %v\n%s", err, written)
+		}
+		want = c
+		want.BookID = id
+		if got, err := book.ParseConfigBytes(relinked); err != nil || configDifference(want, got) != "" {
+			t.Fatalf("the relinked config reads as another (%v, %s):\n%s\n---- became ----\n%s", err, configDifference(want, got), written, relinked)
+		}
+	})
+}
+
+// respell writes a book.yaml's top-level entries as a person might: keys
+// sometimes quoted, scalars on the next line, text folded, literal or
+// quoted across lines, with comments and blank lines between entries and
+// after values. Every value reads as before.
+func respell(t *testing.T, s *testgen.Source, written []byte) []byte {
+	t.Helper()
+	var doc yaml.Node
+	if err := yaml.Unmarshal(written, &doc); err != nil {
+		t.Fatal(err)
+	}
+	root := doc.Content[0]
+	var b strings.Builder
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, v := root.Content[i], root.Content[i+1]
+		if s.Chance(4) {
+			b.WriteString("# a note\n")
+		}
+		if s.Chance(6) {
+			b.WriteString("\n")
+		}
+		key := testgen.Pick(s, []string{k.Value, `"` + k.Value + `"`, "'" + k.Value + "'", k.Value + " "})
+		text := v.Value
+		quoted, err := jsonx.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plainText := v.Kind == yaml.ScalarNode && v.ShortTag() == "!!str" && text != "" && text == strings.TrimSpace(text) && !strings.Contains(text, "\n")
+		switch {
+		case plainText && s.Chance(2):
+			switch s.Intn(5) {
+			case 0:
+				fmt.Fprintf(&b, "%s:\n  %s\n", key, quoted)
+			case 1:
+				fmt.Fprintf(&b, "%s: >-\n  %s\n", key, text)
+			case 2:
+				fmt.Fprintf(&b, "%s: |-\n  %s\n", key, text)
+			case 3:
+				fmt.Fprintf(&b, "%s: %s # a note\n", key, quoted)
+			default:
+				// A double-quoted line break folds to a space, and the
+				// white space around it is dropped.
+				first, rest, found := strings.Cut(text, " ")
+				if !found || strings.TrimRight(first, " \t") != first || strings.TrimLeft(rest, " \t") != rest {
+					fmt.Fprintf(&b, "%s: %s\n", key, quoted)
+					break
+				}
+				a, _ := jsonx.Marshal(first)
+				z, _ := jsonx.Marshal(rest)
+				fmt.Fprintf(&b, "%s: %s\n  %s\n", key, a[:len(a)-1], z[1:])
+			}
+		case v.Kind == yaml.ScalarNode && s.Chance(3):
+			value, err := yaml.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(&b, "%s:\n  %s", key, value)
+		default:
+			entry, err := yaml.Marshal(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: "KEY"}, v}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.WriteString(key + strings.TrimPrefix(string(entry), "KEY"))
+		}
+	}
+	if s.Chance(3) {
+		b.WriteString("# the end\n")
+	}
+	return []byte(b.String())
+}
 
 func newFiling(s *testgen.Source) book.Filing {
 	from := date(s)

@@ -451,6 +451,60 @@ Dollars.
 	}
 }
 
+// A sale credited at its proceeds on the holding's own line leaves units
+// with no money on their side. An opening entry can't carry them (validate
+// refuses a unit line without money), so the close stops and names them.
+func TestYearend_RefusesUnitsWithoutTheirCost(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	cfgFile, err := os.OpenFile(filepath.Join(bookPath, book.FileBook), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, writeErr := cfgFile.WriteString("\nunits:\n  - symbol: USD\n    scale: 2\n")
+	closeErr := cfgFile.Close()
+	if writeErr != nil || closeErr != nil {
+		t.Fatalf("declare USD: write=%v close=%v", writeErr, closeErr)
+	}
+	writeJournal(t, filepath.Join(bookPath, "journals/2025-03/j004.md"), `---
+schema_version: 1
+date: 2025-03-01
+payee: Exchange
+status: posted
+lines:
+  - account: 資産:普通預金
+    debit: 15000
+    quantity: 100.00
+    unit: USD
+  - account: 資本:元入金
+    credit: 15000
+---
+`)
+	writeJournal(t, filepath.Join(bookPath, "journals/2025-09/j005.md"), `---
+schema_version: 1
+date: 2025-09-01
+payee: Exchange
+status: posted
+lines:
+  - account: 資産:普通預金
+    debit: 20000
+  - account: 資産:普通預金
+    credit: 20000
+    quantity: 50.00
+    unit: USD
+---
+`)
+	var stderr string
+	if code := silenceCapture(t, &stderr, func() int { return cmdYearend([]string{bookPath}) }); code != 1 {
+		t.Fatalf("yearend: exit %d; want 1\n%s", code, stderr)
+	}
+	if want := "資産:普通預金 holds 50.00 USD on the debit side, but its lines with that unit carry a credit of 5000"; !strings.Contains(stderr, want) {
+		t.Fatalf("stderr = %q; want it to contain %q", stderr, want)
+	}
+	if _, err := os.Stat(nextBook(bookPath)); !os.IsNotExist(err) {
+		t.Fatalf("the refused close made the next book: %v", err)
+	}
+}
+
 func TestYearend_RequiresFiscalYear(t *testing.T) {
 	bookPath := yearendTestBook(t)
 	cfgPath := filepath.Join(bookPath, book.FileBook)

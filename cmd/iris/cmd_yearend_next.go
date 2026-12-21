@@ -524,7 +524,11 @@ func scaffoldNextBook(bookAbs, target string, fiscalYear int, o nextBookOptions)
 	if err != nil {
 		return err
 	}
-	if err := writeBookFile(target, book.FileBook, book.NextYearConfig(body, localID, fiscalYear, clock.Now())); err != nil {
+	config, err := book.NextYearConfig(body, localID, fiscalYear, clock.Now())
+	if err != nil {
+		return err
+	}
+	if err := writeBookFile(target, book.FileBook, config); err != nil {
 		return err
 	}
 	if err := copyTree(bookAbs, target, book.DirConfig, func(rel string) bool {

@@ -1,8 +1,6 @@
 package book
 
 import (
-	"bufio"
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,11 +9,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SetBookID rewrites book_id in <bookPath>/config/book.yaml in place.
-// Surgical line-replace — preserves comments, field ordering, and any
-// extra YAML keys. Falls back to a full Config marshal only if the
-// file has no book_id line at all (which would indicate a corrupt or
-// pre-schema-version-1 file).
+// SetBookID rewrites book_id in <bookPath>/config/book.yaml in place,
+// keeping comments, field order and any extra YAML keys
+// (setTopLevelScalars). A file without book_id gets it after
+// schema_version.
 //
 // Changing identity retains the old sync directory in a local backup so
 // receipts, queued mutations and snapshots cannot be applied to another book.
@@ -49,19 +46,9 @@ func setBookIDLocked(bookPath, newID string, write func(string, []byte) error) e
 		return nil
 	}
 
-	out, replaced := replaceBookIDLine(body, newID)
-	if !replaced {
-		// No book_id line in the file — load + rewrite the whole config
-		// so the field is at least present. Loses comments; rare path.
-		cfg, err := ParseConfigFile(target)
-		if err != nil {
-			return fmt.Errorf("parse %s: %w", FileBook, err)
-		}
-		cfg.BookID = newID
-		out, err = marshalYAMLCanonical(cfg)
-		if err != nil {
-			return err
-		}
+	out, err := setBookIDText(body, newID)
+	if err != nil {
+		return fmt.Errorf("set book_id in %s: %w", FileBook, err)
 	}
 
 	syncPath := filepath.Join(bookPath, ".iris", "sync")
@@ -106,86 +93,31 @@ func archiveSyncForRelink(path string) (string, error) {
 	return backup, nil
 }
 
-// replaceBookIDLine swaps the value on the first top-level
-// `book_id:` line. Returns the new bytes + a flag indicating whether
-// a replacement happened. Top-level means the line has no leading
-// whitespace; this avoids touching `source_book_id:` or any nested
-// archive fields.
-func replaceBookIDLine(body []byte, newID string) ([]byte, bool) {
-	var out bytes.Buffer
-	out.Grow(len(body) + len(newID))
-
-	scanner := bufio.NewScanner(bytes.NewReader(body))
-	// Default Scanner buffer (64KiB) is plenty for book.yaml, but bump
-	// to be safe against unusually long comment lines.
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-
-	replaced := false
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !replaced && isTopLevelBookIDLine(line) {
-			out.WriteString("book_id: ")
-			out.WriteString(yamlQuoteIfNeeded(newID))
-			out.WriteByte('\n')
-			replaced = true
-			continue
-		}
-		out.WriteString(line)
-		out.WriteByte('\n')
-	}
-	if err := scanner.Err(); err != nil {
-		// Malformed input — fall back to the original bytes so the
-		// caller can take the full-rewrite path.
-		return body, false
-	}
-
-	// If the original file didn't end with a newline, drop the trailing
-	// one we added so we don't change file length unnecessarily.
-	result := out.Bytes()
-	if len(body) > 0 && body[len(body)-1] != '\n' && len(result) > 0 && result[len(result)-1] == '\n' {
-		result = result[:len(result)-1]
-	}
-	return result, replaced
-}
-
-// isTopLevelBookIDLine reports whether a line starts a top-level
-// `book_id:` mapping. Tolerates trailing whitespace before the colon
-// but rejects indented lines (those belong to nested blocks like
-// `archive.source_book_id:`).
-func isTopLevelBookIDLine(line string) bool {
-	if len(line) == 0 || line[0] == ' ' || line[0] == '\t' {
-		return false
-	}
-	// Strip "book_id" prefix; what follows should be optional spaces
-	// then a colon.
-	if !strings.HasPrefix(line, "book_id") {
-		return false
-	}
-	rest := line[len("book_id"):]
-	rest = strings.TrimLeft(rest, " \t")
-	return strings.HasPrefix(rest, ":")
-}
-
-// yamlQuoteIfNeeded returns s, double-quoted if it could otherwise be
-// misinterpreted by YAML parsers (empty string, leading dash, etc.).
-// Identifier-like strings (UUIDs, "bk_…", "lb_…") need no quoting.
+// yamlQuoteIfNeeded returns s as a YAML scalar: as it is when it reads back
+// as that string (identifier-like ids: UUIDs, "bk_…", "lb_…"), double-quoted
+// otherwise. Identifier characters alone aren't enough: `---`, `null` and
+// `123` don't read back as text.
 func yamlQuoteIfNeeded(s string) string {
-	if s == "" {
-		return `""`
-	}
+	plain := s != ""
 	for _, r := range s {
 		if !(r == '-' || r == '_' ||
 			(r >= '0' && r <= '9') ||
 			(r >= 'a' && r <= 'z') ||
 			(r >= 'A' && r <= 'Z')) {
-			b, err := yamlEncodeQuoted(s)
-			if err != nil {
-				return `""`
-			}
-			return b
+			plain = false
+			break
 		}
 	}
-	return s
+	if plain {
+		if back, err := topLevelMapping([]byte("v: " + s)); err == nil && len(back.Content) == 2 && back.Content[1].ShortTag() == "!!str" && back.Content[1].Value == s {
+			return s
+		}
+	}
+	b, err := yamlEncodeQuoted(s)
+	if err != nil {
+		return `""`
+	}
+	return b
 }
 
 // yamlEncodeQuoted wraps s as a YAML double-quoted scalar with backslash
@@ -217,12 +149,29 @@ func yamlEncodeQuoted(s string) (string, error) {
 
 // WithBookID changes only the top-level identity in a config byte slice.
 func WithBookID(body []byte, id string) ([]byte, error) {
-	if _, err := ParseConfigBytes(body); err != nil {
+	cfg, err := ParseConfigBytes(body)
+	if err != nil {
 		return nil, err
 	}
-	out, ok := replaceBookIDLine(body, id)
-	if !ok {
+	if root, err := topLevelMapping(body); err != nil || !hasKey(root, "book_id") {
 		return nil, fmt.Errorf("config/book.yaml has no book_id field")
 	}
-	return out, nil
+	if cfg.BookID == id {
+		return body, nil
+	}
+	return setBookIDText(body, id)
+}
+
+// setBookIDText sets the top-level book_id in book.yaml's text.
+func setBookIDText(body []byte, id string) ([]byte, error) {
+	return setTopLevelScalars(body, topLevelScalar{key: "book_id", text: yamlQuoteIfNeeded(id), after: "schema_version"})
+}
+
+func hasKey(mapping *yaml.Node, key string) bool {
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].Value == key {
+			return true
+		}
+	}
+	return false
 }

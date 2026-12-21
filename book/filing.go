@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-
-	"gopkg.in/yaml.v3"
 )
 
 // Filings — recorded return artifacts.
@@ -60,7 +58,7 @@ func ParseFilingBytes(filePath string, content []byte) (Filing, error) {
 		return Filing{}, fmt.Errorf("%s: %w", filePath, err)
 	}
 	var f Filing
-	if err := yaml.Unmarshal(fm, &f); err != nil {
+	if err := decodeWhole(fm, &f); err != nil {
 		return Filing{}, fmt.Errorf("%s: yaml: %w", filePath, err)
 	}
 	f.Body = string(body)
