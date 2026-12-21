@@ -109,7 +109,7 @@ func cmdYearend(args []string) int {
 		return 2
 	}
 
-	journals, entry, ok, err := yearendClosing(bookPath, cfg, fy)
+	journals, chart, entry, ok, err := yearendClosing(bookPath, cfg, fy)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "iris yearend: %v\n", err)
 		return 1
@@ -126,20 +126,28 @@ func cmdYearend(args []string) int {
 		dryRun:     *dryRun,
 		json:       *asJSON,
 	}
-	return yearendNextBook(bookPath, cfg, journals, fy, entry, ok, opts)
+	return yearendNextBook(bookPath, cfg, journals, chart, fy, entry, ok, opts)
 }
 
 // yearendClosing reads what the year's close is worked out from: the book's
-// journals, their paths relative to the book, and the entry that opens the
-// next year from this year's closing balances (false when nothing is posted).
-func yearendClosing(bookPath string, cfg book.Config, fy int) ([]book.Journal, book.Journal, bool, error) {
+// journals, their paths relative to the book, its chart (nil for a
+// chartless book), and the entry that opens the next year from this year's
+// closing balances (false when nothing is posted). The chart is read once,
+// here: one that can't be read stops the close, as it stops validate and
+// the reports, instead of classifying every account by its path.
+func yearendClosing(bookPath string, cfg book.Config, fy int) ([]book.Journal, *book.ChartOfAccounts, book.Journal, bool, error) {
 	journals, err := loadAllJournals(bookPath)
 	if err != nil {
-		return nil, book.Journal{}, false, err
+		return nil, nil, book.Journal{}, false, err
 	}
 	relativizeJournalPaths(journals, bookPath)
-	entry, ok, err := closingEntry(cfg, journals, loadChartTypes(bookPath), accounting.OwnerAccount(loadChartAccounts(bookPath)), retainedEarningsAccount(bookPath), fy)
-	return journals, entry, ok, err
+	chart, err := loadChart(bookPath)
+	if err != nil {
+		return nil, nil, book.Journal{}, false, err
+	}
+	accounts := chartAccounts(chart)
+	entry, ok, err := closingEntry(cfg, journals, accounting.ChartTypes(accounts), accounting.OwnerAccount(accounts), retainedEarningsAccount(accounts), fy)
+	return journals, chart, entry, ok, err
 }
 
 // yearendRunResult is what a run prints with --json: the preview's plan,
@@ -167,12 +175,8 @@ func parseCarry(s string) (notes, raw bool, err error) {
 
 // retainedEarningsAccount is the chart account flagged
 // `retained_earnings: true`, or "" when none is (or there is no chart).
-func retainedEarningsAccount(bookPath string) string {
-	c, err := book.ParseChartFile(filepath.Join(bookPath, book.FileChart))
-	if err != nil {
-		return ""
-	}
-	for _, a := range c.Accounts {
+func retainedEarningsAccount(accounts []book.Account) string {
+	for _, a := range accounts {
 		if a.RetainedEarnings {
 			return a.Path
 		}

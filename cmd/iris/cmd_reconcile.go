@@ -125,9 +125,15 @@ func priorYearIssues(root string, cfg book.Config, loadJournals func() ([]book.J
 	if err != nil {
 		return []book.Issue{book.NewIssue("error", book.FilePriorYear, book.MsgPriorYearInvalid, map[string]any{"err": err.Error()})}
 	}
+	// A chart that can't be read is reported on its own file by validate;
+	// the comparison would classify every account by its path prefix.
+	accounts, err := loadChartAccounts(root)
+	if err != nil {
+		return nil
+	}
 	money := func(minor int64) string { return accounting.FormatAmount(minor, cfg.Currency, cfg.Scale) }
 	var issues []book.Issue
-	for _, d := range accounting.PriorYearOpeningDifferences(p, journals, loadChartAccounts(root)) {
+	for _, d := range accounting.PriorYearOpeningDifferences(p, journals, accounts) {
 		args := map[string]any{"account": d.Account, "expected": money(d.Expected), "actual": money(d.Actual)}
 		code := book.MsgPriorYearOpening
 		if d.Account == "" {

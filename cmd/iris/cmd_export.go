@@ -67,6 +67,14 @@ func cmdExport(args []string) int {
 		return 1
 	}
 	book.PrintArchiveBanner(exportBannerOutput(*asJSON), cfg)
+	// Read before anything is written: a chart that can't be read stops
+	// the export, as it stops the reports, rather than writing a trial
+	// balance classified by path prefix.
+	accounts, err := loadChartAccounts(bookPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "iris export: %v\n", err)
+		return 1
+	}
 
 	if *out == "" {
 		*out = fmt.Sprintf("./%s-export-%s", cfg.BookID, time.Now().Format("2006-01-02"))
@@ -113,7 +121,7 @@ func cmdExport(args []string) int {
 	// trial-balance.csv
 	tbPath := filepath.Join(*out, "trial-balance.csv")
 	if err := writeFile(tbPath, func(f *os.File) error {
-		return export.WriteTrialBalance(f, all, loadChartAccounts(bookPath), asOf, cfg.Scale)
+		return export.WriteTrialBalance(f, all, accounts, asOf, cfg.Scale)
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "iris export: trial-balance.csv: %v\n", err)
 		return 1

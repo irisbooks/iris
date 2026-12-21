@@ -94,7 +94,7 @@ func refuseYearendln(code int, a ...any) error {
 // planYearend works out the FY fy+1 book a run would create or refresh. It
 // writes nothing. With o.offline it asks the cloud nothing either, and says
 // what a linked book's run would do there without checking it could.
-func planYearend(bookPath string, cfg book.Config, journals []book.Journal, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (*yearendPlan, error) {
+func planYearend(bookPath string, cfg book.Config, journals []book.Journal, chart *book.ChartOfAccounts, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (*yearendPlan, error) {
 	bookAbs, err := filepath.Abs(bookPath)
 	if err != nil {
 		return nil, refuseYearend(1, "%v", err)
@@ -163,13 +163,12 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, fy i
 	var acquisitionOpening []book.InventoryOpening
 	hasUnits = hasUnits || len(cfg.OpeningInventory) > 0
 	if hasUnits && cfg.BookID != "" {
-		chart, err := book.ParseChartFile(filepath.Join(bookAbs, book.FileChart))
-		if err != nil {
-			return nil, refuseYearendln(1, err)
+		if chart == nil {
+			return nil, refuseYearend(1, "acquisition opening: %s is missing", book.FileChart)
 		}
 		analyticsCfg := cfg
 		analyticsCfg.FiscalYear = fy
-		data, err := analytics.Compile(analytics.Input{Books: []analytics.Book{{Config: analyticsCfg, Chart: chart, Journals: closing}}, Currency: cfg.Currency, Scale: cfg.Scale, GeneratedAt: clock.Now()})
+		data, err := analytics.Compile(analytics.Input{Books: []analytics.Book{{Config: analyticsCfg, Chart: *chart, Journals: closing}}, Currency: cfg.Currency, Scale: cfg.Scale, GeneratedAt: clock.Now()})
 		if err != nil {
 			return nil, refuseYearendln(1, "acquisition opening:", err)
 		}
@@ -246,8 +245,8 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, fy i
 
 // yearendNextBook creates or refreshes the FY fy+1 book and, for a linked
 // book, its cloud copy. See cmdYearend.
-func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (code int) {
-	p, err := planYearend(bookPath, cfg, journals, fy, entry, hasEntry, o)
+func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, chart *book.ChartOfAccounts, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (code int) {
+	p, err := planYearend(bookPath, cfg, journals, chart, fy, entry, hasEntry, o)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "iris yearend:", err)
 		var refusal *yearendRefusal
@@ -355,7 +354,7 @@ func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, 
 		// FiscalYearRange's end is the next year's first day; the file
 		// covers through the year's last day, as the opening entry does.
 		yearStart, yearEnd := book.FiscalYearRange(fy, startMonth)
-		prior := accounting.PriorYearFromJournals(journals, loadChartAccounts(bookAbs), fy, yearStart, yearEnd.AddDate(0, 0, -1))
+		prior := accounting.PriorYearFromJournals(journals, chartAccounts(chart), fy, yearStart, yearEnd.AddDate(0, 0, -1))
 		body, err := book.MarshalPriorYear(prior, cfg.Scale)
 		if err == nil {
 			err = writeBookFile(target, book.FilePriorYear, body)
