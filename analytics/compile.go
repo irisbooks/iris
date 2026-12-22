@@ -12,6 +12,7 @@ import (
 	"github.com/irisbooks/iris/accounting/networth"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 type position struct {
@@ -69,7 +70,7 @@ func CompileAvailable(in Input) (Dataset, error) {
 		if b.Config.FiscalYear == 0 {
 			return fmt.Errorf("fiscal year is required")
 		}
-		return nil
+		return accounting.CheckTotals(b.Journals)
 	}
 	seenBooks := map[string]bool{}
 	readable := books[:0:0]
@@ -303,12 +304,12 @@ func CompileAvailable(in Input) (Dataset, error) {
 					held[key] = p
 				}
 				var err error
-				p.state.CarryingValue, err = positions.Add(p.state.CarryingValue, l.Debit-l.Credit)
+				p.state.CarryingValue, err = money.Add(p.state.CarryingValue, l.Debit-l.Credit)
 				if err != nil {
 					return err
 				}
 				if l.Unit != "" {
-					p.state.Quantity, err = positions.Add(p.state.Quantity, positions.SignedQuantity(l))
+					p.state.Quantity, err = money.Add(p.state.Quantity, positions.SignedQuantity(l))
 					if err != nil {
 						return err
 					}
@@ -483,11 +484,11 @@ func normalizeOpening(c book.Config, opening map[positions.Key]positions.Carried
 		}
 		k, cash := positions.Key{Account: o.Account, Unit: o.Unit}, positions.Key{Account: o.Account}
 		l := opening[k]
-		residual, err := positions.Add(l.Amount, -*o.CarryingValueMinor)
+		residual, err := money.Add(l.Amount, -*o.CarryingValueMinor)
 		if err != nil {
 			return err
 		}
-		amount, err := positions.Add(opening[cash].Amount, residual)
+		amount, err := money.Add(opening[cash].Amount, residual)
 		if err != nil {
 			return err
 		}

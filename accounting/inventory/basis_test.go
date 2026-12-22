@@ -1,7 +1,6 @@
 package inventory
 
 import (
-	"math"
 	"testing"
 	"time"
 )
@@ -61,11 +60,5 @@ func TestBasisRefusesMissingTransfersOversellsAndOverflow(t *testing.T) {
 		if _, err := ReplayBasis([]Movement{movement}, nil, p); err == nil {
 			t.Fatal("accepted invalid movement", movement)
 		}
-	}
-	if _, err := MulDiv(math.MaxInt64, 2, 1, false); err == nil {
-		t.Fatal("overflow accepted")
-	}
-	if n, err := MulDiv(math.MaxInt64, 2, 2, false); err != nil || n != math.MaxInt64 {
-		t.Fatal(n, err)
 	}
 }

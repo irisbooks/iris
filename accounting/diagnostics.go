@@ -39,6 +39,9 @@ const (
 	// cost it can't trace (no opening basis, or a purchase it couldn't
 	// convert), so the acquisition cost and the unrealized gain are blank.
 	DiagAcquisitionCostUnknown = "ACQUISITION_COST_UNKNOWN"
+	// DiagAmountOverflow: amounts too large to add up exactly, so a figure is
+	// wrong (a statement) or left out (a Net Worth position).
+	DiagAmountOverflow = "AMOUNT_OVERFLOW"
 	// DiagChartNotReprojected: the server's copy of the chart predates
 	// fields it now reads (order, sections, cash marks), so rows fall back
 	// to path order and cash flows may be empty until the chart is

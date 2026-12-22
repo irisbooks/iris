@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/money"
 )
 
 // FilePriorYear holds last year's per-account figures. A book covers one
@@ -161,6 +162,9 @@ func ParsePriorYearBytes(raw []byte, scale int) (PriorYear, error) {
 	if f.FiscalYear == 0 || f.From.IsZero() || f.To.IsZero() || f.To.Before(f.From.Time) {
 		return PriorYear{}, fmt.Errorf("%s: fiscal_year, from and to are required, from on or before to", FilePriorYear)
 	}
+	// Every comparison adds up some of these amounts, so it can't overflow
+	// while all of them together fit.
+	var total int64
 	amount := func(where string, n yaml.Node) (int64, error) {
 		text, ok, err := amountNodeText(n)
 		if err != nil {
@@ -177,6 +181,9 @@ func ParsePriorYearBytes(raw []byte, scale int) (PriorYear, error) {
 		}
 		if err != nil || v < 0 {
 			return 0, fmt.Errorf("%s: %s: %q is not a non-negative amount at scale %d", FilePriorYear, where, text, scale)
+		}
+		if total, err = money.Add(total, v); err != nil {
+			return 0, fmt.Errorf("%s: %s: %w", FilePriorYear, where, err)
 		}
 		return v, nil
 	}

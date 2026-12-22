@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/asset"
 	"github.com/irisbooks/iris/book"
 )
 
 // loadAllJournals reads and parses the book's journals; the first that can't
-// be read fails the load.
+// be read fails the load, and so do amounts no report could add up.
 func loadAllJournals(bookPath string) ([]book.Journal, error) {
 	snapshot, cfg, err := readRecords(bookPath, book.DirJournals)
 	if err != nil {
@@ -29,6 +30,9 @@ func loadAllJournals(bookPath string) ([]book.Journal, error) {
 			return nil, err
 		}
 		out = append(out, j)
+	}
+	if err := accounting.CheckTotals(out); err != nil {
+		return nil, err
 	}
 	return out, snapshot.Verify()
 }
@@ -58,6 +62,9 @@ func loadAllAssets(bookPath string) ([]book.Asset, error) {
 	}
 	if len(broken) > 0 {
 		return nil, fmt.Errorf("%s: %w", broken[0].path, broken[0].err)
+	}
+	if err := asset.CheckTotals(assets); err != nil {
+		return nil, err
 	}
 	return assets, nil
 }

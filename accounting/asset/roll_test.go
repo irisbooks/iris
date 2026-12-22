@@ -1,10 +1,14 @@
 package asset
 
 import (
+	"errors"
+	"math"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 // Every year of an asset's life rolls: opening + acquired − depreciation −
@@ -58,5 +62,17 @@ func TestRollForwardReturnsTheScheduleError(t *testing.T) {
 	a := book.Asset{AcquisitionDate: book.Date{Time: start}, AcquisitionCost: 1000, Method: book.AssetMethodDecliningBalance, UsefulLifeMonths: 12}
 	if r, err := RollForward(a, start, end); err == nil {
 		t.Fatalf("a schedule with no rate table rolled to %+v", r)
+	}
+}
+
+func TestCheckTotals(t *testing.T) {
+	half := book.Asset{FilePath: "assets/a.md", AcquisitionCost: math.MaxInt64 / 2}
+	last := book.Asset{FilePath: "assets/b.md", AcquisitionCost: 2}
+	if err := CheckTotals([]book.Asset{half, half}); err != nil {
+		t.Errorf("costs that fit: %v", err)
+	}
+	err := CheckTotals([]book.Asset{half, half, last})
+	if !errors.Is(err, money.ErrOverflow) || !strings.HasPrefix(err.Error(), "assets/b.md:") {
+		t.Errorf("CheckTotals = %v; want an overflow naming assets/b.md", err)
 	}
 }

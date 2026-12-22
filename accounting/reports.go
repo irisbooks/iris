@@ -200,8 +200,9 @@ func TrialBalanceReport(journals []book.Journal, chart []book.Account, asOf time
 		st.TotalCredit += rows[i].Credits
 	}
 	st.Rows = rows
-	st.Balanced = st.TotalDebit == st.TotalCredit
-	st.Diagnostics = BalanceDiagnostics(rows, OpeningAccounts(journals))
+	overflow := totalsDiagnostics(journals)
+	st.Balanced = len(overflow) == 0 && st.TotalDebit == st.TotalCredit
+	st.Diagnostics = append(overflow, BalanceDiagnostics(rows, OpeningAccounts(journals))...)
 	return st
 }
 
@@ -246,6 +247,7 @@ func ProfitAndLoss(journals []book.Journal, chart []book.Account, from, to time.
 	pl.Net = pl.TotalIncome - pl.TotalExpense
 	pl.Lines = PLLines(pl.Income, pl.Expenses, chart, book.UniversalLayout())
 	pl.ContraNets = ContraNets(chart, pl.Income, pl.Expenses)
+	pl.Diagnostics = totalsDiagnostics(journals)
 	return pl
 }
 
@@ -299,10 +301,11 @@ func BalanceSheet(journals []book.Journal, chart []book.Account, asOf time.Time,
 	OrderBalances(bs.Liabilities, chart)
 	OrderBalances(bs.Equity, chart)
 	bs.CurrentEarnings = incomeNet - expenseNet
-	bs.Balanced = bs.TotalAssets == bs.TotalLiabilities+bs.TotalEquity+bs.CurrentEarnings
+	overflow := totalsDiagnostics(journals)
+	bs.Balanced = len(overflow) == 0 && bs.TotalAssets == bs.TotalLiabilities+bs.TotalEquity+bs.CurrentEarnings
 	bs.Lines = BSLayout(bs.Assets, bs.Liabilities, chart, book.UniversalLayout())
 	bs.ContraNets = ContraNets(chart, bs.Assets, bs.Liabilities, bs.Equity)
-	bs.Diagnostics = BalanceDiagnostics(append(append([]Balance(nil), bs.Assets...), bs.Liabilities...), OpeningAccounts(journals))
+	bs.Diagnostics = append(overflow, BalanceDiagnostics(append(append([]Balance(nil), bs.Assets...), bs.Liabilities...), OpeningAccounts(journals))...)
 	return bs
 }
 
@@ -375,6 +378,9 @@ type PeriodTBStatement struct {
 	TotalClosingDebit  int64           `json:"totalClosingDebit" amount:"currency"`
 	TotalClosingCredit int64           `json:"totalClosingCredit" amount:"currency"`
 	Balanced           bool            `json:"balanced"`
+	// Diagnostics say that the figures are wrong: the amounts were too large
+	// to add up (DiagAmountOverflow), and then Balanced is false.
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
 // PeriodAmounts is one account's raw totals for a period trial balance,
@@ -418,7 +424,11 @@ func PeriodTrialBalance(journals []book.Journal, chart []book.Account, from, to 
 			}
 		}
 	}
-	return PeriodTrialBalanceFromAmounts(amounts, chart, from, to)
+	st := PeriodTrialBalanceFromAmounts(amounts, chart, from, to)
+	if overflow := totalsDiagnostics(journals); overflow != nil {
+		st.Balanced, st.Diagnostics = false, overflow
+	}
+	return st
 }
 
 // PeriodTrialBalanceFromAmounts assembles the statement: rows in chart
@@ -427,7 +437,12 @@ func PeriodTrialBalance(journals []book.Journal, chart []book.Account, from, to 
 func PeriodTrialBalanceFromAmounts(amounts []PeriodAmounts, chart []book.Account, from, to time.Time) PeriodTBStatement {
 	merged := map[string]*PeriodAmounts{}
 	var paths []string
+	var size Totals
+	var tooLarge error
 	for _, a := range amounts {
+		if tooLarge == nil {
+			tooLarge = size.count(a.OpeningDebit, a.OpeningCredit, a.Debit, a.Credit)
+		}
 		m := merged[a.Account]
 		if m == nil {
 			m = &PeriodAmounts{Account: a.Account}
@@ -465,6 +480,7 @@ func PeriodTrialBalanceFromAmounts(amounts []PeriodAmounts, chart []book.Account
 		st.TotalDebit += m.Debit
 		st.TotalCredit += m.Credit
 	}
-	st.Balanced = st.TotalOpeningDebit == st.TotalOpeningCredit && st.TotalDebit == st.TotalCredit && st.TotalClosingDebit == st.TotalClosingCredit
+	st.Diagnostics = overflowDiagnostics(tooLarge)
+	st.Balanced = tooLarge == nil && st.TotalOpeningDebit == st.TotalOpeningCredit && st.TotalDebit == st.TotalCredit && st.TotalClosingDebit == st.TotalClosingCredit
 	return st
 }

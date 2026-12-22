@@ -7,6 +7,7 @@ import (
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 func completePolicyInventory(in Input, params map[string]any) (Result, error) {
@@ -46,7 +47,7 @@ func completePolicyInventory(in Input, params map[string]any) (Result, error) {
 		if line.Quantity <= 0 || line.Quantity > h.Quantity {
 			return out, fmt.Errorf("lines[%d]: insufficient custody quantity", i)
 		}
-		cost, err := inventory.MulDiv(h.Carrying, line.Quantity, h.Quantity, false)
+		cost, err := money.MulDiv(h.Carrying, line.Quantity, h.Quantity, money.Down)
 		if err != nil {
 			return out, err
 		}

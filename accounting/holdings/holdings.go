@@ -15,6 +15,7 @@ import (
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
+	"github.com/irisbooks/iris/money"
 )
 
 const Version = 1
@@ -310,10 +311,10 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 				row = &Disposal{Path: path, Date: j.Date.Format("2006-01-02")}
 				disposed[path] = row
 			}
-			if row.Cost, err = positions.Add(row.Cost, d.Cost); err != nil {
+			if row.Cost, err = money.Add(row.Cost, d.Cost); err != nil {
 				return out, err
 			}
-			if row.RecordedCost, err = positions.Add(row.RecordedCost, d.RecordedCost); err != nil {
+			if row.RecordedCost, err = money.Add(row.RecordedCost, d.RecordedCost); err != nil {
 				return out, err
 			}
 		}

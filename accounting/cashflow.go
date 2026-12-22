@@ -73,7 +73,8 @@ type CashFlowStatement struct {
 	// follow there is nothing to check (NO_CASH_ACCOUNTS says so), and a
 	// true would claim a check that never ran.
 	Balanced *bool `json:"balanced,omitempty"`
-	// Diagnostics explain an empty statement (no cash accounts).
+	// Diagnostics explain an empty statement (no cash accounts), or say that
+	// the amounts were too large to add up, and then Balanced is false.
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
@@ -208,9 +209,14 @@ func CashFlowFromEntries(entries []CashFlowEntry, carried int64, chart []book.Ac
 		return entries[i].FilePath < entries[k].FilePath
 	})
 	closing := carried
+	var size Totals
+	tooLarge := size.count(carried)
 	for _, e := range entries {
 		if !to.IsZero() && e.Date.After(to) {
 			continue
+		}
+		if tooLarge == nil {
+			tooLarge = size.countLines(e.FilePath, e.Lines)
 		}
 		var net int64
 		var others []book.JournalLine
@@ -269,10 +275,10 @@ func CashFlowFromEntries(entries []CashFlowEntry, carried int64, chart []book.Ac
 	}
 	st.ClosingCash = closing
 	if len(st.CashAccounts) > 0 {
-		balanced := st.OpeningCash+st.NetChange == st.ClosingCash
+		balanced := tooLarge == nil && st.OpeningCash+st.NetChange == st.ClosingCash
 		st.Balanced = &balanced
 	}
-	st.Diagnostics = cashFlowDiagnostics(st)
+	st.Diagnostics = append(overflowDiagnostics(tooLarge), cashFlowDiagnostics(st)...)
 	return st
 }
 
