@@ -119,7 +119,7 @@ type bookValidation struct {
 	overlay *overlay.Overlay
 }
 
-func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValidation, error) {
+func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValidation, error) {
 	// Load chart of accounts once so journals can be validated against it.
 	// Chart-level issues are collected (not printed inline) so they merge
 	// into both the text report's error stream and the --json issue array.
@@ -131,17 +131,17 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 		if c, err := accounting.NewChart(chartFile); err == nil {
 			chart = c
 		} else {
-			fmt.Fprintf(os.Stderr, "warning: chart-of-accounts has issues: %v\n", err)
+			fmt.Fprintf(e.Err, "warning: chart-of-accounts has issues: %v\n", err)
 		}
-		for _, e := range accounting.ValidateChart(chartFile) {
-			chartIssues = append(chartIssues, e.ToIssue("error", book.FileChart))
+		for _, verr := range accounting.ValidateChart(chartFile) {
+			chartIssues = append(chartIssues, verr.ToIssue("error", book.FileChart))
 		}
 	}
 
 	// The book's region overlay (nil for a region without one), with the
 	// book's own layer when present and trusted. Pin / layer warnings go
 	// on config/.
-	ov, pinIssues := resolveBookOverlay(path, cfg, interactive)
+	ov, pinIssues := resolveBookOverlay(path, cfg, ask)
 	checks := overlay.NewValidation(ov, cfg, bookOverlaySource(path))
 
 	// Journals are loaded once, lazily, for the filing replays.
@@ -215,19 +215,19 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 			// Leave FilePath empty — ValidateBook fills it with the
 			// book-relative path so output is consistent with
 			// structural issues emitted by the book package.
-			for _, e := range errs {
-				out = append(out, e.AtScale(cfg.Scale).ToIssue("error", ""))
+			for _, verr := range errs {
+				out = append(out, verr.AtScale(cfg.Scale).ToIssue("error", ""))
 			}
 			if !strict && chart != nil {
 				// A prefixed unlisted account is hinted at once for the
 				// book (accountHints), not on every journal that uses it.
 				_, refusals := accounting.UnlistedAccounts(j, chart)
-				for _, e := range refusals {
-					out = append(out, e.ToIssue("error", ""))
+				for _, verr := range refusals {
+					out = append(out, verr.ToIssue("error", ""))
 				}
 			}
-			for _, e := range accounting.ClosedAccountLines(j, chart) {
-				out = append(out, e.ToIssue("warning", ""))
+			for _, verr := range accounting.ClosedAccountLines(j, chart) {
+				out = append(out, verr.ToIssue("warning", ""))
 			}
 			out = append(out, checks.ReplayPreparedFields(j, rel)...)
 			// Server-side invariants that don't need DSQL — surface
@@ -315,7 +315,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	return &bookValidation{rep, chartIssues, pinIssues, proposals, checks, journalsError, stats, ov}, nil
 }
 
-func cmdValidate(args []string) int {
+func cmdValidate(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris validate", flag.ContinueOnError)
 	verbose := fs.Bool("v", false, "Verbose output — print all files scanned")
 	jsonOut := fs.Bool("json", false, "Print the result as JSON instead of text: issues and counts; exit 1 if any error")
@@ -331,7 +331,7 @@ func cmdValidate(args []string) int {
 		fmt.Fprintln(fs.Output(), "Flags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -342,13 +342,13 @@ func cmdValidate(args []string) int {
 	if fs.NArg() == 1 {
 		arg = fs.Arg(0)
 	}
-	path, code := resolveBookPath("iris validate", arg, os.Stderr)
+	path, code := resolveBookPath("iris validate", arg, e.Err)
 	if code != 0 {
 		return code
 	}
 
 	if !book.IsBook(path) {
-		fmt.Fprintf(os.Stderr, "iris validate: %s is not an IrisBooks book (missing config/book.yaml)\n", path)
+		fmt.Fprintf(e.Err, "iris validate: %s is not an IrisBooks book (missing config/book.yaml)\n", path)
 		return 1
 	}
 
@@ -364,20 +364,20 @@ func cmdValidate(args []string) int {
 		lang = cfg.Language
 		// With --json, stdout holds the one JSON document an MCP client
 		// decodes as structuredContent; the banner would break it.
-		banner := os.Stdout
+		banner := e.Out
 		if *jsonOut {
-			banner = os.Stderr
+			banner = e.Err
 		}
 		book.PrintArchiveBanner(banner, cfg)
 	}
 
 	if *only != "" && !*fix {
-		fmt.Fprintln(os.Stderr, "iris validate: --file records one file's suggestions and needs --apply")
+		fmt.Fprintln(e.Err, "iris validate: --file records one file's suggestions and needs --apply")
 		return 2
 	}
-	run, err := validateBookAt(path, cfg, !*jsonOut && stdinIsTerminal())
+	run, err := validateBookAt(e, path, cfg, e.asking(!*jsonOut))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris validate: %v\n", err)
+		fmt.Fprintf(e.Err, "iris validate: %v\n", err)
 		return 1
 	}
 	rep, chartIssues := run.report, run.chartIssues
@@ -385,37 +385,37 @@ func cmdValidate(args []string) int {
 	if *fix && len(proposals) > 0 && run.checks.Err() == nil && run.journalsError == nil {
 		n, ferr := applyProposals(path, cfg, proposals)
 		if ferr != nil {
-			fmt.Fprintf(os.Stderr, "iris validate --apply: %v\n", ferr)
+			fmt.Fprintf(e.Err, "iris validate --apply: %v\n", ferr)
 			return 1
 		}
-		fmt.Fprintf(os.Stderr, "iris validate --apply: recorded %d derived value(s); validating again\n", n)
+		fmt.Fprintf(e.Err, "iris validate --apply: recorded %d derived value(s); validating again\n", n)
 		// Re-run without --apply so the report reflects the files as they
 		// are now; a second pass has nothing left to derive.
-		return cmdValidate(withoutFixFlag(args))
+		return cmdValidate(e, withoutFixFlag(args))
 	}
 	if *jsonOut {
-		return emitValidateJSON(run.body(lang))
+		return emitValidateJSON(e, run.body(lang))
 	}
 	rep.Issues = append(run.pinIssues, rep.Issues...)
 
 	// Chart issues print first (preserving the prior inline placement) so
 	// the text stream is unchanged for existing scripts.
 	for _, iss := range chartIssues {
-		fmt.Fprintf(os.Stderr, "error: %s: %s\n", termSafeLine(iss.FilePath), termSafe(iss.Localize(lang)))
+		fmt.Fprintf(e.Err, "error: %s: %s\n", termSafeLine(iss.FilePath), termSafe(iss.Localize(lang)))
 	}
 
 	// Print report.
 	if *verbose || len(rep.Issues) > 0 {
-		fmt.Printf("Book: %s\n", rep.BookRoot)
-		fmt.Printf("  book.yaml:               %s\n", okOrFail(rep.BookOK))
-		fmt.Printf("  chart-of-accounts.yaml:  %s\n", okOrFail(rep.ChartOK))
+		fmt.Fprintf(e.Out, "Book: %s\n", rep.BookRoot)
+		fmt.Fprintf(e.Out, "  book.yaml:               %s\n", okOrFail(rep.BookOK))
+		fmt.Fprintf(e.Out, "  chart-of-accounts.yaml:  %s\n", okOrFail(rep.ChartOK))
 		if rep.RulesOK {
-			fmt.Printf("  rules.yaml:              OK\n")
+			fmt.Fprintf(e.Out, "  rules.yaml:              OK\n")
 		}
-		fmt.Printf("  journals:                %d\n", rep.JournalCount)
-		fmt.Printf("  assets:                  %d\n", rep.AssetCount)
-		fmt.Printf("  notes:                   %d\n", rep.NoteCount)
-		fmt.Println()
+		fmt.Fprintf(e.Out, "  journals:                %d\n", rep.JournalCount)
+		fmt.Fprintf(e.Out, "  assets:                  %d\n", rep.AssetCount)
+		fmt.Fprintf(e.Out, "  notes:                   %d\n", rep.NoteCount)
+		fmt.Fprintln(e.Out)
 	}
 
 	errors := 0
@@ -428,28 +428,28 @@ func cmdValidate(args []string) int {
 		switch issue.Severity {
 		case "error":
 			errors++
-			fmt.Fprintf(os.Stderr, "error: %s: %s\n", file, msg)
+			fmt.Fprintf(e.Err, "error: %s: %s\n", file, msg)
 		case "warning":
 			warnings++
-			fmt.Fprintf(os.Stderr, "warning: %s: %s\n", file, msg)
+			fmt.Fprintf(e.Err, "warning: %s: %s\n", file, msg)
 		case "hint":
 			hints++
-			fmt.Fprintf(os.Stderr, "hint: %s: %s\n", file, msg)
+			fmt.Fprintf(e.Err, "hint: %s: %s\n", file, msg)
 		}
 	}
 
 	if errors > 0 {
-		fmt.Fprintf(os.Stderr, "\n%d error(s), %d warning(s), %d hint(s)\n", errors, warnings, hints)
-		printAttentionFooter(path)
+		fmt.Fprintf(e.Err, "\n%d error(s), %d warning(s), %d hint(s)\n", errors, warnings, hints)
+		printAttentionFooter(e, path)
 		return 1
 	}
 	if warnings > 0 || hints > 0 {
-		fmt.Fprintf(os.Stderr, "\n%d warning(s), %d hint(s)\n", warnings, hints)
+		fmt.Fprintf(e.Err, "\n%d warning(s), %d hint(s)\n", warnings, hints)
 	}
 	if *verbose || errors == 0 {
-		fmt.Printf("OK: %d journal(s), %d note(s)\n", rep.JournalCount, rep.NoteCount)
+		fmt.Fprintf(e.Out, "OK: %d journal(s), %d note(s)\n", rep.JournalCount, rep.NoteCount)
 	}
-	printAttentionFooter(path)
+	printAttentionFooter(e, path)
 	return 0
 }
 
@@ -460,21 +460,21 @@ func cmdValidate(args []string) int {
 // bridge from "validate clean" to "but the server didn't accept your
 // last few edits"; the records are queue state, not file state, so
 // validate stays pure (file-level pass/fail) and only annotates.
-func printAttentionFooter(bookPath string) {
+func printAttentionFooter(e *env, bookPath string) {
 	if records, err := readAttentionFile(bookPath); err == nil && len(records) > 0 {
 		plural := "s"
 		if len(records) == 1 {
 			plural = ""
 		}
-		fmt.Printf("Note: the server refused %d file%s at the last sync; `iris sync` sends them again:\n", len(records), plural)
+		fmt.Fprintf(e.Out, "Note: the server refused %d file%s at the last sync; `iris sync` sends them again:\n", len(records), plural)
 		for _, r := range records {
 			reason := r.Reason
 			if reason == "" {
 				reason = r.Code
 			}
-			fmt.Printf("  %s: %s\n", r.Path, reason)
+			fmt.Fprintf(e.Out, "  %s: %s\n", r.Path, reason)
 			for _, iss := range r.Issues {
-				fmt.Printf("    - %s: %s%s\n", iss.Field, iss.Message, ruleSuffix(iss.Rule))
+				fmt.Fprintf(e.Out, "    - %s: %s%s\n", iss.Field, iss.Message, ruleSuffix(iss.Rule))
 			}
 		}
 	}
@@ -483,7 +483,7 @@ func printAttentionFooter(bookPath string) {
 		if n == 1 {
 			plural = ""
 		}
-		fmt.Printf("Note: %d unresolved write conflict%s blocking sync: merge each into its file and delete the .conflicted copy beside it (`iris diff %s` lists them; iris view can keep one side).\n", n, plural, bookPath)
+		fmt.Fprintf(e.Out, "Note: %d unresolved write conflict%s blocking sync: merge each into its file and delete the .conflicted copy beside it (`iris diff %s` lists them; iris view can keep one side).\n", n, plural, bookPath)
 	}
 }
 
@@ -524,8 +524,8 @@ type validateIssueJSON struct {
 // emitValidateJSON renders the validation outcome as JSON and returns the
 // process exit code (1 when any error-severity issue is present, else 0),
 // matching the text command's exit semantics.
-func emitValidateJSON(body validateBody) int {
-	if code := emitJSON(body); code != 0 {
+func emitValidateJSON(e *env, body validateBody) int {
+	if code := emitJSON(e, body); code != 0 {
 		return code
 	}
 	if !body.OK {

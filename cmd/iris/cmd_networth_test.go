@@ -37,7 +37,7 @@ func TestLocalNetworth_PricesDraftsAndDuplicateIdentity(t *testing.T) {
 	content, _ := os.ReadFile(filepath.Join(root, book.FileBook))
 	mustWrite(t, filepath.Join(copy, book.FileBook), string(content))
 	// Duplicate identity is refused before missing chart/journal data could be used.
-	if code := cmdNetworth([]string{"--json", root, copy}); code == 0 {
+	if code := cmdNetworth(discard(), []string{"--json", root, copy}); code == 0 {
 		t.Fatal("counted duplicate cloud/local identity")
 	}
 }

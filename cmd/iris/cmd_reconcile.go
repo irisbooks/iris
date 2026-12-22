@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/irisbooks/iris/accounting"
@@ -13,7 +12,7 @@ import (
 	"github.com/irisbooks/iris/reconciliation"
 )
 
-func cmdReconcile(args []string) int {
+func cmdReconcile(e *env, args []string) int {
 	flags := flag.NewFlagSet("iris reconcile", flag.ContinueOnError)
 	asJSON := addJSONFlag(flags)
 	flags.Usage = func() {
@@ -23,23 +22,23 @@ func cmdReconcile(args []string) int {
 		fmt.Fprintln(flags.Output(), "Read-only; exit 1 for mismatches, unavailable evidence or invalid inputs.")
 		flags.PrintDefaults()
 	}
-	if err := parseBookFlags(flags, args, 0); err != nil {
+	if err := parseBookFlags(e, flags, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if flags.NArg() > 1 {
 		flags.Usage()
 		return 2
 	}
-	root, code := resolveBookPath("iris reconcile", flags.Arg(0), os.Stderr)
+	root, code := resolveBookPath("iris reconcile", flags.Arg(0), e.Err)
 	if code != 0 {
 		return code
 	}
 	result, err := reconciliation.ReadBook(root)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris reconcile: %v\n", err)
+		fmt.Fprintf(e.Err, "iris reconcile: %v\n", err)
 		return 1
 	}
-	if code := emitOutput(result, nil, *asJSON, textOptions{}); code != 0 {
+	if code := emitOutput(e, result, nil, *asJSON, textOptions{}); code != 0 {
 		return code
 	}
 	if !result.OK {

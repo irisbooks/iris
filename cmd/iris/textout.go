@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
-	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -35,16 +34,16 @@ type textOptions struct {
 }
 
 // emitOutput prints v as text, or as JSON when asJSON is set.
-func emitOutput(v any, scope amountjson.Scope, asJSON bool, opts textOptions) int {
+func emitOutput(e *env, v any, scope amountjson.Scope, asJSON bool, opts textOptions) int {
 	if asJSON {
-		return emitJSONAt(v, scope)
+		return emitJSONAt(e, v, scope)
 	}
 	raw, err := marshalOutputJSONAt(v, scope)
 	if err == nil {
-		err = writeTextResult(os.Stdout, raw, v, opts)
+		err = writeTextResult(e.Out, raw, v, opts)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris: render text: %v\n", err)
+		fmt.Fprintf(e.Err, "iris: render text: %v\n", err)
 		return 1
 	}
 	return 0

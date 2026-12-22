@@ -163,7 +163,7 @@ type autocompleteSnapshot struct {
 	archived bool
 }
 
-func cmdAutocomplete(args []string) int { return cmdAutocompleteAt(args, "") }
+func cmdAutocomplete(e *env, args []string) int { return cmdAutocompleteAt(e, args, "") }
 
 // journalCompleteFlags are the flags of `iris journal complete`. The group's
 // `iris journal --help` prints them too, so both stay the same list.
@@ -219,21 +219,21 @@ func printJournalCompleteHelp(w io.Writer, usage string) {
 	fmt.Fprintln(w, "  iris journal complete --apply --revision <revision> journals/2026-10/2026-10-21-sale.md")
 }
 
-func cmdAutocompleteAt(args []string, pinnedRoot string) int {
+func cmdAutocompleteAt(e *env, args []string, pinnedRoot string) int {
 	const command = "iris journal complete"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	opts := addJournalCompleteFlags(flags, pinnedRoot)
 	rootFlag, view, apply, revision, choice, asJSON := opts.root, opts.view, opts.apply, opts.revision, opts.choice, opts.asJSON
 	flags.Usage = func() { printJournalCompleteHelp(flags.Output(), journalCompleteSynopsis) }
-	if err := parseFlags(flags, args); err != nil {
+	if err := parseFlags(e, flags, args); err != nil {
 		return flagExitCode(err)
 	}
 	if flags.NArg() != 1 {
 		flags.Usage()
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintln(os.Stderr, command+":", err); return 1 }
-	root, code := resolveBookPath(command, *rootFlag, os.Stderr)
+	fail := func(err error) int { fmt.Fprintln(e.Err, command+":", err); return 1 }
+	root, code := resolveBookPath(command, *rootFlag, e.Err)
 	if code != 0 {
 		return code
 	}
@@ -257,7 +257,7 @@ func cmdAutocompleteAt(args []string, pinnedRoot string) int {
 		return fail(err)
 	}
 	if refusal != nil {
-		emitOutput(refusal, nil, *asJSON, textOptions{})
+		emitOutput(e, refusal, nil, *asJSON, textOptions{})
 		return 1
 	}
 	if *revision != "" && *revision != preview.Revision {
@@ -269,7 +269,7 @@ func cmdAutocompleteAt(args []string, pinnedRoot string) int {
 		}
 		preview.Applied = true
 	}
-	return emitOutput(preview, nil, *asJSON, textOptions{})
+	return emitOutput(e, preview, nil, *asJSON, textOptions{})
 }
 
 func loadAutocompleteSnapshot(root, target, view string) (autocompleteSnapshot, error) {
@@ -396,7 +396,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 		s.files[path] = hash
 	}
 	var issues []book.Issue
-	s.ov, issues = resolveBookOverlay(root, s.input.Config, false)
+	s.ov, issues = resolveBookOverlay(root, s.input.Config, nil)
 	if len(issues) > 0 {
 		return s, fmt.Errorf("resolve autocomplete overlays: %s", issues[0].Message)
 	}

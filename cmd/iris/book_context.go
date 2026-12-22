@@ -52,7 +52,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 	for path, hash := range dependencies {
 		input.Revisions[path] = hash
 	}
-	input.Overlay, input.Issues = resolveBookOverlay(root, input.Config, false)
+	input.Overlay, input.Issues = resolveBookOverlay(root, input.Config, nil)
 	if task != "" || record != "" {
 		chart, err := read(book.FileChart)
 		if err != nil {

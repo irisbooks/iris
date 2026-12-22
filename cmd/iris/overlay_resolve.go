@@ -16,17 +16,17 @@ import (
 // asset depreciate`, `iris overlay …` and the MCP server cannot disagree
 // about which rules apply.
 //
-// interactive says whether a first-seen book layer may be offered for
-// trust at a terminal; non-interactive callers (the MCP server, --json)
-// get the published layer only until `iris overlay trust` records it.
-func resolveBookOverlay(bookPath string, cfg book.Config, interactive bool) (*overlay.Overlay, []book.Issue) {
+// ask is who a first-seen book layer may be offered to for trust: a person
+// at a terminal. Callers that can't ask (nil: the MCP server, --json) get
+// the published layer only until `iris overlay trust` records it.
+func resolveBookOverlay(bookPath string, cfg book.Config, ask *env) (*overlay.Overlay, []book.Issue) {
 	published, warnings := publishedOverlay(bookPath, cfg)
 	// An empty selection disables prospective local behavior too. Retained
 	// local definitions still resolve independently for historical replay.
 	if len(selectedPins(cfg)) == 0 {
 		return published, warnings
 	}
-	merged, more := loadTrustedBookLayer(bookPath, published, interactive)
+	merged, more := loadTrustedBookLayer(bookPath, published, ask)
 	issues := append(warnings, more...)
 	if merged != nil {
 		var err error

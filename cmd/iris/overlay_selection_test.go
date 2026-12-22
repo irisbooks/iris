@@ -251,10 +251,10 @@ func TestOverlaySelectionNoopAndOffDoNotChooseByRegion(t *testing.T) {
 		if err != nil || !p.CanApply || p.Changed || len(p.Changes) != 0 || len(p.Before) != 0 || len(p.After) != 0 {
 			t.Fatal("off substituted a regional/default package", p, err)
 		}
-		if code := cmdOverlayFetch([]string{root}); code != 0 {
+		if code := cmdOverlayFetch(discard(), []string{root}); code != 0 {
 			t.Fatal("off fetch failed", code)
 		}
-		if code := cmdOverlayUpgrade([]string{root}); code == 0 {
+		if code := cmdOverlayUpgrade(discard(), []string{root}); code == 0 {
 			t.Fatal("off upgraded an unselected regional package")
 		}
 		if !reflect.DeepEqual(before, receiptSourceSnapshot(t, root)) {

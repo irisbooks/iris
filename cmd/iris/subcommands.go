@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -15,7 +14,7 @@ type cmd struct {
 	// run is nil for a command only the online edition has, in the oss
 	// edition: help leaves it out and running it names the edition that has
 	// it. Online files set it from init (registerOnline).
-	run func(args []string) int
+	run func(e *env, args []string) int
 	// group selects the purpose section in `iris --help`; top level only.
 	group string
 	// subcommands is the only list of this command's subcommands: run
@@ -28,27 +27,27 @@ type cmd struct {
 // parent that only routes. -h and --help print usage to stdout. A near miss
 // gets one line naming the subcommand it most likely meant; no subcommand or
 // an unrecognisable one prints usage to stderr. Both exit 2.
-func dispatch(parent string, subs []cmd, args []string, usage func(io.Writer)) int {
+func dispatch(e *env, parent string, subs []cmd, args []string, usage func(io.Writer)) int {
 	if len(args) == 0 {
-		usage(os.Stderr)
+		usage(e.Err)
 		return 2
 	}
 	if isHelpArg(args[0]) {
-		usage(os.Stdout)
+		usage(e.Out)
 		return 0
 	}
 	if sub := findSubcommand(subs, args[0]); sub != nil {
-		return sub.run(args[1:])
+		return sub.run(e, args[1:])
 	}
 	if isOnlineOnly(subs, args[0]) {
-		return onlineOnly(strings.TrimPrefix(parent, "iris ") + " " + args[0])
+		return onlineOnly(e, strings.TrimPrefix(parent, "iris ")+" "+args[0])
 	}
 	if best := nearestName(args[0], subcommandNames(subs)); best != "" {
-		fmt.Fprintf(os.Stderr, "%s: unknown subcommand %q. Did you mean `%s %s`?\n", parent, args[0], parent, best)
+		fmt.Fprintf(e.Err, "%s: unknown subcommand %q. Did you mean `%s %s`?\n", parent, args[0], parent, best)
 		return 2
 	}
-	fmt.Fprintf(os.Stderr, "%s: unknown subcommand %q\n\n", parent, args[0])
-	usage(os.Stderr)
+	fmt.Fprintf(e.Err, "%s: unknown subcommand %q\n\n", parent, args[0])
+	usage(e.Err)
 	return 2
 }
 

@@ -3,18 +3,17 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/irisbooks/iris/book"
 )
 
-func cmdHash(args []string) int {
+func cmdHash(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris hash", flag.ContinueOnError)
 	raw := fs.Bool("raw", false, "Hash raw bytes (no canonicalization) — for binary files")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: iris hash [--raw] <file>")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() != 1 {
@@ -31,9 +30,9 @@ func cmdHash(args []string) int {
 		h, err = book.HashFile(path)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris hash: %v\n", err)
+		fmt.Fprintf(e.Err, "iris hash: %v\n", err)
 		return 1
 	}
-	fmt.Println(h)
+	fmt.Fprintln(e.Out, h)
 	return 0
 }

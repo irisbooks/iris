@@ -95,7 +95,7 @@ func checkUpdate(ctx context.Context, c *binaryupdate.Client, self string) updat
 	return r
 }
 
-func cmdUpdate(args []string) int { return runUpdate(args, os.Stdout, os.Stderr) }
+func cmdUpdate(e *env, args []string) int { return runUpdate(args, e.Out, e.Err) }
 
 func runUpdate(args []string, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("iris update", flag.ContinueOnError)

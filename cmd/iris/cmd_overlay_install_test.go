@@ -129,22 +129,22 @@ func TestOverlayInstallSelectOffAndRelocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o, issues := resolveBookOverlay(root, cfg, false); o == nil || len(issues) != 0 || len(o.CompletionMetadata()) == 0 {
+	if o, issues := resolveBookOverlay(root, cfg, nil); o == nil || len(issues) != 0 || len(o.CompletionMetadata()) == 0 {
 		t.Fatalf("new Book selection: %v %v", o, issues)
 	}
 	before, _ := os.ReadFile(filepath.Join(root, book.FileBook))
-	if code := cmdOverlaySelect([]string{"--off", "--dry-run", root}); code != 0 {
+	if code := cmdOverlaySelect(discard(), []string{"--off", "--dry-run", root}); code != 0 {
 		t.Fatal(code)
 	}
 	after, _ := os.ReadFile(filepath.Join(root, book.FileBook))
 	if string(before) != string(after) {
 		t.Fatal("preview changed config")
 	}
-	if code := cmdOverlaySelect([]string{"--off", root}); code != 0 {
+	if code := cmdOverlaySelect(discard(), []string{"--off", root}); code != 0 {
 		t.Fatal(code)
 	}
 	cfg = readBookConfig(t, root)
-	if o, issues := resolveBookOverlay(root, cfg, false); o != nil || len(issues) != 0 {
+	if o, issues := resolveBookOverlay(root, cfg, nil); o != nil || len(issues) != 0 {
 		t.Fatal("off resolved optional behavior", o, issues)
 	}
 	newRoot := root + "-moved"
@@ -152,11 +152,11 @@ func TestOverlayInstallSelectOffAndRelocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(overlaysDirEnv, t.TempDir())
-	if code := cmdOverlaySelect([]string{"--pin", overlay.EmbeddedDefaultPin("jp-tax-classification"), newRoot}); code != 0 {
+	if code := cmdOverlaySelect(discard(), []string{"--pin", overlay.EmbeddedDefaultPin("jp-tax-classification"), newRoot}); code != 0 {
 		t.Fatal(code)
 	}
 	cfg = readBookConfig(t, newRoot)
-	if o, issues := resolveBookOverlay(newRoot, cfg, false); o == nil || len(issues) != 0 || len(o.CompletionMetadata()) != 0 {
+	if o, issues := resolveBookOverlay(newRoot, cfg, nil); o == nil || len(issues) != 0 || len(o.CompletionMetadata()) != 0 {
 		t.Fatal("relocated selection", o, issues)
 	}
 }
@@ -185,7 +185,7 @@ func TestSuccessorRefreshMergesSnapshotBytesWithoutChangingSelection(t *testing.
 	if _, err = bookOverlaySource(target).Read(overlay.EmbeddedDefaultPin("jp-small-asset-deduction")); err != nil {
 		t.Fatal("historical dependency not carried", err)
 	}
-	if o, issues := resolveBookOverlay(target, readBookConfig(t, target), false); o == nil || len(issues) != 0 || strings.Join(o.Pins(), ",") != strings.Join(sortedPins(creation.CommonPins()), ",") {
+	if o, issues := resolveBookOverlay(target, readBookConfig(t, target), nil); o == nil || len(issues) != 0 || strings.Join(o.Pins(), ",") != strings.Join(sortedPins(creation.CommonPins()), ",") {
 		t.Fatal("retained JP package activated itself", o, issues)
 	}
 	file := filepath.Join(target, book.DirOverlayPackages, overlay.EmbeddedDefaultPin("jp-small-asset-deduction")+".tar.gz")
@@ -269,7 +269,7 @@ func TestPersonalPresetRolloverRetainsActualPolicyNotesAndOfflineSources(t *test
 	if _, err := bookOverlaySource(target).Read(overlay.EmbeddedDefaultPin("jp-small-asset-deduction")); err != nil {
 		t.Fatal("retained historical source missing", err)
 	}
-	if o, issues := resolveBookOverlay(target, next, false); o == nil || len(issues) != 0 || strings.Join(o.Pins(), ",") != strings.Join(sortedPins(creation.CommonPins()), ",") {
+	if o, issues := resolveBookOverlay(target, next, nil); o == nil || len(issues) != 0 || strings.Join(o.Pins(), ",") != strings.Join(sortedPins(creation.CommonPins()), ",") {
 		t.Fatal("cache-free successor behavior changed", o, issues)
 	}
 }

@@ -84,19 +84,10 @@ func TestUninstall_AbortsWithoutConfirmation(t *testing.T) {
 	home, self := isolateUninstallEnv(t)
 	f := seedUninstallFixture(t, home)
 
-	// Stdin at EOF = no answer = abort. (A piped `iris uninstall` without
-	// --yes must never proceed.)
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Close()
-	oldStdin := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = oldStdin; r.Close() })
-
+	// Input at EOF = no answer = abort. (A piped `iris uninstall` without
+	// --yes must never proceed.) captureStdout's input is empty.
 	var code int
-	out := captureStdout(t, func() int { code = cmdUninstall(nil); return code })
+	out := captureStdout(t, func(e *env) int { code = cmdUninstall(e, nil); return code })
 	if code != 1 {
 		t.Fatalf("aborted uninstall exit = %d; want 1", code)
 	}
@@ -118,7 +109,7 @@ func TestUninstall_NothingFound(t *testing.T) {
 	}
 
 	var code int
-	out := captureStdout(t, func() int { code = cmdUninstall([]string{"--yes"}); return code })
+	out := captureStdout(t, func(e *env) int { code = cmdUninstall(e, []string{"--yes"}); return code })
 	if code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
@@ -138,7 +129,7 @@ func TestUninstall_YearlyPricesPreserveUnknownNeighbours(t *testing.T) {
 	writeUninstallFile(t, state, "{}", 0600)
 	writeUninstallFile(t, foreign, "keep", 0600)
 	var code int
-	captureStdout(t, func() int { code = cmdUninstall([]string{"--yes"}); return code })
+	captureStdout(t, func(e *env) int { code = cmdUninstall(e, []string{"--yes"}); return code })
 	if code != 0 {
 		t.Fatal(code)
 	}
@@ -163,7 +154,7 @@ func TestUninstall_LeavesAnotherIrisOnPath(t *testing.T) {
 	t.Setenv("PATH", filepath.Dir(other))
 
 	var code int
-	out := captureStdout(t, func() int { code = cmdUninstall([]string{"--yes"}); return code })
+	out := captureStdout(t, func(e *env) int { code = cmdUninstall(e, []string{"--yes"}); return code })
 	if code != 0 {
 		t.Fatalf("uninstall exit = %d; output:\n%s", code, out)
 	}
@@ -193,11 +184,11 @@ func TestUninstall_PathLinkToInstalledCopyIsRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", linkDir)
-	out := captureStdout(t, func() int { return cmdUninstall([]string{"--dry-run"}) })
+	out := captureStdout(t, func(e *env) int { return cmdUninstall(e, []string{"--dry-run"}) })
 	if strings.Contains(out, "Left in place") || strings.Count(out, f.localBin) != 1 {
 		t.Errorf("the PATH link was treated as another copy:\n%s", out)
 	}
-	if nothing := captureStdout(t, func() int { return cmdUninstall([]string{"--yes"}) }); !strings.Contains(nothing, "iris is uninstalled") {
+	if nothing := captureStdout(t, func(e *env) int { return cmdUninstall(e, []string{"--yes"}) }); !strings.Contains(nothing, "iris is uninstalled") {
 		t.Fatal(nothing)
 	}
 	if _, err := os.Stat(f.localBin); !os.IsNotExist(err) {
@@ -214,7 +205,7 @@ func TestUninstall_NothingButAnotherCopy(t *testing.T) {
 	other := filepath.Join(home, "elsewhere", "iris")
 	writeUninstallFile(t, other, "#!/bin/sh\n", 0o755)
 	t.Setenv("PATH", filepath.Dir(other))
-	out := captureStdout(t, func() int { return cmdUninstall([]string{"--yes"}) })
+	out := captureStdout(t, func(e *env) int { return cmdUninstall(e, []string{"--yes"}) })
 	if !strings.Contains(out, "Nothing to uninstall") || !strings.Contains(out, other) {
 		t.Errorf("%s", out)
 	}

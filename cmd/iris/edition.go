@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/irisbooks/iris/book"
@@ -44,7 +43,7 @@ var (
 	// yearendVerifyCloud and yearendCloudCopy give a linked book's next year its
 	// cloud copy. Without them `iris yearend` works as it does with --local.
 	yearendVerifyCloud func(bookID string, cfg book.Config) error
-	yearendCloudCopy   func(bookAbs, target string, cfg book.Config, fy int, create bool) int
+	yearendCloudCopy   func(e *env, bookAbs, target string, cfg book.Config, fy int, create bool) int
 	// editionNotices are the licence texts of what the online edition adds
 	// to the oss edition's: its own modules and the iris view page.
 	editionNotices func() string
@@ -67,7 +66,7 @@ type yearSealStatus struct {
 
 // onlineOnly answers a command this edition doesn't have: one line naming
 // the edition that does, exit 2.
-func onlineOnly(path string) int {
-	fmt.Fprintf(os.Stderr, "iris: `iris %s` is in the online edition of iris; this is the %s edition.\n", path, edition)
+func onlineOnly(e *env, path string) int {
+	fmt.Fprintf(e.Err, "iris: `iris %s` is in the online edition of iris; this is the %s edition.\n", path, edition)
 	return 2
 }

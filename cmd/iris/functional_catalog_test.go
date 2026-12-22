@@ -20,7 +20,7 @@ func TestFunctionalCatalogReviewedSelectionRetainsResultsAndRefusesMissingDepend
 		t.Fatal(err)
 	}
 	t.Setenv(overlaysDirEnv, t.TempDir())
-	selected, issues := resolveBookOverlay(root, cfg, false)
+	selected, issues := resolveBookOverlay(root, cfg, nil)
 	if selected == nil || len(issues) != 0 {
 		t.Fatal(issues)
 	}
@@ -62,7 +62,7 @@ func TestFunctionalCatalogReviewedSelectionRetainsResultsAndRefusesMissingDepend
 	if !reflect.DeepEqual(sortedPins(cfg.Overlays), sortedPins(wanted)) {
 		t.Fatal("selection cascaded", cfg.Overlays)
 	}
-	selected, issues = resolveBookOverlay(root, cfg, false)
+	selected, issues = resolveBookOverlay(root, cfg, nil)
 	// jp-tax-classification keeps its own category suggestion; jp-tax-amount's is gone.
 	if selected == nil || len(issues) != 0 || len(selected.Completions) != 1 || len(selected.Derivations) != 1 || selected.Derivations[0].ID != "tax.category-default" || len(selected.Recipes) != 0 || len(selected.Rules) == 0 {
 		t.Fatal("removed behavior still active", selected, issues)
@@ -110,7 +110,7 @@ func TestFunctionalCatalogReviewedSelectionRetainsResultsAndRefusesMissingDepend
 	mustMkdir(t, filepath.Join(root, "journals", "2026-10"))
 	mustWrite(t, filepath.Join(root, "journals", "2026-10", "unbalanced.md"), "---\nschema_version: 1\ndate: 2026-10-01\nstatus: posted\nlines:\n- {account: Assets:Cash, debit: 100}\n- {account: Income:Sales, credit: 90}\n---\n")
 	code := -1
-	output := captureStdout(t, func() int { code = cmdValidate([]string{"--json", root}); return code })
+	output := captureStdout(t, func(e *env) int { code = cmdValidate(e, []string{"--json", root}); return code })
 	if code == 0 || !strings.Contains(output, "line.imbalance") {
 		t.Fatal("off disabled native double-entry checks", code, output)
 	}

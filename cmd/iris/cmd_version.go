@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/irisbooks/iris/internal/notices"
 )
@@ -17,7 +16,7 @@ var version = "0.1.0-dev"
 // withEdition is false for the bare `iris version`, which prints
 // "iris 1.2.0" alone: every installed `iris update` checks a download by
 // comparing that line.
-func runVersion(args []string, withEdition bool) int {
+func runVersion(e *env, args []string, withEdition bool) int {
 	fs := flag.NewFlagSet("iris --version", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "Print the result as JSON instead of text: {\"version\": …, \"edition\": …}")
 	licences := fs.Bool("licenses", false, "Print the licences of iris and of the software built into it")
@@ -26,7 +25,7 @@ func runVersion(args []string, withEdition bool) int {
 		fmt.Fprintln(fs.Output(), "Prints the running iris version and its edition: oss, or online.")
 		fmt.Fprintln(fs.Output(), "--licenses prints instead the licence of each piece of software in this binary.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 0 {
@@ -35,23 +34,23 @@ func runVersion(args []string, withEdition bool) int {
 	}
 	if *licences {
 		if *asJSON {
-			fmt.Fprintln(os.Stderr, "iris: --licenses prints text; leave out --json")
+			fmt.Fprintln(e.Err, "iris: --licenses prints text; leave out --json")
 			return 2
 		}
-		fmt.Print(licenceText())
+		fmt.Fprint(e.Out, licenceText())
 		return 0
 	}
 	if *asJSON {
-		return emitJSON(struct {
+		return emitJSON(e, struct {
 			Version string `json:"version"`
 			Edition string `json:"edition"`
 		}{version, edition})
 	}
 	if !withEdition {
-		fmt.Printf("iris %s\n", version)
+		fmt.Fprintf(e.Out, "iris %s\n", version)
 		return 0
 	}
-	fmt.Printf("iris %s (%s)\n", version, edition)
+	fmt.Fprintf(e.Out, "iris %s (%s)\n", version, edition)
 	return 0
 }
 

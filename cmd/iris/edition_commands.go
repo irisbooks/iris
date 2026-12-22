@@ -11,7 +11,7 @@ import "strings"
 // implementation, and its subcommands when it routes. Online files call it
 // from init. A command whose run is still nil exists only in the online
 // edition: help leaves it out and running it prints onlineOnly's line.
-func registerOnline(path string, run func([]string) int, subs []cmd) {
+func registerOnline(path string, run func(*env, []string) int, subs []cmd) {
 	node := findCommand(path)
 	node.run = run
 	if subs != nil {

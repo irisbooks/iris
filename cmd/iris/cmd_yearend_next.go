@@ -173,7 +173,7 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, char
 			return nil, refuseYearendln(1, "acquisition opening:", err)
 		}
 		acquisitionOpening = data.Openings[cfg.BookID]
-		ov, issues := resolveBookOverlay(bookAbs, cfg, false)
+		ov, issues := resolveBookOverlay(bookAbs, cfg, nil)
 		if overlayHasErrors(issues) {
 			return nil, refuseYearendln(1, "inventory package could not be resolved:", issues)
 		}
@@ -245,10 +245,10 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, char
 
 // yearendNextBook creates or refreshes the FY fy+1 book and, for a linked
 // book, its cloud copy. See cmdYearend.
-func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, chart *book.ChartOfAccounts, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (code int) {
+func yearendNextBook(e *env, bookPath string, cfg book.Config, journals []book.Journal, chart *book.ChartOfAccounts, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (code int) {
 	p, err := planYearend(bookPath, cfg, journals, chart, fy, entry, hasEntry, o)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "iris yearend:", err)
+		fmt.Fprintln(e.Err, "iris yearend:", err)
 		var refusal *yearendRefusal
 		if errors.As(err, &refusal) {
 			return refusal.code
@@ -259,15 +259,14 @@ func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, 
 	startMonth, openStart, openingRel, content := p.startMonth, p.openStart, p.openingRel, p.content
 	acquisitionOpening, cloud, createCloud := p.acquisitionOpening, p.cloud, p.createCloud
 	if o.dryRun {
-		return emitOutput(plan, nil, o.json, textOptions{})
+		return emitOutput(e, plan, nil, o.json, textOptions{})
 	}
 	if o.json {
 		// The run's progress lines go to stderr, leaving stdout for the one
 		// JSON document: the plan, carried out, once the run succeeds.
-		stdout := os.Stdout
-		os.Stdout = os.Stderr
+		caller := e
+		e = &env{In: e.In, Out: e.Err, Err: e.Err}
 		defer func() {
-			os.Stdout = stdout
 			if code != 0 {
 				return
 			}
@@ -276,39 +275,39 @@ func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, 
 			if next, err := book.ParseConfigFile(filepath.Join(target, book.FileBook)); err == nil && isLinkedID(next.BookID) {
 				result.CloudBookID = next.BookID
 			}
-			code = emitJSON(result)
+			code = emitJSON(caller, result)
 		}()
 	}
 	if createCloud && !o.yes {
 		// A JSON caller answers no prompt.
-		if o.json || !stdinIsTerminal() {
-			fmt.Fprintf(os.Stderr, "iris yearend: this book is linked to the cloud, so the FY %d book gets a cloud copy too — it takes this book's access and inbound email address.\n", fy+1)
-			fmt.Fprintln(os.Stderr, "Re-run with --yes to go ahead, or --local to create the local book only.")
+		if o.json || !e.interactive() {
+			fmt.Fprintf(e.Err, "iris yearend: this book is linked to the cloud, so the FY %d book gets a cloud copy too — it takes this book's access and inbound email address.\n", fy+1)
+			fmt.Fprintln(e.Err, "Re-run with --yes to go ahead, or --local to create the local book only.")
 			return 2
 		}
-		fmt.Printf("This book is linked to the cloud. The FY %d book will get a cloud copy too:\n", fy+1)
-		fmt.Println("  • everyone with access to this book gets the same access to the new one")
-		fmt.Println("  • this book's inbound email address moves to the new book (this one gets a fresh address)")
-		if !promptYesNo(bufio.NewReader(os.Stdin), "Create the cloud book?", true) {
-			fmt.Println("Nothing changed. Re-run with --local to create the local book only.")
+		fmt.Fprintf(e.Out, "This book is linked to the cloud. The FY %d book will get a cloud copy too:\n", fy+1)
+		fmt.Fprintln(e.Out, "  • everyone with access to this book gets the same access to the new one")
+		fmt.Fprintln(e.Out, "  • this book's inbound email address moves to the new book (this one gets a fresh address)")
+		if !promptYesNo(e, bufio.NewReader(e.In), "Create the cloud book?", true) {
+			fmt.Fprintln(e.Out, "Nothing changed. Re-run with --local to create the local book only.")
 			return 0
 		}
 	}
 
 	if fresh {
 		if err := scaffoldNextBook(bookAbs, target, fy+1, o); err != nil {
-			fmt.Fprintf(os.Stderr, "iris yearend: create %s: %v\n", target, err)
+			fmt.Fprintf(e.Err, "iris yearend: create %s: %v\n", target, err)
 			return 1
 		}
-		fmt.Printf("Created the FY %d book: %s\n", fy+1, target)
+		fmt.Fprintf(e.Out, "Created the FY %d book: %s\n", fy+1, target)
 	} else {
-		fmt.Printf("Refreshing the FY %d book: %s\n", fy+1, target)
+		fmt.Fprintf(e.Out, "Refreshing the FY %d book: %s\n", fy+1, target)
 		if err := mergeOverlaySnapshots(bookAbs, target); err != nil {
-			fmt.Fprintln(os.Stderr, "iris yearend:", err)
+			fmt.Fprintln(e.Err, "iris yearend:", err)
 			return 1
 		}
 		if _, err := book.InstallGuides(target, tcfg.Language); err != nil {
-			fmt.Fprintf(os.Stderr, "iris yearend: install book guides: %v\n", err)
+			fmt.Fprintf(e.Err, "iris yearend: install book guides: %v\n", err)
 			return 1
 		}
 	}
@@ -317,35 +316,35 @@ func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, 
 		configPath := filepath.Join(target, book.FileBook)
 		body, err := os.ReadFile(configPath)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "iris yearend:", err)
+			fmt.Fprintln(e.Err, "iris yearend:", err)
 			return 1
 		}
 		body, err = book.WithOpeningInventory(body, acquisitionOpening)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "iris yearend:", err)
+			fmt.Fprintln(e.Err, "iris yearend:", err)
 			return 1
 		}
 		if err = writeBookFile(target, book.FileBook, body); err != nil {
-			fmt.Fprintln(os.Stderr, "iris yearend:", err)
+			fmt.Fprintln(e.Err, "iris yearend:", err)
 			return 1
 		}
 	}
 
-	moved, refused, err := moveNewYearJournals(bookAbs, target, journals, openStart)
+	moved, refused, err := moveNewYearJournals(e, bookAbs, target, journals, openStart)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: %v\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: %v\n", err)
 		return 1
 	}
 	assets, err := carryHeldAssets(bookAbs, target, openStart)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: %v\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: %v\n", err)
 		return 1
 	}
 	if assets > 0 {
-		fmt.Printf("Carried %d asset(s) still held.\n", assets)
+		fmt.Fprintf(e.Out, "Carried %d asset(s) still held.\n", assets)
 	}
 	if moved > 0 {
-		fmt.Printf("Moved %d entr%s dated in FY %d from this book.\n", moved, plural(moved, "y", "ies"), fy+1)
+		fmt.Fprintf(e.Out, "Moved %d entr%s dated in FY %d from this book.\n", moved, plural(moved, "y", "ies"), fy+1)
 	}
 
 	// Last year's figures, for the new book's comparisons. A sealed
@@ -360,16 +359,16 @@ func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, 
 			err = writeBookFile(target, book.FilePriorYear, body)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "iris yearend: write %s: %v\n", book.FilePriorYear, err)
+			fmt.Fprintf(e.Err, "iris yearend: write %s: %v\n", book.FilePriorYear, err)
 			return 1
 		}
 	}
 
 	rc := 0
 	if hasEntry {
-		rc = writeOpeningEntry(target, openingRel, content, fy, len(entry.Lines))
+		rc = writeOpeningEntry(e, target, openingRel, content, fy, len(entry.Lines))
 	} else {
-		fmt.Printf("Nothing to carry — FY %d has no posted balances.\n", fy)
+		fmt.Fprintf(e.Out, "Nothing to carry — FY %d has no posted balances.\n", fy)
 	}
 	if refused > 0 {
 		rc = 1
@@ -379,16 +378,16 @@ func yearendNextBook(bookPath string, cfg book.Config, journals []book.Journal, 
 	}
 
 	if !cloud {
-		fmt.Printf("\nNext: work in %s from now on. Seal FY %d in this book when its filing is done.\n", target, fy)
+		fmt.Fprintf(e.Out, "\nNext: work in %s from now on. Seal FY %d in this book when its filing is done.\n", target, fy)
 		switch {
 		case isLinkedID(cfg.BookID) && yearendCloudCopy == nil:
-			fmt.Println("Cloud skipped: the online edition of iris creates and syncs the cloud book.")
+			fmt.Fprintln(e.Out, "Cloud skipped: the online edition of iris creates and syncs the cloud book.")
 		case isLinkedID(cfg.BookID):
-			fmt.Println("Cloud skipped (--local): re-run without --local to create and sync the cloud book.")
+			fmt.Fprintln(e.Out, "Cloud skipped (--local): re-run without --local to create and sync the cloud book.")
 		}
 		return 0
 	}
-	return yearendCloudCopy(bookAbs, target, cfg, fy, createCloud)
+	return yearendCloudCopy(e, bookAbs, target, cfg, fy, createCloud)
 }
 
 // sameOpenings compares carried openings by value. allocation_policy names
@@ -579,7 +578,7 @@ func scaffoldNextBook(bookAbs, target string, fiscalYear int, o nextBookOptions)
 // removed rather than moved: the next book gets the generated one, and two
 // would count every balance twice. A destination that already holds different bytes is left
 // alone and reported; the entry stays here.
-func moveNewYearJournals(bookAbs, target string, journals []book.Journal, openStart time.Time) (moved, refused int, err error) {
+func moveNewYearJournals(e *env, bookAbs, target string, journals []book.Journal, openStart time.Time) (moved, refused int, err error) {
 	for i := range journals {
 		j := &journals[i]
 		if j.Date.Before(openStart) {
@@ -592,7 +591,7 @@ func moveNewYearJournals(bookAbs, target string, journals []book.Journal, openSt
 				return moved, refused, err
 			}
 			pruneEmptyDirs(filepath.Dir(src), filepath.Join(bookAbs, book.DirJournals))
-			fmt.Printf("  removed %s (the next book carries its own opening entry)\n", rel)
+			fmt.Fprintf(e.Out, "  removed %s (the next book carries its own opening entry)\n", rel)
 			continue
 		}
 		body, err := os.ReadFile(src)
@@ -602,7 +601,7 @@ func moveNewYearJournals(bookAbs, target string, journals []book.Journal, openSt
 		destRel := book.CanonicalJournalDir(j.Date.Time) + "/" + journalTail(rel)
 		dest := filepath.Join(target, filepath.FromSlash(destRel))
 		if existing, err := os.ReadFile(dest); err == nil && !bytes.Equal(existing, body) {
-			fmt.Fprintf(os.Stderr, "  not moved: %s — the next book already has a different %s\n", rel, destRel)
+			fmt.Fprintf(e.Err, "  not moved: %s — the next book already has a different %s\n", rel, destRel)
 			refused++
 			continue
 		}
@@ -620,7 +619,7 @@ func moveNewYearJournals(bookAbs, target string, journals []book.Journal, openSt
 			return moved, refused, err
 		}
 		pruneEmptyDirs(filepath.Dir(src), filepath.Join(bookAbs, book.DirJournals))
-		fmt.Printf("  moved %s → %s\n", rel, destRel)
+		fmt.Fprintf(e.Out, "  moved %s → %s\n", rel, destRel)
 		moved++
 	}
 	return moved, refused, nil

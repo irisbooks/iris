@@ -83,8 +83,8 @@ func TestOverlayUpgrade_PinsNewestRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := captureStdout(t, func() int {
-		if code := cmdOverlayUpgrade([]string{bookPath}); code != 0 {
+	out := captureStdout(t, func(e *env) int {
+		if code := cmdOverlayUpgrade(e, []string{bookPath}); code != 0 {
 			t.Fatalf("upgrade exit %d", code)
 		}
 		return 0
@@ -100,7 +100,7 @@ func TestOverlayUpgrade_PinsNewestRelease(t *testing.T) {
 	if !strings.Contains(string(layer), "extends: jp-small-asset-deduction@2099.02.1") || !strings.Contains(string(layer), "# the published overlay") {
 		t.Errorf("layer not rewritten in place: %s", layer)
 	}
-	ov, issues := resolveBookOverlay(bookPath, cfg, false)
+	ov, issues := resolveBookOverlay(bookPath, cfg, nil)
 	if ov == nil || ov.Pin() != "jp-small-asset-deduction@2099.02.1" || ov.BookSHA == "" || len(issues) != 0 {
 		t.Fatalf("after upgrade: %v (layer %q), issues %v", ov, ov.BookSHA, issues)
 	}
@@ -118,13 +118,13 @@ func TestOverlayFetch_VerifiesAndCaches(t *testing.T) {
 	if _, issues := publishedOverlay(bookPath, readBookConfig(t, bookPath)); len(issues) != 1 || issues[0].Severity != "error" {
 		t.Fatalf("before fetch: want one error for the unavailable pin, got %v", issues)
 	}
-	if code := cmdOverlayFetch([]string{bookPath}); code != 0 {
+	if code := cmdOverlayFetch(discard(), []string{bookPath}); code != 0 {
 		t.Fatalf("fetch exit %d", code)
 	}
 	if o, _ := publishedOverlay(bookPath, readBookConfig(t, bookPath)); o != nil {
 		t.Fatal("cache-only fetch changed Book execution")
 	}
-	if code := cmdOverlayInstall([]string{bookPath}); code != 0 {
+	if code := cmdOverlayInstall(discard(), []string{bookPath}); code != 0 {
 		t.Fatal("install failed", code)
 	}
 	o, issues := publishedOverlay(bookPath, readBookConfig(t, bookPath))
@@ -137,7 +137,7 @@ func TestOverlayFetch_VerifiesAndCaches(t *testing.T) {
 	prev := overlayReleaseKey
 	overlayReleaseKey = overlaytest.NewKey().PublicKey()
 	defer func() { overlayReleaseKey = prev }()
-	if code := cmdOverlayFetch([]string{bookPath}); code == 0 {
+	if code := cmdOverlayFetch(discard(), []string{bookPath}); code == 0 {
 		t.Fatal("fetch accepted a bundle signed by another key")
 	}
 	entries, _ := os.ReadDir(os.Getenv(overlaysDirEnv))
@@ -150,10 +150,10 @@ func TestOverlayUpgrade_RefusesUnpublishedVersion(t *testing.T) {
 	overlayReleases(t, overlaytest.NewKey(), "2099.01.1")
 	bookPath := writeBadJPRegimeBook(t)
 	before, _ := os.ReadFile(filepath.Join(bookPath, book.FileBook))
-	if code := cmdOverlayUpgrade([]string{"--to", "jp-small-asset-deduction@2099.09.9", bookPath}); code == 0 {
+	if code := cmdOverlayUpgrade(discard(), []string{"--to", "jp-small-asset-deduction@2099.09.9", bookPath}); code == 0 {
 		t.Fatal("upgraded to a version that is not released")
 	}
-	if code := cmdOverlayUpgrade([]string{"--to", "us@2099.01.1", bookPath}); code == 0 {
+	if code := cmdOverlayUpgrade(discard(), []string{"--to", "us@2099.01.1", bookPath}); code == 0 {
 		t.Fatal("upgraded to another overlay")
 	}
 	after, _ := os.ReadFile(filepath.Join(bookPath, book.FileBook))
@@ -194,14 +194,14 @@ func TestOverlayFetch_BuiltInVersionsNeedNoDownload(t *testing.T) {
 	t.Setenv(overlaysDirEnv, t.TempDir())
 	t.Setenv(overlaysURLEnv, "http://127.0.0.1:1")
 	root := filepath.Join(t.TempDir(), "book")
-	if code := silence(t, func() int { return cmdInit([]string{"--name", "New", "--region", "JP", root}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--name", "New", "--region", "JP", root}) }); code != 0 {
 		t.Fatal("init", code)
 	}
 	if cfg := readBookConfig(t, root); len(cfg.Overlays) == 0 {
 		t.Fatal("a new book selects the built-in packages")
 	}
 	var code int
-	out := captureStdout(t, func() int { code = cmdOverlayFetch([]string{root}); return code })
+	out := captureStdout(t, func(e *env) int { code = cmdOverlayFetch(e, []string{root}); return code })
 	if code != 0 || strings.Contains(out, "Fetched and verified") || !strings.Contains(out, "is built into this iris. Nothing to fetch.") {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}

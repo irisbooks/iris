@@ -15,8 +15,8 @@ import (
 func inventoryOrderBook(t *testing.T) string {
 	t.Helper()
 	bookPath := filepath.Join(t.TempDir(), "book")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "US", "--fiscal-year", "2026", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "US", "--fiscal-year", "2026", bookPath})
 	}); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
@@ -114,7 +114,7 @@ func TestValidate_SameDayOrderByName(t *testing.T) {
 			for name, text := range tc.journals {
 				writeJournal(t, filepath.Join(bookPath, "journals/2026-04", name), text)
 			}
-			out, code := captureBoth(t, func() int { return cmdValidate([]string{bookPath}) })
+			out, code := captureBoth(t, func(e *env) int { return cmdValidate(e, []string{bookPath}) })
 			if code != 0 {
 				t.Errorf("exit %d, want 0:\n%s", code, out)
 			}

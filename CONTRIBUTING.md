@@ -62,6 +62,10 @@ here: `docs/` and `bundleddocs/content/`. Report a problem in them as an issue.
   goes through the `jsonx` package so the bytes stay stable.
 - **Amounts cross boundaries as decimal strings**, never as floating-point numbers
   or integer minor units.
+- **A command reads and writes only its `env`**: `e.In`, `e.Out` and `e.Err`,
+  never `os.Stdin`, `os.Stdout` or `os.Stderr`, so commands can run side by side
+  and tests can read what one printed. `go test ./cmd/iris` fails on a command
+  that doesn't.
 - **Comments describe the code as it is now**: why it is the way it is, and any
   trap. Leave the history to the commit messages.
 

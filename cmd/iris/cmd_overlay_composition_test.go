@@ -75,7 +75,7 @@ func TestOverlayValidationPreservesSettingErrorDetails(t *testing.T) {
 			raw, _ = os.ReadFile(file)
 			mustWrite(t, file, strings.ReplaceAll(string(raw), "accounts: {exact: ['収益:Sales']}", "accounts: {contains: ''}"))
 			code := 0
-			output := captureStdout(t, func() int { code = cmdValidate([]string{"--json", path}); return code })
+			output := captureStdout(t, func(e *env) int { code = cmdValidate(e, []string{"--json", path}); return code })
 			if code == 0 || !strings.Contains(output, "account_selector.contains must be a non-empty string") || strings.Contains(output, "unknown message code") {
 				t.Fatalf("setting error lost its diagnostic: code=%d %s", code, output)
 			}

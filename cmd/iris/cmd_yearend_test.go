@@ -14,30 +14,13 @@ import (
 	"github.com/irisbooks/iris/book"
 )
 
-// silenceCapture runs fn with stdout discarded and stderr captured into
-// *errOut, for tests asserting on error guidance text.
-func silenceCapture(t *testing.T, errOut *string, fn func() int) int {
+// silenceCapture runs fn with its output discarded and its diagnostics
+// kept in *errOut, for tests asserting on error guidance text.
+func silenceCapture(t *testing.T, errOut *string, fn func(*env) int) int {
 	t.Helper()
-	oldOut, oldErr := os.Stdout, os.Stderr
-	nullW, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatalf("open devnull write: %v", err)
-	}
-	r, w, err := os.Pipe()
-	if err != nil {
-		nullW.Close()
-		t.Fatalf("pipe: %v", err)
-	}
-	os.Stdout = nullW
-	os.Stderr = w
-	code := fn()
-	os.Stdout = oldOut
-	os.Stderr = oldErr
-	w.Close()
-	buf, _ := io.ReadAll(r)
-	r.Close()
-	nullW.Close()
-	*errOut = string(buf)
+	var diagnostics strings.Builder
+	code := fn(captured(io.Discard, &diagnostics))
+	*errOut = diagnostics.String()
 	return code
 }
 
@@ -47,8 +30,8 @@ func silenceCapture(t *testing.T, errOut *string, fn func() int) int {
 func yearendTestBook(t *testing.T) string {
 	t.Helper()
 	bookPath := filepath.Join(t.TempDir(), "acme-2025")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--name", "Acme", "--fiscal-year", "2025", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--name", "Acme", "--fiscal-year", "2025", bookPath})
 	}); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
@@ -120,7 +103,7 @@ func readOpeningEntry(t *testing.T, bookPath string) (book.Journal, []byte) {
 
 func runYearend(t *testing.T, args ...string) int {
 	t.Helper()
-	return silence(t, func() int { return cmdYearend(args) })
+	return silence(t, func(e *env) int { return cmdYearend(e, args) })
 }
 
 func TestYearend_CreatesNextBook(t *testing.T) {
@@ -494,7 +477,7 @@ lines:
 ---
 `)
 	var stderr string
-	if code := silenceCapture(t, &stderr, func() int { return cmdYearend([]string{bookPath}) }); code != 1 {
+	if code := silenceCapture(t, &stderr, func(e *env) int { return cmdYearend(e, []string{bookPath}) }); code != 1 {
 		t.Fatalf("yearend: exit %d; want 1\n%s", code, stderr)
 	}
 	if want := "資産:普通預金 holds 50.00 USD on the debit side, but its lines with that unit carry a credit of 5000"; !strings.Contains(stderr, want) {
@@ -528,8 +511,8 @@ func TestYearend_RequiresFiscalYear(t *testing.T) {
 func TestYearend_RefusesWrongTarget(t *testing.T) {
 	bookPath := yearendTestBook(t)
 	other := filepath.Join(t.TempDir(), "other")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--fiscal-year", "2024", other})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--fiscal-year", "2024", other})
 	}); code != 0 {
 		t.Fatalf("init other: %d", code)
 	}
@@ -595,8 +578,8 @@ lines:
 Sale.
 `)
 	var code int
-	out := captureStdout(t, func() int {
-		code = cmdReport([]string{"pl", "--json", "--from", "2026-01-01", "--to", "2026-12-31", "--compare", "prior-year", next})
+	out := captureStdout(t, func(e *env) int {
+		code = cmdReport(e, []string{"pl", "--json", "--from", "2026-01-01", "--to", "2026-12-31", "--compare", "prior-year", next})
 		return code
 	})
 	var pl map[string]any
@@ -608,8 +591,8 @@ Sale.
 	if row["net"] != "45000" || row["prior"] != "30000" || priorTotals["totalIncome"] != "30000" || priorTotals["from"] != "2025-01-01" {
 		t.Fatalf("comparison: %s", out)
 	}
-	out = captureStdout(t, func() int {
-		code = cmdReport([]string{"bs", "--json", "--as-of", "2026-12-31", "--compare", "prior-year", next})
+	out = captureStdout(t, func(e *env) int {
+		code = cmdReport(e, []string{"bs", "--json", "--as-of", "2026-12-31", "--compare", "prior-year", next})
 		return code
 	})
 	var bs map[string]any
@@ -655,7 +638,7 @@ func TestYearend_PriorYearTiesToOpeningEntry(t *testing.T) {
 // config/prior-year.yaml: code, severity and message.
 func validatePriorYear(t *testing.T, bookPath string) []string {
 	t.Helper()
-	output := captureStdout(t, func() int { cmdValidate([]string{"--json", bookPath}); return 0 })
+	output := captureStdout(t, func(e *env) int { cmdValidate(e, []string{"--json", bookPath}); return 0 })
 	var validation validateBody
 	if err := jsonv2.Unmarshal([]byte(output), &validation); err != nil {
 		t.Fatal(err, output)

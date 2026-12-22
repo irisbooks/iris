@@ -150,7 +150,7 @@ func retainLocalOverlay(root, expectedSource string) error {
 	return nil
 }
 
-func cmdOverlayInstall(args []string) int {
+func cmdOverlayInstall(e *env, args []string) int {
 	const cmd = "iris overlay install"
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var pins multiFlag
@@ -162,10 +162,10 @@ func cmdOverlayInstall(args []string) int {
 		fmt.Fprintln(flags.Output(), "`iris overlay select` enables them. A version this iris does not include is")
 		fmt.Fprintln(flags.Output(), "downloaded and verified first (network).")
 	}
-	if err := parseBookFlags(flags, args, 0); err != nil {
+	if err := parseBookFlags(e, flags, args, 0); err != nil {
 		return flagExitCode(err)
 	}
-	root, cfg, code := openBookConfig(cmd, firstArg(flags))
+	root, cfg, code := openBookConfig(e, cmd, firstArg(flags))
 	if code != 0 {
 		return code
 	}
@@ -176,22 +176,22 @@ func cmdOverlayInstall(args []string) int {
 	for _, pin := range pins {
 		snap, err := distributionSnapshot(pin)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(e.Err, err)
 			return 1
 		}
 		snaps = append(snaps, snap)
 	}
 	if err := installOverlaySnapshots(root, snaps); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(e.Err, err)
 		return 1
 	}
 	for _, snap := range snaps {
-		fmt.Printf("Copied %s to Book (%s). Selection unchanged.\n", snap.Pin, snap.SHA256)
+		fmt.Fprintf(e.Out, "Copied %s to Book (%s). Selection unchanged.\n", snap.Pin, snap.SHA256)
 	}
 	return 0
 }
 
-func cmdOverlaySelect(args []string) int {
+func cmdOverlaySelect(e *env, args []string) int {
 	const cmd = "iris overlay select"
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var pins multiFlag
@@ -207,14 +207,14 @@ func cmdOverlaySelect(args []string) int {
 		fmt.Fprintln(flags.Output(), "installed in it; --off enables none. --dry-run previews what changes and")
 		fmt.Fprintln(flags.Output(), "returns a revision; --revision applies only that reviewed selection. Offline.")
 	}
-	if err := parseBookFlags(flags, args, 0); err != nil {
+	if err := parseBookFlags(e, flags, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if (*off && len(pins) != 0) || (!*off && len(pins) == 0) || flags.NArg() > 1 {
-		fmt.Fprintln(os.Stderr, "select requires --pin entries or --off and at most one book path")
+		fmt.Fprintln(e.Err, "select requires --pin entries or --off and at most one book path")
 		return 2
 	}
-	root, _, code := openBookConfig(cmd, firstArg(flags))
+	root, _, code := openBookConfig(e, cmd, firstArg(flags))
 	if code != 0 {
 		return code
 	}
@@ -227,15 +227,15 @@ func cmdOverlaySelect(args []string) int {
 	}
 	if preview.Revision != "" {
 		if *asJSON {
-			if code := emitJSON(preview); code != 0 {
+			if code := emitJSON(e, preview); code != 0 {
 				return code
 			}
 		} else {
-			printOverlaySelection(preview)
+			printOverlaySelection(e, preview)
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(e.Err, err)
 		return 1
 	}
 	if !preview.CanApply {
@@ -244,23 +244,23 @@ func cmdOverlaySelect(args []string) int {
 	return 0
 }
 
-func printOverlaySelection(p overlaySelectionPreview) {
-	fmt.Printf("Enabled packages: %v -> %v.\n", p.Before, p.After)
+func printOverlaySelection(e *env, p overlaySelectionPreview) {
+	fmt.Fprintf(e.Out, "Enabled packages: %v -> %v.\n", p.Before, p.After)
 	if p.LocalSource != "" || p.LocalSourceAfter != "" {
-		fmt.Printf("Local definition: %s (trusted: %t) -> %s (trusted: %t).\n", p.LocalSource, p.LocalTrusted, p.LocalSourceAfter, p.LocalTrustedAfter)
+		fmt.Fprintf(e.Out, "Local definition: %s (trusted: %t) -> %s (trusted: %t).\n", p.LocalSource, p.LocalTrusted, p.LocalSourceAfter, p.LocalTrustedAfter)
 	}
 	if len(p.Copies) != 0 {
-		fmt.Printf("Copies to retain in Book: %v.\n", p.Copies)
+		fmt.Fprintf(e.Out, "Copies to retain in Book: %v.\n", p.Copies)
 	}
 	for _, tests := range p.GoldenTests {
-		fmt.Printf("  %s package fixture tests: %d/%d passed.\n", tests.Pin, tests.Passed, tests.Cases)
+		fmt.Fprintf(e.Out, "  %s package fixture tests: %d/%d passed.\n", tests.Pin, tests.Passed, tests.Cases)
 	}
 	for _, dependency := range p.Dependencies {
 		least := ""
 		if len(dependency.Versions) != 0 {
 			least = dependency.Versions[0]
 		}
-		fmt.Printf("  %s requires %s %s or later; selected %q (satisfied: %t).\n", dependency.Package, dependency.Requires, least, dependency.Selected, dependency.Satisfied)
+		fmt.Fprintf(e.Out, "  %s requires %s %s or later; selected %q (satisfied: %t).\n", dependency.Package, dependency.Requires, least, dependency.Selected, dependency.Satisfied)
 	}
 	for _, change := range p.Changes {
 		before, after := "absent", "absent"
@@ -270,27 +270,27 @@ func printOverlaySelection(p overlaySelectionPreview) {
 		if change.After != nil {
 			after = change.After.Source
 		}
-		fmt.Printf("  %s %s: %s -> %s\n", change.Kind, change.ID, before, after)
+		fmt.Fprintf(e.Out, "  %s %s: %s -> %s\n", change.Kind, change.ID, before, after)
 	}
-	fmt.Printf("Recorded provenance: %d results, %d affected by deactivation.\n", p.RetainedResults, len(p.AffectedResults))
+	fmt.Fprintf(e.Out, "Recorded provenance: %d results, %d affected by deactivation.\n", p.RetainedResults, len(p.AffectedResults))
 	for _, result := range p.AffectedResults {
-		fmt.Printf("  %s view=%q line=%d field=%s\n", result.Path, result.View, result.Line, result.Field)
+		fmt.Fprintf(e.Out, "  %s view=%q line=%d field=%s\n", result.Path, result.View, result.Line, result.Field)
 		for _, source := range result.Sources {
-			fmt.Printf("    %s: %s", source.Identity, source.State)
+			fmt.Fprintf(e.Out, "    %s: %s", source.Identity, source.State)
 			if source.Trusted != nil {
-				fmt.Printf(" (trusted: %t)", *source.Trusted)
+				fmt.Fprintf(e.Out, " (trusted: %t)", *source.Trusted)
 			}
-			fmt.Println()
+			fmt.Fprintln(e.Out)
 			for _, parent := range source.Parents {
-				fmt.Printf("      original parent %s: %s\n", parent.Identity, parent.State)
+				fmt.Fprintf(e.Out, "      original parent %s: %s\n", parent.Identity, parent.State)
 			}
 		}
 	}
 	for _, diagnostic := range p.Diagnostics {
-		fmt.Printf("%s: %s: %s\n", diagnostic.Severity, diagnostic.Code, diagnostic.Message)
+		fmt.Fprintf(e.Out, "%s: %s: %s\n", diagnostic.Severity, diagnostic.Code, diagnostic.Message)
 	}
-	fmt.Printf("Core checks remain active. Ledger and historical replay were not evaluated. Revision: %s\n", p.Revision)
+	fmt.Fprintf(e.Out, "Core checks remain active. Ledger and historical replay were not evaluated. Revision: %s\n", p.Revision)
 	if p.Applied {
-		fmt.Println("Selection applied. Retained definitions and recorded results are preserved.")
+		fmt.Fprintln(e.Out, "Selection applied. Retained definitions and recorded results are preserved.")
 	}
 }

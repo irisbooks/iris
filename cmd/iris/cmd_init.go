@@ -3,18 +3,17 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/irisbooks/iris/book"
 )
 
-func cmdInit(args []string) int {
+func cmdInit(e *env, args []string) int {
 	// Bare `iris init` on an interactive terminal launches the guided
 	// wizard. Any args (a path or flags) or a non-terminal stdin (pipes,
 	// file redirects, CI) fall through to the one-shot, scriptable path
 	// below unchanged.
-	if len(args) == 0 && stdinIsTerminal() {
-		return runInitWizard()
+	if len(args) == 0 && e.interactive() {
+		return runInitWizard(e)
 	}
 
 	fs := flag.NewFlagSet("iris init", flag.ContinueOnError)
@@ -46,7 +45,7 @@ func cmdInit(args []string) int {
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "Run 'iris init' with no arguments in a terminal for a guided setup.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() != 1 {
@@ -55,11 +54,11 @@ func cmdInit(args []string) int {
 	}
 	path := fs.Arg(0)
 	if _, _, err := book.ResolveRegionCurrency(*region, *currency); err != nil {
-		fmt.Fprintf(os.Stderr, "iris init: %v; pass --region (e.g. --region US)\n", err)
+		fmt.Fprintf(e.Err, "iris init: %v; pass --region (e.g. --region US)\n", err)
 		return 2
 	}
 	if *sample && *preset == "personal" {
-		fmt.Fprintln(os.Stderr, "iris init: demo journals use the business chart; omit --sample for personal setup")
+		fmt.Fprintln(e.Err, "iris init: demo journals use the business chart; omit --sample for personal setup")
 		return 2
 	}
 
@@ -69,7 +68,7 @@ func cmdInit(args []string) int {
 	// silently strip the marker and convert a frozen FY into a live
 	// book, breaking the audit trail. Amendments happen in the live book.
 	if err := book.EnsureWritable(path); err != nil {
-		fmt.Fprintf(os.Stderr, "iris init: %v\n", err)
+		fmt.Fprintf(e.Err, "iris init: %v\n", err)
 		return 1
 	}
 
@@ -87,12 +86,12 @@ func cmdInit(args []string) int {
 		ChartVariant:     *chart,
 	}, *sample)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris init: %v\n", err)
+		fmt.Fprintf(e.Err, "iris init: %v\n", err)
 		return 1
 	}
 
 	// printInitResult surfaces the underlying local handle (.iris/local-id)
 	// and the same next-steps / escape-hatch block the guided wizard prints.
-	printInitResult(path, cfg)
+	printInitResult(e, path, cfg)
 	return 0
 }
