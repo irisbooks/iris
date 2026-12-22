@@ -55,7 +55,7 @@ func TestNewBookDefinitionsHaveStableSettingsOwner(t *testing.T) {
 		if len(issues) != 1 || issues[0].Code != "local.memo" {
 			t.Fatalf("pins %v: %v", ids, issues)
 		}
-		res, err := merged.RunRecipe(parent.ID+".local", nil, RunContext{Book: cfg})
+		res, err := merged.RunRecipe("book.local", nil, RunContext{Book: cfg})
 		if err != nil || res.Figures["memo"] != "invoice" {
 			t.Fatalf("local recipe defaults: %v %v", res, err)
 		}

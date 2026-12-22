@@ -405,7 +405,20 @@ func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string,
 				return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
 			}
 		}
-		r, err := compileRecipe(env, o.ID, spec, o.functionExprs)
+		prefix := o.ID
+		if layer == "book" {
+			// A book's own recipe is book.<id> whichever packages are
+			// selected; to replace a package's recipe it names that recipe
+			// in full (<package>.<name>).
+			prefix = "book"
+			if pkg, name, qualified := strings.Cut(spec.ID, "."); qualified {
+				if old := o.Recipe(spec.ID); old == nil || old.Layer == "book" {
+					return fmt.Errorf("overlay %s: %s: recipe %q: no selected package has this recipe to replace (a new recipe's id has no package name)", o.ID, path.Base(file), spec.ID)
+				}
+				prefix, spec.ID = pkg, name
+			}
+		}
+		r, err := compileRecipe(env, prefix, spec, o.functionExprs)
 		if err != nil {
 			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
 		}

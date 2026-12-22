@@ -126,7 +126,7 @@ func TestRetainedLocalDefinitionKeepsOriginalParents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := o.RunRecipe("jp-small-asset-deduction.example", nil, RunContext{})
+	res, err := o.RunRecipe("book.example", nil, RunContext{})
 	if err != nil || res.Source.Overlay != "book:"+sha {
 		t.Fatalf("historical local recipe: %v %v", res, err)
 	}
