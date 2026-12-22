@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestDocumentedFundWorkflowUsesExecutableSourceAndEvidence(t *testing.T) {
@@ -37,7 +37,7 @@ func TestDocumentedFundWorkflowUsesExecutableSourceAndEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			if strings.HasPrefix(spec.path, "journals/") {
-				expected, _, err = book.SplitFrontmatter(book.Canonicalize(expected))
+				expected, _, err = booktext.SplitFrontmatter(booktext.Canonicalize(expected))
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -7,13 +7,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Standard subdirectories within a book.
 const (
 	DirConfig   = "config"
 	DirRaw      = "raw"
-	DirJournals = "journals"
+	DirJournals = booktext.JournalsDir
 	DirAssets   = "assets"
 	DirSeals    = "seals"
 	DirNotes    = "notes"
@@ -31,7 +33,7 @@ const (
 	// DirIris is per-machine runtime state (sync queue and snapshot, local
 	// id, overlay trust). Not in AllStandardDirs — created on demand by the
 	// component that needs it, always through EnsureRuntimeDir (or
-	// LockSync), which also keeps it out of git.
+	// booksync.Lock), which also keeps it out of git.
 	DirIris = ".iris"
 )
 
@@ -47,7 +49,7 @@ const (
 
 // Standard file names within a book.
 const (
-	FileBook      = "config/book.yaml"
+	FileBook      = booktext.ConfigFile
 	FileChart     = "config/chart-of-accounts.yaml"
 	FileRules     = "config/rules.yaml"
 	FileClaude    = "CLAUDE.md"

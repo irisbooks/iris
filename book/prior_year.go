@@ -10,6 +10,8 @@ import (
 	"strconv"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // FilePriorYear holds last year's per-account figures. A book covers one
@@ -237,7 +239,7 @@ func MarshalPriorYear(p PriorYear, scale int) ([]byte, error) {
 	buf.WriteString("# Amounts are in the book currency, as journal files write them. Re-run\n")
 	buf.WriteString("# `iris yearend` there to refresh them; edits here change only this book's\n")
 	buf.WriteString("# comparisons.\n")
-	if err := encodeYAML(&buf, f); err != nil {
+	if err := booktext.EncodeYAML(&buf, f); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

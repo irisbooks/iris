@@ -8,11 +8,12 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // finding is what a client can act on: the rule, how bad it is, and where.
 type finding struct {
-	code  book.MsgCode
+	code  bookmsg.Code
 	error bool
 	field string
 }
@@ -95,7 +96,7 @@ func TestFrontmatterShapesAreReportedByField(t *testing.T) {
 	}
 	got := findings(refused.Issues)
 	for _, want := range []string{"attachments", "tags"} {
-		if !slices.Contains(got, finding{book.MsgFrontmatterFieldShape, true, want}) {
+		if !slices.Contains(got, finding{bookmsg.FrontmatterFieldShape, true, want}) {
 			t.Errorf("no issue on %s in %+v", want, refused.Issues)
 		}
 	}

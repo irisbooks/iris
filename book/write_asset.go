@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // WriteAsset writes an asset record to the given path as markdown +
@@ -33,12 +35,12 @@ func SerializeAsset(a Asset, scale int) ([]byte, error) {
 	out := assetForWrite(a, scale)
 	var buf bytes.Buffer
 	buf.WriteString("---\n")
-	if err := encodeYAML(&buf, out); err != nil {
+	if err := booktext.EncodeYAML(&buf, out); err != nil {
 		return nil, fmt.Errorf("encode frontmatter: %w", err)
 	}
 	buf.WriteString("---\n")
-	writeBody(&buf, a.Body)
-	return Canonicalize(buf.Bytes()), nil
+	booktext.WriteBody(&buf, a.Body)
+	return booktext.Canonicalize(buf.Bytes()), nil
 }
 
 // assetForWrite builds the yaml-friendly shadow of Asset with amounts

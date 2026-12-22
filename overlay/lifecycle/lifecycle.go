@@ -5,7 +5,7 @@
 //
 // A change is previewed from frozen copies of its inputs, and the preview's
 // revision hashes those inputs with the change's whole impact. Applying takes
-// the book's sync lock (book.LockSync), previews again, and writes only when
+// the book's sync lock (booksync.Lock), previews again, and writes only when
 // the revision matches the one reviewed. Copies are immutable: an identity the
 // store holds is never replaced, and a write that would cross a store limit
 // (book.MaxPackageStoreFiles and the rest) is refused before any file of it
@@ -34,7 +34,7 @@ type Book struct {
 	// trusts. Nil trusts none and records none.
 	Trust TrustStore
 	// Sealed reports the book's sealed fiscal years; locked says the caller
-	// holds book.LockSync. Nil seals none.
+	// holds booksync.Lock. Nil seals none.
 	Sealed func(locked bool) map[int]bool
 }
 

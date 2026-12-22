@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func writeFiles(t *testing.T, root string, files map[string]string) {
@@ -62,7 +64,7 @@ func TestSnapshotNamesWhatIsNotABook(t *testing.T) {
 
 func TestSnapshotKeepsGoingPastAnUnreadableRecord(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{FileBook: "x", "journals/big.md": strings.Repeat("x", MaxJournalBytes+1), "journals/z.md": "z"})
+	writeFiles(t, root, map[string]string{FileBook: "x", "journals/big.md": strings.Repeat("x", booktext.MaxJournalBytes+1), "journals/z.md": "z"})
 	s, err := ReadSnapshot(root, DirJournals)
 	if err != nil {
 		t.Fatal(err)

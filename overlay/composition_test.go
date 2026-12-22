@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 type composedSource map[string]*Overlay
@@ -184,7 +185,7 @@ func TestRecipeDefaultsSelectorsAndHistoricalReplay(t *testing.T) {
 		t.Fatalf("replay used changed defaults: %v", issues)
 	}
 	js[0].Lines[0].Credit = 10001
-	if issues := o.ValidateFiling(cfg, filing, "filings/sales.md", js); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayMismatch {
+	if issues := o.ValidateFiling(cfg, filing, "filings/sales.md", js); len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayReplayMismatch {
 		t.Fatalf("ledger correction not detected: %v", issues)
 	}
 	// Another package can be removed without relabelling this recipe.

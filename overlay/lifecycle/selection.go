@@ -15,6 +15,9 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booksync"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
@@ -223,7 +226,7 @@ func capture(b Book) (*state, error) {
 		if _, err := dir.Stat(rel); os.IsNotExist(err) && rel != book.FileBook {
 			continue
 		}
-		if err := read(rel, book.MaxConfigBytes, false, true); err != nil {
+		if err := read(rel, booktext.MaxConfigBytes, false, true); err != nil {
 			return nil, err
 		}
 	}
@@ -249,11 +252,11 @@ func capture(b Book) (*state, error) {
 			if err != nil {
 				return err
 			}
-			limit := int64(book.MaxJournalBytes)
+			limit := int64(booktext.MaxJournalBytes)
 			if dependency {
 				limit = book.MaxPackageStoreFileBytes
 			} else if rel != book.DirJournals {
-				limit = book.MaxConfigBytes
+				limit = booktext.MaxConfigBytes
 			}
 			return read(filepath.ToSlash(file), limit, dependency, dependency)
 		})
@@ -609,10 +612,7 @@ func (s *state) configBytes(pins []string) ([]byte, error) {
 	if reflect.DeepEqual(sortedSelection(s.cfg), pins) {
 		return s.raw, nil
 	}
-	raw, err := setTopLevelPins(s.raw, "overlays", pins)
-	if err == nil {
-		raw, err = removeTopLevelKey(raw, "overlay")
-	}
+	raw, err := bookedit.WithPackages(s.raw, pins)
 	if err != nil {
 		return nil, err
 	}
@@ -653,7 +653,7 @@ func ApplySelect(b Book, pins []string, revision string) (Preview, error) {
 	if err := book.EnsureWritable(b.Root); err != nil {
 		return Preview{}, err
 	}
-	unlock, err := book.LockSync(b.Root)
+	unlock, err := booksync.Lock(b.Root)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -758,7 +758,7 @@ func ReplaceFile(root, rel string, before, after []byte) error {
 	if err != nil {
 		return err
 	}
-	current, err := io.ReadAll(io.LimitReader(f, book.MaxConfigBytes+1))
+	current, err := io.ReadAll(io.LimitReader(f, booktext.MaxConfigBytes+1))
 	f.Close()
 	if err != nil {
 		return err

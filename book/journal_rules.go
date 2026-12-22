@@ -1,6 +1,10 @@
 package book
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/irisbooks/iris/book/bookmsg"
+)
 
 // MaxJournalLines is the PUBLISHED line limit of one journal: the number
 // users and their LLMs see, in the manual and in the refusal. It is a product
@@ -20,20 +24,20 @@ const MaxJournalLines = 999
 // accounting.ValidateJournal, which starts from these.
 func JournalIssues(j Journal) []Issue {
 	var issues []Issue
-	push := func(field string, code MsgCode, args map[string]any) {
+	push := func(field string, code bookmsg.Code, args map[string]any) {
 		issues = append(issues, FieldIssue(field, code, args))
 	}
 
 	if j.Date.IsZero() {
-		push("date", MsgJournalDateRequired, nil)
+		push("date", bookmsg.JournalDateRequired, nil)
 	}
 	if !j.Status.IsValid() {
-		push("status", MsgStatusInvalid, map[string]any{"got": fmt.Sprintf("%q", j.Status)})
+		push("status", bookmsg.StatusInvalid, map[string]any{"got": fmt.Sprintf("%q", j.Status)})
 	}
 	if len(j.Lines) == 0 {
-		push("lines", MsgJournalLinesRequired, nil)
+		push("lines", bookmsg.JournalLinesRequired, nil)
 	} else if len(j.Lines) > MaxJournalLines {
-		push("lines", MsgJournalLinesTooMany, map[string]any{"max": MaxJournalLines})
+		push("lines", bookmsg.JournalLinesTooMany, map[string]any{"max": MaxJournalLines})
 	}
 
 	for i, line := range j.Lines {
@@ -42,21 +46,21 @@ func JournalIssues(j Journal) []Issue {
 		// amounts (even with one negative) leave it undefined.
 		switch {
 		case line.Debit != 0 && line.Credit != 0:
-			push(field, MsgLineBothSides, nil)
+			push(field, bookmsg.LineBothSides, nil)
 		case line.Debit == 0 && line.Credit == 0:
-			push(field, MsgLineNoSide, nil)
+			push(field, bookmsg.LineNoSide, nil)
 		}
 		// A negative amount is the other side written backwards: reports
 		// that total each side would count it on the wrong one. A reversal
 		// is an entry with the sides swapped.
 		if line.Debit < 0 {
-			push(field+".debit", MsgLineNegative, nil)
+			push(field+".debit", bookmsg.LineNegative, nil)
 		}
 		if line.Credit < 0 {
-			push(field+".credit", MsgLineNegative, nil)
+			push(field+".credit", bookmsg.LineNegative, nil)
 		}
 		if line.Account == "" {
-			push(field+".account", MsgAccountMissing, nil)
+			push(field+".account", bookmsg.AccountMissing, nil)
 		}
 	}
 	return issues

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 )
 
@@ -103,7 +104,7 @@ func TestChangesTakeTheBooksSyncLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unlock, err := book.LockSync(b.Root)
+	unlock, err := booksync.Lock(b.Root)
 	if err != nil {
 		t.Fatal(err)
 	}

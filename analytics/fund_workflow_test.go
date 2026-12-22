@@ -54,7 +54,7 @@ func fundInput(t *testing.T) Input {
 	return in
 }
 
-func fundAssertions(t *testing.T, b Book) []accounting.BalanceAssertionResult {
+func fundAssertions(t *testing.T, b Book) []reconciliation.BalanceAssertionResult {
 	t.Helper()
 	source, err := book.ParseBalanceAssertionsFile(filepath.Join(fundFixture, book.FileBalanceAssertions))
 	if err != nil {
@@ -72,7 +72,7 @@ func fundAssertions(t *testing.T, b Book) []accounting.BalanceAssertionResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, err := accounting.CheckBalanceAssertions(b.Config, chart, b.Journals, source, hashes)
+	results, err := reconciliation.CheckBalanceAssertions(b.Config, chart, b.Journals, source, hashes)
 	if err != nil {
 		t.Fatal(err)
 	}

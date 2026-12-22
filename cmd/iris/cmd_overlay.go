@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 )
@@ -373,7 +374,7 @@ func recordRecipeResult(bookPath string, cfg book.Config, rel string, res *overl
 	if err := book.EnsureWritable(bookPath); err != nil {
 		return "", err
 	}
-	unlock, err := book.LockSync(bookPath)
+	unlock, err := booksync.Lock(bookPath)
 	if err != nil {
 		return "", err
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestAssetInputAggregateScheduleBudget(t *testing.T) {
@@ -47,7 +48,7 @@ func TestAssetInputAggregateBytesCannotBypassRowBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw = append(raw, bytes.Repeat([]byte("x"), book.MaxConfigBytes-len(raw))...)
+	raw = append(raw, bytes.Repeat([]byte("x"), booktext.MaxConfigBytes-len(raw))...)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 
 	"github.com/irisbooks/iris/accounting"
+	"github.com/irisbooks/iris/accounting/display"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/reconciliation"
 )
 
@@ -52,7 +54,7 @@ func cmdReconcile(e *env, args []string) int {
 func balanceAssertionChecks(root string) ([]book.Issue, []validateReplay) {
 	report, err := reconciliation.ReadBook(root)
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", book.FileBalanceAssertions, book.MsgBalanceAssertionInvalid, map[string]any{"err": err.Error()})}, nil
+		return []book.Issue{book.NewIssue("error", book.FileBalanceAssertions, bookmsg.BalanceAssertionInvalid, map[string]any{"err": err.Error()})}, nil
 	}
 	var issues []book.Issue
 	replays := make([]validateReplay, 0, len(report.Results))
@@ -62,10 +64,10 @@ func balanceAssertionChecks(root string) ([]book.Issue, []validateReplay) {
 			ID: result.ID, Account: result.Account, Date: result.Date, Expected: result.Expected, Unit: result.Unit, Evidence: result.Evidence.Path,
 		})
 		if result.DifferenceMinor != "0" {
-			issues = append(issues, book.NewIssue("error", book.FileBalanceAssertions, book.MsgBalanceAssertionMismatch, map[string]any{"id": result.ID, "account": result.Account, "date": result.Date, "scope": result.Scope, "unit": result.Unit, "actual": result.Actual, "expected": result.Expected, "difference": result.Difference}))
+			issues = append(issues, book.NewIssue("error", book.FileBalanceAssertions, bookmsg.BalanceAssertionMismatch, map[string]any{"id": result.ID, "account": result.Account, "date": result.Date, "scope": result.Scope, "unit": result.Unit, "actual": result.Actual, "expected": result.Expected, "difference": result.Difference}))
 		}
 		if result.EvidenceStatus != "matched" {
-			issues = append(issues, book.NewIssue("error", book.FileBalanceAssertions, book.MsgBalanceAssertionEvidence, map[string]any{"id": result.ID, "path": result.Evidence.Path, "status": result.EvidenceStatus}))
+			issues = append(issues, book.NewIssue("error", book.FileBalanceAssertions, bookmsg.BalanceAssertionEvidence, map[string]any{"id": result.ID, "path": result.Evidence.Path, "status": result.EvidenceStatus}))
 		}
 	}
 	return issues, replays
@@ -85,9 +87,9 @@ func accountHints(chart []book.Account, used []string, strict bool) []book.Issue
 	var out []book.Issue
 	for _, account := range accounting.UnsectionedAccounts(used, chart) {
 		hinted[account] = true
-		code := book.MsgAccountNoSection
+		code := bookmsg.AccountNoSection
 		if _, ok := listed[account]; !ok {
-			code = book.MsgAccountNoSectionUnlisted
+			code = bookmsg.AccountNoSectionUnlisted
 		}
 		out = append(out, book.NewIssue("hint", book.FileChart, code, map[string]any{"account": account}))
 	}
@@ -103,7 +105,7 @@ func accountHints(chart []book.Account, used []string, strict bool) []book.Issue
 	}
 	accounting.NewChartOrder(chart).Sort(unlisted)
 	for _, account := range unlisted {
-		out = append(out, book.NewIssue("hint", book.FileChart, book.MsgAccountUnlisted, map[string]any{"account": account}))
+		out = append(out, book.NewIssue("hint", book.FileChart, bookmsg.AccountUnlisted, map[string]any{"account": account}))
 	}
 	return out
 }
@@ -118,11 +120,11 @@ func priorYearIssues(root string, cfg book.Config, loadJournals func() ([]book.J
 		return nil
 	}
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", book.FilePriorYear, book.MsgPriorYearInvalid, map[string]any{"err": err.Error()})}
+		return []book.Issue{book.NewIssue("error", book.FilePriorYear, bookmsg.PriorYearInvalid, map[string]any{"err": err.Error()})}
 	}
 	journals, err := loadJournals()
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", book.FilePriorYear, book.MsgPriorYearInvalid, map[string]any{"err": err.Error()})}
+		return []book.Issue{book.NewIssue("error", book.FilePriorYear, bookmsg.PriorYearInvalid, map[string]any{"err": err.Error()})}
 	}
 	// A chart that can't be read is reported on its own file by validate;
 	// the comparison would classify every account by its path prefix.
@@ -130,13 +132,13 @@ func priorYearIssues(root string, cfg book.Config, loadJournals func() ([]book.J
 	if err != nil {
 		return nil
 	}
-	money := func(minor int64) string { return accounting.FormatAmount(minor, cfg.Currency, cfg.Scale) }
+	money := func(minor int64) string { return display.FormatAmount(minor, cfg.Currency, cfg.Scale) }
 	var issues []book.Issue
 	for _, d := range accounting.PriorYearOpeningDifferences(p, journals, accounts) {
 		args := map[string]any{"account": d.Account, "expected": money(d.Expected), "actual": money(d.Actual)}
-		code := book.MsgPriorYearOpening
+		code := bookmsg.PriorYearOpening
 		if d.Account == "" {
-			code = book.MsgPriorYearOpeningEquity
+			code = bookmsg.PriorYearOpeningEquity
 		}
 		issues = append(issues, book.NewIssue("warning", book.FilePriorYear, code, args))
 	}

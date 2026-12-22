@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // ValidateJournal checks what an entry must satisfy to count in the books:
@@ -21,18 +22,18 @@ import (
 // everything at once.
 func ValidateJournal(j book.Journal, chart *Chart) []book.Issue {
 	var errs []book.Issue
-	push := func(field string, code book.MsgCode, args map[string]any) {
+	push := func(field string, code bookmsg.Code, args map[string]any) {
 		errs = append(errs, book.FieldIssue(field, code, args))
 	}
 
 	if j.SchemaVersion == 0 {
-		push("schema_version", book.MsgSchemaVersionMissing, nil)
+		push("schema_version", bookmsg.SchemaVersionMissing, nil)
 	} else if j.SchemaVersion > book.SchemaVersion {
-		push("schema_version", book.MsgSchemaVersionFuture, map[string]any{"got": j.SchemaVersion, "max": book.SchemaVersion})
+		push("schema_version", bookmsg.SchemaVersionFuture, map[string]any{"got": j.SchemaVersion, "max": book.SchemaVersion})
 	}
 	errs = append(errs, book.JournalIssues(j)...)
 	if len(j.Lines) == 1 {
-		push("lines", book.MsgLinesTooFew, map[string]any{"got": len(j.Lines)})
+		push("lines", bookmsg.LinesTooFew, map[string]any{"got": len(j.Lines)})
 	}
 
 	var sumDebits, sumCredits int64
@@ -44,14 +45,14 @@ func ValidateJournal(j book.Journal, chart *Chart) []book.Issue {
 		}
 		field := fmt.Sprintf("lines[%d].account", i)
 		if err := ValidatePath(line.Account); err != nil {
-			push(field, book.MsgAccountBadPath, map[string]any{"err": err.Error()})
+			push(field, bookmsg.AccountBadPath, map[string]any{"err": err.Error()})
 		}
 		if chart != nil && chart.Lookup(line.Account) == nil {
-			push(field, book.MsgAccountNotInChart, map[string]any{"path": fmt.Sprintf("%q", line.Account)})
+			push(field, bookmsg.AccountNotInChart, map[string]any{"path": fmt.Sprintf("%q", line.Account)})
 		}
 	}
 	if sumDebits != sumCredits {
-		push("lines", book.MsgLineImbalance, map[string]any{
+		push("lines", bookmsg.LineImbalance, map[string]any{
 			"debits":  sumDebits,
 			"credits": sumCredits,
 			"diff":    sumDebits - sumCredits,
@@ -69,12 +70,12 @@ func ValidateJournal(j book.Journal, chart *Chart) []book.Issue {
 // (ClassifyByPrefix) is accepted with a warning: reports type it by that
 // prefix. One without is refused: neither the chart nor the convention says
 // what kind of account it is. iris and the cloud judge by this one rule.
-func UnlistedAccount(account string) (code book.MsgCode, args map[string]any, refused bool) {
+func UnlistedAccount(account string) (code bookmsg.Code, args map[string]any, refused bool) {
 	quoted := fmt.Sprintf("%q", account)
 	if ClassifyByPrefix(account) != "" {
-		return book.MsgUnknownAccountLenient, map[string]any{"account": quoted}, false
+		return bookmsg.UnknownAccountLenient, map[string]any{"account": quoted}, false
 	}
-	return book.MsgUnknownAccountNoPrefix, map[string]any{"account": quoted, "prefixes": AcceptedPrefixes()}, true
+	return bookmsg.UnknownAccountNoPrefix, map[string]any{"account": quoted, "prefixes": AcceptedPrefixes()}, true
 }
 
 // AcceptedPrefixes lists the recognized top-level prefixes, sorted and
@@ -126,7 +127,7 @@ func ClosedAccountLines(j book.Journal, chart *Chart) []book.Issue {
 			continue
 		}
 		args := map[string]any{"account": line.Account, "closed": a.Closed.Format("2006-01-02"), "date": j.Date.Format("2006-01-02")}
-		e := book.FieldIssue(fmt.Sprintf("lines[%d].account", i), book.MsgAccountClosed, args)
+		e := book.FieldIssue(fmt.Sprintf("lines[%d].account", i), bookmsg.AccountClosed, args)
 		e.Severity, e.FilePath = book.SeverityWarning, j.FilePath
 		out = append(out, e)
 	}
@@ -139,7 +140,7 @@ func ClosedAccountLines(j book.Journal, chart *Chart) []book.Issue {
 func ValidateChart(c book.ChartOfAccounts) []book.Issue {
 	var errs []book.Issue
 	if c.SchemaVersion == 0 {
-		errs = append(errs, book.FieldIssue("schema_version", book.MsgSchemaVersionMissing, nil))
+		errs = append(errs, book.FieldIssue("schema_version", bookmsg.SchemaVersionMissing, nil))
 	}
 	errs = append(errs, book.ChartIssues(c)...)
 	for i, a := range c.Accounts {
@@ -147,7 +148,7 @@ func ValidateChart(c book.ChartOfAccounts) []book.Issue {
 			continue
 		}
 		if err := ValidatePath(a.Path); err != nil {
-			errs = append(errs, book.FieldIssue(fmt.Sprintf("accounts[%d].path", i), book.MsgAccountBadPath, map[string]any{"err": err.Error()}))
+			errs = append(errs, book.FieldIssue(fmt.Sprintf("accounts[%d].path", i), bookmsg.AccountBadPath, map[string]any{"err": err.Error()}))
 		}
 	}
 	for i := range errs {

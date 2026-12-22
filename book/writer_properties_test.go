@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
 	"github.com/irisbooks/iris/internal/testgen"
 	"github.com/irisbooks/iris/jsonx"
 )
@@ -355,7 +356,7 @@ func FuzzConfigRoundTrip(f *testing.F) {
 		for range s.Intn(3) {
 			next = append(next, opening(s, units))
 		}
-		carried, err := book.WithOpeningInventory(written, next)
+		carried, err := bookedit.WithOpeningInventory(written, next)
 		if err != nil {
 			t.Fatalf("write opening inventory: %v\n%s", err, written)
 		}
@@ -460,7 +461,7 @@ func FuzzConfigIdentityEdits(f *testing.F) {
 		id := name("lb_01jnew", "bk_01JNEW", "local id: 2")(s)
 		at := time.Date(2031, time.Month(1+s.Intn(12)), 1+s.Intn(28), s.Intn(24), 0, 0, 0, time.UTC)
 
-		next, err := book.NextYearConfig(written, id, 2031, at)
+		next, err := bookedit.NextYearConfig(written, id, 2031, at)
 		if err != nil {
 			t.Fatalf("next year: %v\n%s", err, written)
 		}
@@ -470,7 +471,7 @@ func FuzzConfigIdentityEdits(f *testing.F) {
 			t.Fatalf("the next year's config reads as another (%v, %s):\n%s\n---- became ----\n%s", err, configDifference(want, got), written, next)
 		}
 
-		relinked, err := book.WithBookID(written, id)
+		relinked, err := bookedit.WithBookID(written, id)
 		if err != nil {
 			t.Fatalf("book id: %v\n%s", err, written)
 		}

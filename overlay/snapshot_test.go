@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 type changingLocalSource struct {
@@ -179,7 +180,7 @@ func TestDisabledPackageReplaysOnlyRecordedOutput(t *testing.T) {
 	}
 	a.Schedule[0].Amount++
 	issues := ReplayAssetFrom(src, book.Config{Overlays: []string{}}, a)
-	if len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayMismatch {
+	if len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayReplayMismatch {
 		t.Fatal("disabled package lost exact replay", issues)
 	}
 }

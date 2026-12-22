@@ -170,9 +170,9 @@ func UsedAccounts(journals []book.Journal) []string {
 	return out
 }
 
-// SectionOf is an account's resolved section in chart (see sectionIndex).
-func SectionOf(path string, chart []book.Account) book.Section {
-	return newSectionIndex(chart).of(path)
+// Sections resolves accounts' sections in chart (see sectionIndex).
+func Sections(chart []book.Account) func(path string) book.Section {
+	return newSectionIndex(chart).of
 }
 
 // placeRow is a statement row as placement sees it.

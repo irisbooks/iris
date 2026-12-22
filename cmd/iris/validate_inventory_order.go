@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // dayOrderNumber is the number a journal's name gives after its date, which
@@ -112,7 +113,7 @@ func sameDayOrderIssues(root string, loadJournals func() ([]book.Journal, error)
 		for i, p := range paths {
 			names[i] = path.Base(p)
 		}
-		issues = append(issues, book.NewIssue("warning", unplaced, book.MsgInventorySameDayByName, map[string]any{"date": k.date, "unit": k.unit, "files": strings.Join(names, ", ")}))
+		issues = append(issues, book.NewIssue("warning", unplaced, bookmsg.MsgInventorySameDayByName, map[string]any{"date": k.date, "unit": k.unit, "files": strings.Join(names, ", ")}))
 	}
 	return issues
 }

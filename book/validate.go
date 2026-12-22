@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Report summarizes a book-wide validation pass.
@@ -116,14 +119,14 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	var cfg Config
 	bookPath := filepath.Join(root, FileBook)
 	if _, err := os.Stat(bookPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, MsgBookMissing, nil))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, bookmsg.BookMissing, nil))
 	} else if parsed, err := ParseConfigFile(bookPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, MsgBookParseError, map[string]any{"err": err.Error()}))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, bookmsg.BookParseError, map[string]any{"err": err.Error()}))
 	} else {
 		cfg = parsed
 		rep.BookOK = true
 		if cfg.FiscalYear == 0 {
-			rep.Issues = append(rep.Issues, NewIssue("error", FileBook, MsgFiscalYearMissing, nil))
+			rep.Issues = append(rep.Issues, NewIssue("error", FileBook, bookmsg.FiscalYearMissing, nil))
 		}
 	}
 	// The book's year, for the out-of-year checks in the journal pass.
@@ -135,9 +138,9 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	// config/chart-of-accounts.yaml
 	chartPath := filepath.Join(root, FileChart)
 	if _, err := os.Stat(chartPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, MsgChartMissing, nil))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, bookmsg.ChartMissing, nil))
 	} else if _, err := ParseChartFile(chartPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, MsgChartParseError, map[string]any{"err": err.Error()}))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, bookmsg.ChartParseError, map[string]any{"err": err.Error()}))
 	} else {
 		rep.ChartOK = true
 	}
@@ -146,7 +149,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	rulesPath := filepath.Join(root, FileRules)
 	if _, err := os.Stat(rulesPath); err == nil {
 		if _, err := ParseRulesFile(rulesPath); err != nil {
-			rep.Issues = append(rep.Issues, NewIssue("warning", FileRules, MsgRulesParseError, map[string]any{"err": err.Error()}))
+			rep.Issues = append(rep.Issues, NewIssue("warning", FileRules, bookmsg.RulesParseError, map[string]any{"err": err.Error()}))
 		} else {
 			rep.RulesOK = true
 		}
@@ -155,7 +158,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	if assertions, err := ParseBalanceAssertionsFile(filepath.Join(root, FileBalanceAssertions)); err == nil {
 		rep.AssertionsOK, rep.AssertionCount = true, len(assertions.Assertions)
 	} else if !os.IsNotExist(err) {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileBalanceAssertions, MsgBalanceAssertionInvalid, map[string]any{"err": err.Error()}))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileBalanceAssertions, bookmsg.BalanceAssertionInvalid, map[string]any{"err": err.Error()}))
 	}
 
 	// Unit table comes from config/book.yaml#units (parsed above into
@@ -183,7 +186,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			// FrontmatterError carries one Issue per shape mismatch
 			// so the user sees each field problem separately — with
 			// line number and a paste-ready example — instead of a
-			// single squashed MsgJournalParseError row.
+			// single squashed bookmsg.JournalParseError row.
 			var fe *FrontmatterError
 			if errors.As(err, &fe) {
 				for _, si := range fe.Issues {
@@ -195,7 +198,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			// YAML, frontmatter split failure, etc.). ParseJournalBytes
 			// wraps with the absolute path — strip it because the
 			// Issue's FilePath already carries the book-relative path.
-			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgJournalParseError, map[string]any{"err": PathlessMessage(err)}))
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, bookmsg.JournalParseError, map[string]any{"err": booktext.PathlessMessage(err)}))
 			continue
 		}
 		// A book covers one fiscal year. An entry dated before it
@@ -204,11 +207,11 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 		if !fyStart.IsZero() && !j.Date.IsZero() {
 			switch {
 			case j.Date.Before(fyStart):
-				rep.Issues = append(rep.Issues, NewIssue("warning", rel, MsgJournalBeforeBookYear, map[string]any{
+				rep.Issues = append(rep.Issues, NewIssue("warning", rel, bookmsg.JournalBeforeBookYear, map[string]any{
 					"date": j.Date.Format("2006-01-02"), "fy": cfg.FiscalYear,
 				}))
 			case !j.Date.Before(fyEnd):
-				rep.Issues = append(rep.Issues, NewIssue("hint", rel, MsgJournalAfterBookYear, map[string]any{
+				rep.Issues = append(rep.Issues, NewIssue("hint", rel, bookmsg.JournalAfterBookYear, map[string]any{
 					"date": j.Date.Format("2006-01-02"), "fy": cfg.FiscalYear, "next": FiscalYearForDate(j.Date.Time, cfg.FiscalStartMonth),
 				}))
 			}
@@ -229,7 +232,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 		}
 	}
 	if flatJournals > 0 && nestedJournals > 0 {
-		rep.Issues = append(rep.Issues, NewIssue("hint", DirJournals, MsgJournalLayoutMixed, map[string]any{
+		rep.Issues = append(rep.Issues, NewIssue("hint", DirJournals, bookmsg.JournalLayoutMixed, map[string]any{
 			"flat":   flatJournals,
 			"nested": nestedJournals,
 		}))
@@ -252,8 +255,8 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			a, err = ParseAssetBytes(path, record.Raw, cfg.Scale)
 		}
 		if err != nil {
-			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgAssetParseError,
-				map[string]any{"err": PathlessMessage(err)}))
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, bookmsg.AssetParseError,
+				map[string]any{"err": booktext.PathlessMessage(err)}))
 			continue
 		}
 		if v.assetValidator != nil {
@@ -294,8 +297,8 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			f, perr = ParseFilingBytes(path, record.Raw)
 		}
 		if perr != nil {
-			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgFilingParseError,
-				map[string]any{"err": PathlessMessage(perr)}))
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, bookmsg.FilingParseError,
+				map[string]any{"err": booktext.PathlessMessage(perr)}))
 			continue
 		}
 		if v.filingValidator != nil {

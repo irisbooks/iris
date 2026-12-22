@@ -7,6 +7,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // Package releases add behavior and keep the results an earlier release
@@ -36,7 +37,7 @@ func (v *Validation) ValidateOpenings() []book.Issue {
 		}
 		what := opening.Account + "/" + opening.Unit
 		problem := func(severity, reason string) {
-			add(book.NewIssue(severity, book.FileBook, book.MsgOverlayOpeningNotContinued, map[string]any{"what": what, "label": label, "reason": reason}))
+			add(book.NewIssue(severity, book.FileBook, bookmsg.OverlayOpeningNotContinued, map[string]any{"what": what, "label": label, "reason": reason}))
 		}
 		pin, policy, ok := holdings.SplitLabel(label)
 		pkg, version := ParsePin(pin)
@@ -62,7 +63,7 @@ func (v *Validation) ValidateOpenings() []book.Issue {
 			}
 		}
 		for _, f := range provider.correcting(version) {
-			add(correctionIssue(book.MsgOverlayOpeningCorrected, book.FileBook, what, pin, provider.Pin(), f))
+			add(correctionIssue(bookmsg.OverlayOpeningCorrected, book.FileBook, what, pin, provider.Pin(), f))
 		}
 	}
 	return out
@@ -87,7 +88,7 @@ func (v *Validation) correctedResults(path, what string, pins ...string) []book.
 			continue
 		}
 		for _, f := range provider.correcting(version) {
-			v.budget.addIssue(&out, correctionIssue(book.MsgOverlayResultCorrected, path, what, pin, provider.Pin(), f))
+			v.budget.addIssue(&out, correctionIssue(bookmsg.OverlayResultCorrected, path, what, pin, provider.Pin(), f))
 		}
 	}
 	return out
@@ -148,7 +149,7 @@ func (o *Overlay) correcting(version string) []Fix {
 	return out
 }
 
-func correctionIssue(code book.MsgCode, path, what, recorded, current string, f Fix) book.Issue {
+func correctionIssue(code bookmsg.Code, path, what, recorded, current string, f Fix) book.Issue {
 	args := map[string]any{"what": what, "recorded": recorded, "current": current, "note": strings.TrimSpace(f.Message["en"])}
 	issue := book.NewIssue("warning", path, code, args)
 	issue.Texts = map[string]string{}
@@ -158,7 +159,7 @@ func correctionIssue(code book.MsgCode, path, what, recorded, current string, f 
 			localized[key] = value
 		}
 		localized["note"] = strings.TrimSpace(f.Message[lang])
-		issue.Texts[lang] = book.FormatMessage(code, localized, lang)
+		issue.Texts[lang] = bookmsg.Format(code, localized, lang)
 	}
 	issue.Message = issue.Texts["en"]
 	issue.Source = SourceOwner(current)

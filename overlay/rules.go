@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // Target names what one rule is evaluated against.
@@ -216,7 +217,7 @@ func (o *Overlay) run(t Target, act map[string]any, file string, budget *executi
 		activation["params"] = params
 		fired, args, err := r.eval(activation, budget)
 		if err != nil {
-			ruleError := book.NewIssue("warning", file, book.MsgOverlayRuleError,
+			ruleError := book.NewIssue("warning", file, bookmsg.OverlayRuleError,
 				map[string]any{"rule": r.ID, "err": err.Error()})
 			ruleError.Source = r.Owner
 			budget.addIssue(&out, ruleError)
@@ -250,7 +251,7 @@ func (o *Overlay) issue(r *Rule, file string, args map[string]any) (book.Issue, 
 	return book.Issue{
 		Severity: r.Severity,
 		FilePath: file,
-		MsgCode:  book.MsgCode(r.ID),
+		MsgCode:  bookmsg.Code(r.ID),
 		Args:     args,
 		Message:  texts["en"],
 		Texts:    texts,

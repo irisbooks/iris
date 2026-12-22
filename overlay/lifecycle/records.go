@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/overlay"
 	"gopkg.in/yaml.v3"
 )
@@ -18,14 +20,14 @@ const maxAffectedSources = 64
 // Inventory recorded provenance only. In particular, do not replay a recipe,
 // resolve prices, infer an accounting view or interpret arbitrary extension data.
 func recordReferences(path string, raw []byte) ([]recordReference, error) {
-	doc, err := book.ParseDocument(path, raw)
+	doc, err := booktext.ParseDocument(path, raw)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := doc.ReferencedViews(); err != nil {
 		return nil, err
 	}
-	fm, _, err := book.SplitFrontmatter(book.Canonicalize(raw))
+	fm, _, err := booktext.SplitFrontmatter(booktext.Canonicalize(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -107,8 +109,8 @@ func recordReferences(path string, raw []byte) ([]recordReference, error) {
 					if !ok {
 						return fmt.Errorf("%s: invalid journal line %d", path, index)
 					}
-					if provenance, exists := line[book.PreparationSourceField]; exists {
-						if err := prepared(view, index, book.PreparationSourceField, provenance, 0); err != nil {
+					if provenance, exists := line[bookedit.PreparationSourceField]; exists {
+						if err := prepared(view, index, bookedit.PreparationSourceField, provenance, 0); err != nil {
 							return err
 						}
 					}

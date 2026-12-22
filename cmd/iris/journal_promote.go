@@ -10,6 +10,8 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Posting is setting `status: posted` in a journal file. People do it from
@@ -126,7 +128,7 @@ func unlistedAccountRefusal(j book.Journal, chart *accounting.Chart, strict bool
 	}
 	for i, line := range j.Lines {
 		if line.Account != "" && chart.Lookup(line.Account) == nil {
-			return &book.PromoteError{Field: fmt.Sprintf("lines[%d].account", i), Code: book.MsgAccountNotInChart, Args: map[string]any{"path": fmt.Sprintf("%q", line.Account)}}
+			return &book.PromoteError{Field: fmt.Sprintf("lines[%d].account", i), Code: bookmsg.AccountNotInChart, Args: map[string]any{"path": fmt.Sprintf("%q", line.Account)}}
 		}
 	}
 	return nil
@@ -137,7 +139,7 @@ var errPostSourceChanged = errors.New("source changed while posting; retry with 
 // Posting changes lifecycle only. Keep the source document rather than
 // serializing its typed projection, which drops unknown fields and comments.
 func writePostedJournal(path, rel string, source []byte) error {
-	doc, err := book.ParseDocument(rel, source)
+	doc, err := booktext.ParseDocument(rel, source)
 	if err != nil {
 		return err
 	}
@@ -145,10 +147,7 @@ func writePostedJournal(path, rel string, source []byte) error {
 	if err != nil {
 		return err
 	}
-	content, err := updated.Serialize()
-	if err != nil {
-		return err
-	}
+	content := updated.Bytes()
 	current, err := os.ReadFile(path)
 	if err != nil {
 		return err

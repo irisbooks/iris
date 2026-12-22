@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // validateBookConfig parses config/book.yaml and enforces a few
@@ -12,7 +14,7 @@ import (
 // projection.
 func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 	if len(body) == 0 {
-		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "", book.MsgBodyEmptyConfig, nil)}}
+		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "", bookmsg.BodyEmptyConfig, nil)}}
 	}
 
 	cfg, err := book.ParseConfigBytes(body)
@@ -21,28 +23,28 @@ func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 		// it is reported on the field, in the reader's language.
 		var scale *book.ScaleError
 		if errors.As(err, &scale) && !scale.Unit {
-			return nil, &Error{Path: path, Issues: []Issue{MsgError("scale", "", book.MsgConfigScaleRange, map[string]any{"max": scale.Max})}}
+			return nil, &Error{Path: path, Issues: []Issue{MsgError("scale", "", bookmsg.ConfigScaleRange, map[string]any{"max": scale.Max})}}
 		}
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: booktext.PathlessMessage(err)}}}
 	}
 
 	var issues []Issue
 	if cfg.SchemaVersion <= 0 {
-		issues = append(issues, MsgError("schema_version", "", book.MsgConfigSchemaVersionRequired, nil))
+		issues = append(issues, MsgError("schema_version", "", bookmsg.ConfigSchemaVersionRequired, nil))
 	} else if cfg.SchemaVersion > book.SchemaVersion {
-		issues = append(issues, MsgError("schema_version", "", book.MsgSchemaVersionFuture, map[string]any{"got": cfg.SchemaVersion, "max": book.SchemaVersion}))
+		issues = append(issues, MsgError("schema_version", "", bookmsg.SchemaVersionFuture, map[string]any{"got": cfg.SchemaVersion, "max": book.SchemaVersion}))
 	}
 	if strings.TrimSpace(cfg.Name) == "" {
-		issues = append(issues, MsgError("name", "", book.MsgFieldRequired, nil))
+		issues = append(issues, MsgError("name", "", bookmsg.FieldRequired, nil))
 	}
 	if cfg.Region == "" {
-		issues = append(issues, MsgError("region", "", book.MsgConfigRegionRequired, nil))
+		issues = append(issues, MsgError("region", "", bookmsg.ConfigRegionRequired, nil))
 	}
 	if cfg.Currency == "" {
-		issues = append(issues, MsgError("currency", "", book.MsgConfigCurrencyRequired, nil))
+		issues = append(issues, MsgError("currency", "", bookmsg.ConfigCurrencyRequired, nil))
 	}
 	if cfg.FiscalStartMonth < 1 || cfg.FiscalStartMonth > 12 {
-		issues = append(issues, MsgError("fiscal_start_month", "", book.MsgConfigFiscalStartRange, nil))
+		issues = append(issues, MsgError("fiscal_start_month", "", bookmsg.ConfigFiscalStartRange, nil))
 	}
 
 	if len(issues) > 0 {
@@ -52,7 +54,7 @@ func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 	pp := &ParsedPayload{Kind: KindBookConfig, Path: path, Size: len(body), Book: &cfg}
 	if want, known := book.DefaultScale(cfg.Currency); known && cfg.Scale != want {
 		pp.Warnings = append(pp.Warnings, MsgWarning(
-			"scale", "CURRENCY_SCALE_MISMATCH", book.MsgCurrencyScaleMismatch,
+			"scale", "CURRENCY_SCALE_MISMATCH", bookmsg.CurrencyScaleMismatch,
 			map[string]any{"currency": cfg.Currency, "got": cfg.Scale, "want": want},
 		))
 	}
@@ -63,12 +65,12 @@ func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 // allowed (fresh books); malformed YAML or unknown account types are not.
 func validateChart(path string, body []byte) (*ParsedPayload, error) {
 	if len(body) == 0 {
-		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "", book.MsgBodyEmptyConfig, nil)}}
+		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "", bookmsg.BodyEmptyConfig, nil)}}
 	}
 
 	chart, err := book.ParseChartBytes(body)
 	if err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: booktext.PathlessMessage(err)}}}
 	}
 
 	if issues := book.ChartIssues(chart); len(issues) > 0 {
@@ -91,7 +93,7 @@ func validateRules(path string, body []byte) (*ParsedPayload, error) {
 
 	rules, err := book.ParseRulesBytes(body)
 	if err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: booktext.PathlessMessage(err)}}}
 	}
 
 	return &ParsedPayload{Kind: KindRules, Path: path, Size: len(body), Rules: &rules}, nil

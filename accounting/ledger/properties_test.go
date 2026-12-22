@@ -6,19 +6,21 @@ package ledger_test
 // further.
 
 import (
-	"bytes"
 	"reflect"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/ledger"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/internal/testgen"
 )
 
 func inputs(t *testing.T, b testgen.TradingBook) ledger.Inputs {
 	t.Helper()
-	d, err := book.ParseDocument(book.FileBook, []byte(b.Config()))
+	d, err := booktext.ParseDocument(book.FileBook, []byte(b.Config()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +30,7 @@ func inputs(t *testing.T, b testgen.TradingBook) ledger.Inputs {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := book.ParseDocument(j.FilePath, written)
+		d, err := booktext.ParseDocument(j.FilePath, written)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,16 +54,16 @@ func FuzzInventoryComparisonConserves(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		b := testgen.NewTradingBook(data)
 		in := inputs(t, b)
-		before := make([][]byte, len(in.Journals))
+		before := make([]*yaml.Node, len(in.Journals))
 		for i, d := range in.Journals {
-			before[i], _ = d.Serialize()
+			before[i] = d.Root()
 		}
 		r, err := ledger.Build(in, ledger.Selection{Mode: accounting.Comparison})
 		if err != nil {
 			t.Fatalf("a %s trading book was refused: %v", b.Method, err)
 		}
 		for i, d := range in.Journals {
-			if after, _ := d.Serialize(); !bytes.Equal(before[i], after) {
+			if !reflect.DeepEqual(before[i], d.Root()) {
 				t.Fatalf("%s: the comparison changed its source", d.Path)
 			}
 		}
@@ -135,7 +137,7 @@ func FuzzInventoryComparisonConserves(f *testing.F) {
 		}
 
 		reversed := in
-		reversed.Journals = make([]*book.Document, len(in.Journals))
+		reversed.Journals = make([]*booktext.Document, len(in.Journals))
 		for i, d := range in.Journals {
 			reversed.Journals[len(in.Journals)-1-i] = d
 		}

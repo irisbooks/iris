@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/validate"
 )
 
@@ -30,7 +31,7 @@ const futureYearBuffer = 1
 // The DSQL-backed checks (JournalAccountsExist's strict_accounts gate) are NOT
 // included — they read book_config_projection. Account existence against the
 // chart-of-accounts file is already handled by accounting.ValidateJournal at
-// the CLI layer, so the MsgAccountNotInChart issue surfaces with the same code
+// the CLI layer, so the bookmsg.AccountNotInChart issue surfaces with the same code
 // the server would emit for an UNKNOWN_ACCOUNT rejection.
 //
 // rawAttachmentExists is called once per raw/* attachment referenced from the
@@ -94,7 +95,7 @@ func JournalSourceRefVerdict(path, ref string, index int, exists bool) error {
 		Code: "MISSING_REF",
 		Path: path,
 		Issues: []validate.Issue{validate.MsgError(
-			fmt.Sprintf("attachments[%d].path", index), "MISSING_REF", book.MsgMissingRefForward,
+			fmt.Sprintf("attachments[%d].path", index), "MISSING_REF", bookmsg.MissingRefForward,
 			map[string]any{"ref": ref},
 		)},
 	}
@@ -123,7 +124,7 @@ func JournalDateMatchesMonthFolderVerdict(payload *validate.ParsedPayload, year,
 		Code: "PATH_DATE_MISMATCH",
 		Path: payload.Path,
 		Issues: []validate.Issue{validate.MsgError(
-			"date", "PATH_DATE_MISMATCH", book.MsgPathMonthMismatch,
+			"date", "PATH_DATE_MISMATCH", bookmsg.PathMonthMismatch,
 			map[string]any{
 				"date":   d.Format("2006-01-02"),
 				"folder": fmt.Sprintf("%s/%04d-%02d", book.DirJournals, year, month),
@@ -147,7 +148,7 @@ func JournalDateInsideFYVerdict(payload *validate.ParsedPayload, now time.Time) 
 		Code: "DATE_OUT_OF_RANGE",
 		Path: payload.Path,
 		Issues: []validate.Issue{validate.MsgError(
-			"date", "DATE_OUT_OF_RANGE", book.MsgDateOutOfRange,
+			"date", "DATE_OUT_OF_RANGE", bookmsg.DateOutOfRange,
 			map[string]any{
 				"date": payload.Journal.Date.Time.Format("2006-01-02"),
 				"min":  minYr,

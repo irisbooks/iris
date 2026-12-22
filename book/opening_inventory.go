@@ -5,6 +5,8 @@ import (
 	"strconv"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // opening_inventory in book.yaml writes amounts the way journal files do:
@@ -181,8 +183,8 @@ func parseOpeningInventory(node *yaml.Node, scale int, units Units) ([]Inventory
 	return out, nil
 }
 
-// openingInventoryNode writes opening entries in the decimal form.
-func openingInventoryNode(opening []InventoryOpening, scale int, units Units) (*yaml.Node, error) {
+// OpeningInventoryNode writes opening entries in the decimal form.
+func OpeningInventoryNode(opening []InventoryOpening, scale int, units Units) (*yaml.Node, error) {
 	cost := func(v *int64) *yaml.Node {
 		if v == nil {
 			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}
@@ -210,59 +212,5 @@ func openingInventoryNode(opening []InventoryOpening, scale int, units Units) (*
 		}
 		out = append(out, e)
 	}
-	return readableYAML(out)
-}
-
-// withoutKey returns a copy of a mapping node without key, and the value
-// it held (nil when absent).
-func withoutKey(node *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
-	if node.Kind != yaml.MappingNode {
-		return node, nil
-	}
-	var value *yaml.Node
-	copied := *node
-	copied.Content = make([]*yaml.Node, 0, len(node.Content))
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		if node.Content[i].Value == key {
-			value = node.Content[i+1]
-			continue
-		}
-		copied.Content = append(copied.Content, node.Content[i], node.Content[i+1])
-	}
-	return &copied, value
-}
-
-// WithOpeningInventory changes one root field while preserving other YAML
-// values/comments. Cost state travels with the new book, not a hidden cache.
-// The entries are written in the decimal form at the book's own scales.
-func WithOpeningInventory(data []byte, opening []InventoryOpening) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, err
-	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, &yaml.TypeError{Errors: []string{"book configuration must be a mapping"}}
-	}
-	cfg, err := ParseConfigBytes(data)
-	if err != nil {
-		return nil, err
-	}
-	value, err := openingInventoryNode(opening, cfg.Scale, cfg.UnitTable())
-	if err != nil {
-		return nil, err
-	}
-	root := doc.Content[0]
-	replaced := false
-	for i := 0; i < len(root.Content); i += 2 {
-		if root.Content[i].Value == "opening_inventory" {
-			root.Content[i+1], replaced = value, true
-			break
-		}
-	}
-	if !replaced && len(opening) > 0 {
-		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "opening_inventory"}, value)
-	}
-	// The rest of the file is written again from what was read.
-	quoteUnreadableText(&doc)
-	return yaml.Marshal(&doc)
+	return booktext.ReadableYAML(out)
 }

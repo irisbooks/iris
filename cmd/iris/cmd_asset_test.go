@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/csv"
-	"github.com/irisbooks/iris/book"
-	"github.com/irisbooks/iris/overlay"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/overlay"
 )
 
 // writeFixtureAssetBook builds a minimal book on disk: book.yaml with
@@ -541,7 +543,7 @@ func TestValidate_AssetAccountsAgainstTheChart(t *testing.T) {
 		}
 		return onAsset, hints
 	}
-	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].MsgCode != book.MsgAssetUnknownAccount {
+	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].MsgCode != bookmsg.AssetUnknownAccount {
 		t.Fatalf("strict book: %+v, want the unknown-account error", onAsset)
 	}
 
@@ -551,12 +553,12 @@ func TestValidate_AssetAccountsAgainstTheChart(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustWrite(t, cfgPath, string(cfgBody)+"strict_accounts: false\n")
-	if onAsset, hints := findings(); len(onAsset) != 0 || len(hints) != 1 || hints[0].MsgCode != book.MsgAccountUnlisted {
+	if onAsset, hints := findings(); len(onAsset) != 0 || len(hints) != 1 || hints[0].MsgCode != bookmsg.AccountUnlisted {
 		t.Fatalf("lenient book: errors %+v, hints %+v", onAsset, hints)
 	}
 
 	mustWrite(t, asset, strings.Replace(string(body), `"費用:減価償却費"`, `"雑:償却"`, 1))
-	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].MsgCode != book.MsgUnknownAccountNoPrefix {
+	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].MsgCode != bookmsg.UnknownAccountNoPrefix {
 		t.Fatalf("lenient book, no prefix: %+v", onAsset)
 	}
 }

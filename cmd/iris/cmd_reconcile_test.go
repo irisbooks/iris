@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func cliAssertionBook(t *testing.T, root string) {
@@ -55,17 +56,17 @@ func TestAccountHints(t *testing.T) {
 	plain := []book.Account{{Path: "資産:現金", Type: book.AccountAsset}}
 	used := []string{"資産:現金", "資産:暗号資産:BTC", "雑:不明"}
 	got := accountHints(plain, used, false)
-	if len(got) != 1 || got[0].MsgCode != book.MsgAccountUnlisted || got[0].Args["account"] != "資産:暗号資産:BTC" || got[0].Severity != "hint" {
+	if len(got) != 1 || got[0].MsgCode != bookmsg.AccountUnlisted || got[0].Args["account"] != "資産:暗号資産:BTC" || got[0].Severity != "hint" {
 		t.Fatalf("lenient, no sections: %+v", got)
 	}
 	if got := accountHints(plain, used, true); len(got) != 0 {
 		t.Fatalf("strict: %+v", got)
 	}
 	sectioned := []book.Account{{Path: "資産:現金", Type: book.AccountAsset, Section: book.SectionCurrent}, {Path: "資産:暗号資産", Type: book.AccountAsset, Section: book.SectionCurrent}}
-	if got := accountHints(sectioned, used, false); len(got) != 1 || got[0].MsgCode != book.MsgAccountUnlisted {
+	if got := accountHints(sectioned, used, false); len(got) != 1 || got[0].MsgCode != bookmsg.AccountUnlisted {
 		t.Fatalf("lenient, placed by a listed parent's section: %+v", got)
 	}
-	if got := accountHints(sectioned[:1], used, false); len(got) != 1 || got[0].MsgCode != book.MsgAccountNoSectionUnlisted {
+	if got := accountHints(sectioned[:1], used, false); len(got) != 1 || got[0].MsgCode != bookmsg.AccountNoSectionUnlisted {
 		t.Fatalf("lenient, unplaced: %+v", got)
 	}
 }

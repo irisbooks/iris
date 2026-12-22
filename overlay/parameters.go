@@ -11,6 +11,7 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 var paramNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -294,7 +295,7 @@ func configFromActivation(act map[string]any) book.Config {
 }
 
 func parameterIssue(file, id string, err error) book.Issue {
-	return book.NewIssue("error", file, book.MsgOverlayParamsInvalid, map[string]any{"item": id, "err": err.Error()})
+	return book.NewIssue("error", file, bookmsg.OverlayParamsInvalid, map[string]any{"item": id, "err": err.Error()})
 }
 
 func validateSettingTypes(params []RecipeParam, values map[string]any) error {

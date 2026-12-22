@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 )
@@ -30,9 +31,9 @@ func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, ask *env)
 	merged, err := overlay.LoadBookLayer(os.DirFS(bookPath), book.DirOverlays, published)
 	if err != nil {
 		if sha, _, hashErr := overlay.RetainBookLayer(os.DirFS(bookPath), overlay.ParentPins(published)); hashErr == nil && isTrustedOverlay(bookPath, sha) {
-			return nil, []book.Issue{book.NewIssue("error", manifest, book.MsgOverlayBookLayerStopped, map[string]any{"err": err.Error()})}
+			return nil, []book.Issue{book.NewIssue("error", manifest, bookmsg.OverlayBookLayerStopped, map[string]any{"err": err.Error()})}
 		}
-		return published, []book.Issue{book.NewIssue("warning", manifest, book.MsgOverlayBookLayerError,
+		return published, []book.Issue{book.NewIssue("warning", manifest, bookmsg.OverlayBookLayerError,
 			map[string]any{"err": err.Error()})}
 	}
 	if isTrustedOverlay(bookPath, merged.BookSHA) {
@@ -44,7 +45,7 @@ func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, ask *env)
 		}
 		return merged, nil
 	}
-	return published, []book.Issue{book.NewIssue("warning", manifest, book.MsgOverlayBookLayerUntrusted,
+	return published, []book.Issue{book.NewIssue("warning", manifest, bookmsg.OverlayBookLayerUntrusted,
 		map[string]any{"sha": merged.BookSHA})}
 }
 

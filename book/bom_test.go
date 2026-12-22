@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // windowsSaved is content as Notepad and other Windows editors save it: a
@@ -44,11 +46,15 @@ func TestBookFilesSavedOnWindowsRead(t *testing.T) {
 	}, journal)
 	check("asset", func(b []byte) (any, error) { return ParseAssetBytes("assets/laptop.md", b, 2) }, asset)
 	check("document", func(b []byte) (any, error) {
-		d, err := ParseDocument("journals/2026-01/rent.md", b)
+		d, err := booktext.ParseDocument("journals/2026-01/rent.md", b)
 		if err != nil {
 			return nil, err
 		}
-		return d.Serialize()
+		again, err := d.Rewrite(func(*booktext.Revision) error { return nil })
+		if err != nil {
+			return nil, err
+		}
+		return again.Bytes(), nil
 	}, journal)
 	check("book.yaml", func(b []byte) (any, error) { return ParseConfigBytes(b) }, config)
 	check("chart", func(b []byte) (any, error) { return ParseChartBytes(b) }, chart)

@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 const MaxAmountScale = 18
@@ -195,16 +197,16 @@ func allDigits(s string) bool {
 
 // messageAmountArgs names the arguments of a message that are minor-unit
 // amounts.
-var messageAmountArgs = map[MsgCode][]string{
-	MsgLineImbalance:     {"debits", "credits", "diff"},
-	MsgUnbalancedJournal: {"debits", "credits", "net"},
+var messageAmountArgs = map[bookmsg.Code][]string{
+	bookmsg.LineImbalance:     {"debits", "credits", "diff"},
+	bookmsg.UnbalancedJournal: {"debits", "credits", "net"},
 }
 
 // MessageAmountArgs returns args with the message's minor-unit amounts
 // written as decimals at scale, the way journal files write them ("32.40",
 // not 3240). Journal checks run without the book's scale, so a caller that
 // knows it converts before rendering. Other messages come back unchanged.
-func MessageAmountArgs(code MsgCode, args map[string]any, scale int) map[string]any {
+func MessageAmountArgs(code bookmsg.Code, args map[string]any, scale int) map[string]any {
 	keys := messageAmountArgs[code]
 	if len(keys) == 0 {
 		return args

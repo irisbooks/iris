@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Soft-warning thresholds. These are not hard limits — they trigger
@@ -47,14 +49,14 @@ func validateJournal(path string, body []byte, scale int, units book.Units, regi
 	if !strings.HasSuffix(path, ".md") {
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("path", "JOURNAL_EXTENSION", book.MsgJournalExtension, nil)},
+			Issues: []Issue{MsgError("path", "JOURNAL_EXTENSION", bookmsg.JournalExtension, nil)},
 		}
 	}
 
 	if len(body) == 0 {
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("body", "", book.MsgBodyEmptyJournal, nil)},
+			Issues: []Issue{MsgError("body", "", bookmsg.BodyEmptyJournal, nil)},
 		}
 	}
 
@@ -103,7 +105,7 @@ func journalWarnings(j *book.Journal, today time.Time) []Issue {
 	// Drafts too: the link is easiest to add before posting.
 	warnings = append(warnings, UnlinkedRawWarnings(j)...)
 	if len(j.Lines) > linesWarnThreshold {
-		warnings = append(warnings, MsgWarning("frontmatter.lines", "", book.MsgJournalLinesWarn,
+		warnings = append(warnings, MsgWarning("frontmatter.lines", "", bookmsg.JournalLinesWarn,
 			map[string]any{"count": len(j.Lines), "warn": linesWarnThreshold, "cap": book.MaxJournalLines}))
 	}
 	return warnings
@@ -112,7 +114,7 @@ func journalWarnings(j *book.Journal, today time.Time) []Issue {
 // journalParseIssues maps the parser's error into field-level Issues.
 func journalParseIssues(err error) []Issue {
 	if errors.Is(err, book.ErrJournalTooLarge) {
-		return []Issue{MsgError("body", "", book.MsgJournalTooLargeParse, map[string]any{"max": book.MaxJournalBytes})}
+		return []Issue{MsgError("body", "", bookmsg.JournalTooLargeParse, map[string]any{"max": booktext.MaxJournalBytes})}
 	}
 	return recordParseIssues(err)
 }
@@ -133,16 +135,16 @@ func recordParseIssues(err error) []Issue {
 			}
 		}
 		return issues
-	case errors.Is(err, book.ErrMissingFrontmatter):
-		return []Issue{MsgError("frontmatter", "", book.MsgFrontmatterMissing, nil)}
-	case errors.Is(err, book.ErrUnterminatedFrontmatter):
-		return []Issue{MsgError("frontmatter", "", book.MsgFrontmatterUnterminated, nil)}
-	case errors.Is(err, book.ErrEmptyFrontmatter):
-		return []Issue{MsgError("frontmatter", "", book.MsgFrontmatterEmpty, nil)}
+	case errors.Is(err, booktext.ErrMissingFrontmatter):
+		return []Issue{MsgError("frontmatter", "", bookmsg.FrontmatterMissing, nil)}
+	case errors.Is(err, booktext.ErrUnterminatedFrontmatter):
+		return []Issue{MsgError("frontmatter", "", bookmsg.FrontmatterUnterminated, nil)}
+	case errors.Is(err, booktext.ErrEmptyFrontmatter):
+		return []Issue{MsgError("frontmatter", "", bookmsg.FrontmatterEmpty, nil)}
 	default:
 		// Left un-coded: the payload is external library text ("yaml: line
 		// N: ..."), nothing to localize.
-		return []Issue{{Field: "frontmatter", Message: book.PathlessMessage(err)}}
+		return []Issue{{Field: "frontmatter", Message: booktext.PathlessMessage(err)}}
 	}
 }
 
@@ -162,10 +164,10 @@ func journalDateWarnings(d, today time.Time) []Issue {
 	}
 	var out []Issue
 	if d.After(today) {
-		out = append(out, MsgWarning("frontmatter.date", "", book.MsgJournalDateFuture,
+		out = append(out, MsgWarning("frontmatter.date", "", bookmsg.JournalDateFuture,
 			map[string]any{"date": d.Format("2006-01-02"), "today": today.Format("2006-01-02")}))
 	} else if today.Sub(d) > pastDateWarnDays*24*time.Hour {
-		out = append(out, MsgWarning("frontmatter.date", "", book.MsgJournalDatePast,
+		out = append(out, MsgWarning("frontmatter.date", "", bookmsg.JournalDatePast,
 			map[string]any{"date": d.Format("2006-01-02"), "days": pastDateWarnDays, "today": today.Format("2006-01-02")}))
 	}
 	return out
@@ -179,10 +181,10 @@ func journalDateWarnings(d, today time.Time) []Issue {
 func journalAuditWarnings(j *book.Journal) []Issue {
 	var out []Issue
 	if j.PrimarySource() == nil {
-		out = append(out, MsgWarning("frontmatter.attachments", "", book.MsgJournalNoSource, nil))
+		out = append(out, MsgWarning("frontmatter.attachments", "", bookmsg.JournalNoSource, nil))
 	}
 	if strings.TrimSpace(j.Payee) == "" && strings.TrimSpace(j.Body) == "" {
-		out = append(out, MsgWarning("frontmatter.payee", "", book.MsgJournalNoPayeeOrBody, nil))
+		out = append(out, MsgWarning("frontmatter.payee", "", bookmsg.JournalNoPayeeOrBody, nil))
 	}
 	return out
 }
@@ -211,7 +213,7 @@ func UnlinkedRawWarnings(j *book.Journal) []Issue {
 			continue
 		}
 		seen[path] = true
-		out = append(out, MsgWarning("body", "", book.MsgJournalUnlinkedRaw, map[string]any{"path": path}))
+		out = append(out, MsgWarning("body", "", bookmsg.JournalUnlinkedRaw, map[string]any{"path": path}))
 		if len(out) == 5 {
 			break
 		}
@@ -225,7 +227,7 @@ func UnlinkedRawWarnings(j *book.Journal) []Issue {
 func OpenTodoWarnings(j *book.Journal) []Issue {
 	var out []Issue
 	for _, todo := range book.OpenTodos(j.Body) {
-		out = append(out, MsgWarning("body", "", book.MsgJournalOpenTodo, map[string]any{"todo": todo}))
+		out = append(out, MsgWarning("body", "", bookmsg.JournalOpenTodo, map[string]any{"todo": todo}))
 	}
 	return out
 }

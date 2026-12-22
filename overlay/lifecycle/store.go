@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 )
 
@@ -258,7 +259,7 @@ func CopyStore(source, target string) error {
 // holds must have the same bytes, and is left as it is. The whole addition
 // is checked against the store limits before the first write, and a
 // release's metadata (.json), the mark that its copy is complete, is written
-// after its bundle and signature. The caller holds book.LockSync when root
+// after its bundle and signature. The caller holds booksync.Lock when root
 // is a live book.
 func Retain(root string, files []book.SeedFile) error {
 	var pending []book.SeedFile
@@ -298,7 +299,7 @@ func Install(b Book, snapshots []overlay.Snapshot) error {
 	if err := book.EnsureWritable(b.Root); err != nil {
 		return err
 	}
-	unlock, err := book.LockSync(b.Root)
+	unlock, err := booksync.Lock(b.Root)
 	if err != nil {
 		return err
 	}
@@ -358,7 +359,7 @@ func layerParents(root string) []string {
 // record names it (a recipe's provenance, a completed field). expected is
 // the identity the record names, book:<sha>; the layer must still be that
 // one. With no layer and nothing expected it does nothing. The caller holds
-// book.LockSync.
+// booksync.Lock.
 func RetainLocal(b Book, expected string) error {
 	if err := book.EnsureWritable(b.Root); err != nil {
 		return err

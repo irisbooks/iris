@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -63,35 +65,35 @@ func (p *ParsedPayload) JournalViewMetadata() (string, error) {
 
 // SourceViewSet reads only the host-owned declaration metadata in the fixed
 // config projection. It contains no package definitions or evaluated policy.
-func SourceViewSet(extra map[string]any) (book.ViewSet, error) {
+func SourceViewSet(extra map[string]any) (booktext.ViewSet, error) {
 	value, named := extra["views"]
 	if !named {
-		return book.ViewSet{Names: []string{""}}, nil
+		return booktext.ViewSet{Names: []string{""}}, nil
 	}
 	raw, err := jsonx.Marshal(value)
 	if err != nil || len(raw) > 4096 {
-		return book.ViewSet{}, fmt.Errorf("invalid stored view declarations")
+		return booktext.ViewSet{}, fmt.Errorf("invalid stored view declarations")
 	}
 	var metadata struct {
 		Names   []string `json:"names"`
 		Default string   `json:"default"`
 	}
 	if err := jsonv2.Unmarshal(raw, &metadata); err != nil {
-		return book.ViewSet{}, err
+		return booktext.ViewSet{}, err
 	}
 	if len(metadata.Names) == 0 || len(metadata.Names) > MaxSourceViews {
-		return book.ViewSet{}, fmt.Errorf("stored view declarations exceed limits")
+		return booktext.ViewSet{}, fmt.Errorf("stored view declarations exceed limits")
 	}
-	set := book.ViewSet{Names: metadata.Names, Default: metadata.Default}
+	set := booktext.ViewSet{Names: metadata.Names, Default: metadata.Default}
 	seen := map[string]bool{}
 	for _, name := range set.Names {
 		if name == "" || seen[name] {
-			return book.ViewSet{}, fmt.Errorf("invalid stored view identity")
+			return booktext.ViewSet{}, fmt.Errorf("invalid stored view identity")
 		}
 		seen[name] = true
 	}
 	if _, err := set.Select(set.Default); err != nil {
-		return book.ViewSet{}, err
+		return booktext.ViewSet{}, err
 	}
 	return set, nil
 }
@@ -100,7 +102,7 @@ func SourceViewSet(extra map[string]any) (book.ViewSet, error) {
 // each declared config/journal variant with ordinary native parsing. It never
 // compiles or evaluates Overlay expressions. scale, units and region are
 // the book's, as ValidatePathWithUnits takes them.
-func ValidateSourcePathWithUnits(path string, body []byte, contentType string, scale int, units book.Units, region string, set book.ViewSet) (*ParsedPayload, error) {
+func ValidateSourcePathWithUnits(path string, body []byte, contentType string, scale int, units book.Units, region string, set booktext.ViewSet) (*ParsedPayload, error) {
 	if path != book.FileBook && !strings.HasPrefix(path, book.DirJournals+"/") && !strings.HasPrefix(path, book.DirAssets+"/") {
 		return ValidatePathWithUnits(path, body, contentType, scale, units, region)
 	}
@@ -111,7 +113,7 @@ func ValidateSourcePathWithUnits(path string, body []byte, contentType string, s
 	if !hasViews {
 		return ValidatePathWithUnits(path, body, contentType, scale, units, region)
 	}
-	doc, err := book.ParseDocument(path, body)
+	doc, err := booktext.ParseDocument(path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +130,7 @@ func ValidateSourcePathWithUnits(path string, body []byte, contentType string, s
 		return nil, err
 	}
 	if strings.HasPrefix(path, book.DirJournals+"/") {
-		if _, err := doc.JournalWorkflowStatus(); err != nil {
+		if _, err := bookedit.JournalWorkflowStatus(doc); err != nil {
 			return nil, err
 		}
 	}

@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
-	"reflect"
 	"slices"
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"gopkg.in/yaml.v3"
 )
 
@@ -109,48 +109,20 @@ func RebaseLayerManifest(raw []byte, pins []string) ([]byte, error) {
 	if len(pins) == 0 {
 		return nil, fmt.Errorf("a book layer needs at least one package")
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("overlay.yaml must be a mapping")
-	}
-	root := doc.Content[0]
-	value := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	for _, pin := range sortedPins(pins) {
-		value.Content = append(value.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pin})
-	}
-	replaced := false
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value != "extends" {
-			continue
-		}
-		old := root.Content[i+1]
-		if old.Kind == yaml.ScalarNode && len(pins) == 1 {
-			value = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pins[0]}
-		}
-		value.HeadComment, value.LineComment, value.FootComment = old.HeadComment, old.LineComment, old.FootComment
-		root.Content[i+1], replaced = value, true
-	}
-	if !replaced {
-		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "extends"}, value)
-	}
-	updated, err := yaml.Marshal(&doc)
+	doc, err := booktext.ParseDocument("overlay.yaml", raw)
 	if err != nil {
 		return nil, err
 	}
-	var before, after map[string]any
-	if err := yaml.Unmarshal(raw, &before); err != nil {
+	next, err := doc.Rewrite(func(r *booktext.Revision) error {
+		value := booktext.StringListNode(sortedPins(pins))
+		if old := booktext.MappingValue(r.Root, "extends"); old != nil && old.Kind == yaml.ScalarNode && len(pins) == 1 {
+			value = booktext.StringNode(pins[0])
+		}
+		r.Set("extends", value)
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := yaml.Unmarshal(updated, &after); err != nil {
-		return nil, err
-	}
-	delete(before, "extends")
-	delete(after, "extends")
-	if !reflect.DeepEqual(before, after) {
-		return nil, fmt.Errorf("updating local parents changes other manifest facts; normalize YAML aliases/merges first")
-	}
-	return updated, nil
+	return next.Bytes(), nil
 }

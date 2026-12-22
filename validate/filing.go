@@ -6,6 +6,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // validateFiling parses a filings/*.md record and checks its shape: a
@@ -15,24 +17,24 @@ import (
 // server stores the result without replaying Overlay definitions.
 func validateFiling(path string, body []byte) (*ParsedPayload, error) {
 	if !strings.HasSuffix(path, ".md") {
-		return nil, &Error{Path: path, Issues: []Issue{MsgError("path", "FILING_EXTENSION", book.MsgFilingExtension, nil)}}
+		return nil, &Error{Path: path, Issues: []Issue{MsgError("path", "FILING_EXTENSION", bookmsg.FilingExtension, nil)}}
 	}
 	if len(body) == 0 {
-		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "", book.MsgBodyEmptyFiling, nil)}}
+		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "", bookmsg.BodyEmptyFiling, nil)}}
 	}
 	f, err := book.ParseFilingBytes(path, body)
 	if err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: booktext.PathlessMessage(err)}}}
 	}
 	var issues []Issue
 	if strings.TrimSpace(f.Filing) == "" {
-		issues = append(issues, MsgError("frontmatter.filing", "PARSE_ERROR", book.MsgFieldRequired, nil))
+		issues = append(issues, MsgError("frontmatter.filing", "PARSE_ERROR", bookmsg.FieldRequired, nil))
 	}
 	if strings.TrimSpace(f.Source.Overlay) == "" || strings.TrimSpace(f.Source.Recipe) == "" {
-		issues = append(issues, MsgError("frontmatter.source", "PARSE_ERROR", book.MsgFilingSourceIncomplete, nil))
+		issues = append(issues, MsgError("frontmatter.source", "PARSE_ERROR", bookmsg.FilingSourceIncomplete, nil))
 	}
 	if len(f.Figures) == 0 {
-		issues = append(issues, MsgError("frontmatter.figures", "PARSE_ERROR", book.MsgFilingFiguresEmpty, nil))
+		issues = append(issues, MsgError("frontmatter.figures", "PARSE_ERROR", bookmsg.FilingFiguresEmpty, nil))
 	}
 	if len(issues) > 0 {
 		return nil, &Error{Path: path, Issues: issues}
@@ -45,10 +47,10 @@ func validateFiling(path string, body []byte) (*ParsedPayload, error) {
 func validateOverlayFile(path string, body []byte, contentType string) (*ParsedPayload, error) {
 	guide := strings.HasPrefix(path, book.DirOverlays+"/guides/") && strings.HasSuffix(path, ".md") && !strings.Contains(strings.TrimPrefix(path, book.DirOverlays+"/guides/"), "/")
 	if !strings.HasSuffix(path, ".yaml") && !guide {
-		return nil, &Error{Path: path, Issues: []Issue{MsgError("path", "OVERLAY_EXTENSION", book.MsgOverlayExtension, nil)}}
+		return nil, &Error{Path: path, Issues: []Issue{MsgError("path", "OVERLAY_EXTENSION", bookmsg.OverlayExtension, nil)}}
 	}
 	if len(body) > maxOverlayFileBytes {
-		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "OVERLAY_INVALID", book.MsgOverlayFileTooLarge,
+		return nil, &Error{Path: path, Issues: []Issue{MsgError("body", "OVERLAY_INVALID", bookmsg.OverlayFileTooLarge,
 			map[string]any{"max": maxOverlayFileBytes})}}
 	}
 	if guide {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	binaryupdate "github.com/irisbooks/iris/internal/update"
 )
 
@@ -124,7 +125,7 @@ func TestOSSTreatsALinkedBookAsPlainFiles(t *testing.T) {
 	}
 	isolateCredentials(t)
 	bookPath := yearendTestBook(t)
-	if err := book.SetBookID(bookPath, "bk_01arz3ndektsv4rrffq69g5fav"); err != nil {
+	if err := booksync.SetBookID(bookPath, "bk_01arz3ndektsv4rrffq69g5fav"); err != nil {
 		t.Fatal(err)
 	}
 	out, stderr, code := captureCLI(t, []string{"status", "--book-path", bookPath, "--json"})

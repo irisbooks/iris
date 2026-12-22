@@ -6,6 +6,8 @@ import (
 
 	"github.com/irisbooks/iris/accounting/autocomplete"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -83,7 +85,7 @@ func (v *Validation) incomplete(path string) []book.Issue {
 		return nil
 	}
 	v.reported = true
-	return []book.Issue{book.NewIssue("error", path, book.MsgOverlayChecksIncomplete, map[string]any{"err": v.budget.err.Error()})}
+	return []book.Issue{book.NewIssue("error", path, bookmsg.OverlayChecksIncomplete, map[string]any{"err": v.budget.err.Error()})}
 }
 
 func (v *Validation) finish(issues []book.Issue, target Target, path string) []book.Issue {
@@ -214,7 +216,7 @@ func (v *Validation) ReplayPreparedFields(j book.Journal, path string) []book.Is
 	}
 	for index, line := range j.Lines {
 		var pins []string
-		preparationSourcePins(line.Extra[book.PreparationSourceField], &pins)
+		preparationSourcePins(line.Extra[bookedit.PreparationSourceField], &pins)
 		for _, issue := range v.correctedResults(path, fmt.Sprintf("line %d prepared fields", index), pins...) {
 			v.budget.addIssue(&out, issue)
 		}

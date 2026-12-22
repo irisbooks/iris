@@ -13,6 +13,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // `iris report` produces the core financial statements from the book
@@ -90,7 +91,7 @@ type reportCtx struct {
 	window           book.ReportWindow // dates a report covers when none are named
 	mode             accounting.ReportMode
 	views            []string
-	viewConflicts    book.ViewConflictPolicy
+	viewConflicts    booktext.ViewConflictPolicy
 	horizon          time.Time
 	includeDrafts    bool
 	inventoryMethods []reportInventoryMethod

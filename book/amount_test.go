@@ -4,6 +4,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestParseDecimalAmount(t *testing.T) {
@@ -143,18 +145,18 @@ func TestAmountRoundTrip(t *testing.T) {
 
 func TestMessageAmountArgs(t *testing.T) {
 	args := map[string]any{"debits": int64(3240), "credits": int64(2340), "diff": int64(900)}
-	got := FormatMessage(MsgLineImbalance, MessageAmountArgs(MsgLineImbalance, args, 2), "en")
+	got := bookmsg.Format(bookmsg.LineImbalance, MessageAmountArgs(bookmsg.LineImbalance, args, 2), "en")
 	if want := "double-entry imbalance: debits=32.40, credits=23.40 (diff=9.00)"; got != want {
 		t.Errorf("scale 2: got %q, want %q", got, want)
 	}
-	if got := MessageAmountArgs(MsgLineImbalance, args, 0)["debits"]; got != "3240" {
+	if got := MessageAmountArgs(bookmsg.LineImbalance, args, 0)["debits"]; got != "3240" {
 		t.Errorf("scale 0 debits = %v, want 3240", got)
 	}
 	if args["debits"] != int64(3240) {
 		t.Error("MessageAmountArgs changed its input")
 	}
 	other := map[string]any{"path": "x"}
-	if got := MessageAmountArgs(MsgAccountNotInChart, other, 2); fmt.Sprint(got) != fmt.Sprint(other) {
+	if got := MessageAmountArgs(bookmsg.AccountNotInChart, other, 2); fmt.Sprint(got) != fmt.Sprint(other) {
 		t.Errorf("other message changed: %v", got)
 	}
 }

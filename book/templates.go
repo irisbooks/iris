@@ -3,6 +3,8 @@ package book
 import (
 	"embed"
 	"fmt"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // TemplatesFS exposes the embedded template filesystem so callers
@@ -32,7 +34,7 @@ func AgentGuide() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Canonicalize(guide), nil
+	return booktext.Canonicalize(guide), nil
 }
 
 // ReadTemplate reads a single file from the embedded template FS. The

@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestAssetReaderAndRecordedTableBounds(t *testing.T) {
 	for _, rows := range []int{MaxAssetScheduleRows, MaxAssetScheduleRows + 1} {
 		raw := []byte("---\nschedule:\n" + strings.Repeat("- {period: 2026-01, amount: 0}\n", rows) + "---\n")
-		if len(raw) > MaxConfigBytes {
+		if len(raw) > booktext.MaxConfigBytes {
 			t.Fatal("test must exercise row count inside the byte bound")
 		}
 		parsed, err := ParseAssetBytes("assets/table.md", raw, 0)

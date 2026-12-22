@@ -17,6 +17,10 @@ import (
 
 	"github.com/irisbooks/iris/accounting/autocomplete"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booksync"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/lifecycle"
@@ -84,7 +88,7 @@ func completionReason(err error) string {
 		}
 	}
 	var invalid book.Issue
-	if errors.As(err, &invalid) && invalid.MsgCode == book.MsgAccountMissing {
+	if errors.As(err, &invalid) && invalid.MsgCode == bookmsg.AccountMissing {
 		return "completeAccount"
 	}
 	return "completeOther"
@@ -148,12 +152,12 @@ type previewPolicy struct {
 
 type autocompleteSnapshot struct {
 	input    autocomplete.Input
-	doc      *book.Document
+	doc      *booktext.Document
 	ov       *overlay.Overlay
 	view     string
 	files    map[string]string
 	raw      []byte
-	set      book.ViewSet
+	set      booktext.ViewSet
 	archived bool
 }
 
@@ -279,7 +283,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	if err != nil {
 		return s, err
 	}
-	read := func(rel string) (*book.Document, error) {
+	read := func(rel string) (*booktext.Document, error) {
 		raw, err := candidate, error(nil)
 		if candidate == nil || rel != target {
 			raw, err = snapshot.Read(rel)
@@ -291,7 +295,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 			s.raw = raw
 		}
 		s.files[rel] = book.HashBytes(raw)
-		return book.ParseDocument(rel, raw)
+		return booktext.ParseDocument(rel, raw)
 	}
 	config, err := read(book.FileBook)
 	if err != nil {
@@ -320,7 +324,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	}
 	s.view = names[0]
 	s.set = set
-	resolved, err := config.ResolveViews(set, names, book.ViewConflictsError)
+	resolved, err := config.ResolveViews(set, names, booktext.ViewConflictsError)
 	if err != nil {
 		return s, err
 	}
@@ -333,7 +337,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	if err != nil {
 		return s, err
 	}
-	resolved, err = chart.ResolveViews(set, names, book.ViewConflictsError)
+	resolved, err = chart.ResolveViews(set, names, booktext.ViewConflictsError)
 	if err != nil {
 		return s, err
 	}
@@ -346,7 +350,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 		if err != nil {
 			return err
 		}
-		resolved, err := doc.ResolveViews(set, names, book.ViewConflictsError)
+		resolved, err := doc.ResolveViews(set, names, booktext.ViewConflictsError)
 		if err != nil {
 			return err
 		}
@@ -410,20 +414,17 @@ func (s autocompleteSnapshot) previewOf(completion overlay.JournalCompletion) (a
 	var err error
 	prepared := s.doc
 	if len(completion.Preparation.Edits) > 0 {
-		prepared, err = s.doc.PrepareJournalFields(s.view, completion.Preparation.Edits, s.doc.Hash())
+		prepared, err = bookedit.PrepareJournalFields(s.doc, s.view, completion.Preparation.Edits, s.doc.Hash())
 		if err != nil {
 			return out, err
 		}
 	}
-	updated, err := prepared.CompleteJournalLines(s.view, completion.Result.Journal.Lines, s.input.Config.Scale, s.input.Config.UnitTable(), prepared.Hash())
+	updated, err := bookedit.CompleteJournalLines(prepared, s.view, completion.Result.Journal.Lines, s.input.Config.Scale, s.input.Config.UnitTable(), prepared.Hash())
 	if err != nil {
 		return out, err
 	}
-	raw, err := updated.Serialize()
-	if err != nil {
-		return out, err
-	}
-	resolved, err := updated.ResolveViews(s.set, []string{s.view}, book.ViewConflictsError)
+	raw := updated.Bytes()
+	resolved, err := updated.ResolveViews(s.set, []string{s.view}, booktext.ViewConflictsError)
 	if err != nil {
 		return out, err
 	}
@@ -484,7 +485,7 @@ func (s autocompleteSnapshot) previewOf(completion overlay.JournalCompletion) (a
 }
 
 func applyAutocomplete(root, rel, view string, expected autocompletePreview) error {
-	unlock, err := book.LockSync(root)
+	unlock, err := booksync.Lock(root)
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // Derivations are editing support: when this holds and this field is
@@ -209,7 +210,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 	activation["params"] = params
 	ok, err := budget.bool(d.when, activation)
 	if err != nil {
-		iss := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		iss := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		iss.Source = d.Owner
 		return nil, &iss
 	}
@@ -218,7 +219,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 	}
 	v, err := budget.eval(d.expr, activation)
 	if err != nil {
-		iss := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		iss := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		iss.Source = d.Owner
 		return nil, &iss
 	}
@@ -227,13 +228,13 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 		if errors.Is(err, errExecutionLimit) {
 			budget.fail("derivation result allocation")
 		}
-		issue := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		issue := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		issue.Source = d.Owner
 		return nil, &issue
 	}
 	parts := strings.Split(d.Field, ".")
 	if err := checkWorkflowValue(value, parts[len(parts)-1]); err != nil {
-		iss := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		iss := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		iss.Source = d.Owner
 		return nil, &iss
 	}
@@ -247,7 +248,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 		}
 	}
 	return &Proposal{
-		Issue: book.Issue{Severity: "hint", FilePath: file, MsgCode: book.MsgCode(d.ID), Args: args, Message: texts["en"], Texts: texts, Source: d.Owner},
+		Issue: book.Issue{Severity: "hint", FilePath: file, MsgCode: bookmsg.Code(d.ID), Args: args, Message: texts["en"], Texts: texts, Source: d.Owner},
 		File:  file, Line: line, Field: d.Field, Value: value,
 	}, nil
 }

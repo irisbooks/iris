@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
 )
@@ -124,7 +125,7 @@ func TestOverlaySelectionRefusesAmbiguousYAMLAndSymlinks(t *testing.T) {
 
 func selectionTestEdit(t *testing.T, path string, raw []byte, patch string) []byte {
 	t.Helper()
-	doc, err := book.ParseDocument(path, raw)
+	doc, err := booktext.ParseDocument(path, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,10 +133,7 @@ func selectionTestEdit(t *testing.T, path string, raw []byte, patch string) []by
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = doc.Serialize()
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw = doc.Bytes()
 	return raw
 }
 

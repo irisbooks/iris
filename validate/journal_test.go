@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/clock"
 )
 
@@ -131,7 +133,7 @@ bad line.
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if iss.MsgCode == book.MsgLineBothSides {
+		if iss.MsgCode == bookmsg.LineBothSides {
 			found = true
 		}
 	}
@@ -161,7 +163,7 @@ lines:
 		t.Fatalf("expected *Error, got %v", err)
 	}
 	for _, iss := range ve.Issues {
-		if iss.MsgCode == book.MsgLineBothSides {
+		if iss.MsgCode == bookmsg.LineBothSides {
 			return
 		}
 	}
@@ -223,7 +225,7 @@ func TestValidateJournal_TooLarge(t *testing.T) {
 	// lives in book.ParseJournalBytes, so this server path and `iris
 	// validate` reject identically. A binary/garbage blob with a .md
 	// extension lands here too — never reaching the parser.
-	body := strings.Repeat("a", book.MaxJournalBytes+1)
+	body := strings.Repeat("a", booktext.MaxJournalBytes+1)
 	_, err := ValidatePath("journals/2026-04/huge.md", []byte(body), "", 0)
 	var ve *Error
 	if !errors.As(err, &ve) {
@@ -262,7 +264,7 @@ lines:
 		}
 		var fields []string
 		for _, iss := range ve.Issues {
-			if iss.MsgCode != book.MsgLineNegative || !iss.IsError() {
+			if iss.MsgCode != bookmsg.LineNegative || !iss.IsError() {
 				t.Errorf("%s: unexpected issue %+v", status, iss)
 			}
 			fields = append(fields, iss.Field)
@@ -456,14 +458,14 @@ func TestValidateJournal_DateWarningsReadTheBooksToday(t *testing.T) {
 	freezeNow(t, time.Date(2026, 12, 20, 23, 0, 0, 0, time.UTC))
 	cases := []struct {
 		date, region string
-		want         book.MsgCode // "" for no date warning
+		want         bookmsg.Code // "" for no date warning
 		today        string
 	}{
 		{"2026-12-21", "JP", "", ""},
-		{"2026-12-22", "JP", book.MsgJournalDateFuture, "2026-12-21"},
-		{"2026-12-21", "", book.MsgJournalDateFuture, "2026-12-20"},
+		{"2026-12-22", "JP", bookmsg.JournalDateFuture, "2026-12-21"},
+		{"2026-12-21", "", bookmsg.JournalDateFuture, "2026-12-20"},
 		// 91 days before the Tokyo date, 90 before the UTC one.
-		{"2026-09-21", "JP", book.MsgJournalDatePast, "2026-12-21"},
+		{"2026-09-21", "JP", bookmsg.JournalDatePast, "2026-12-21"},
 		{"2026-09-21", "", "", ""},
 	}
 	for _, c := range cases {
@@ -640,7 +642,7 @@ func TestUnlinkedRawWarnings(t *testing.T) {
 	got := UnlinkedRawWarnings(&j)
 	var paths []string
 	for _, w := range got {
-		if w.MsgCode != book.MsgJournalUnlinkedRaw || !strings.Contains(w.Message, "attachments") {
+		if w.MsgCode != bookmsg.JournalUnlinkedRaw || !strings.Contains(w.Message, "attachments") {
 			t.Fatalf("issue = %+v", w)
 		}
 		paths = append(paths, fmt.Sprint(w.Args["path"]))
@@ -667,7 +669,7 @@ func TestUnlinkedRawWarnings(t *testing.T) {
 func TestOpenTodoWarnings(t *testing.T) {
 	j := book.Journal{Body: "Note.\n\n- [ ] Receipt still to come\n- [x] Asked\n- [ ] Run iris validate\n"}
 	got := OpenTodoWarnings(&j)
-	if len(got) != 2 || got[0].MsgCode != book.MsgJournalOpenTodo || got[0].Severity != SeverityWarning || got[1].Args["todo"] != "Run iris validate" || !strings.Contains(got[0].Message, "Receipt still to come") {
+	if len(got) != 2 || got[0].MsgCode != bookmsg.JournalOpenTodo || got[0].Severity != SeverityWarning || got[1].Args["todo"] != "Run iris validate" || !strings.Contains(got[0].Message, "Receipt still to come") {
 		t.Fatalf("issues = %+v", got)
 	}
 	if got := OpenTodoWarnings(&book.Journal{Body: "- [x] all done"}); len(got) != 0 {

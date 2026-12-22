@@ -10,6 +10,7 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 const fifoOpening = `opening_inventory:
@@ -37,7 +38,7 @@ fiscal_year: 2026
 fiscal_start_month: 1
 units: [{symbol: FUND-A, scale: 0}]
 ` + policy + opening
-	d, err := book.ParseDocument(book.FileBook, []byte(config))
+	d, err := booktext.ParseDocument(book.FileBook, []byte(config))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ lines:
 ---
 `,
 	} {
-		d, err := book.ParseDocument(path, []byte(text))
+		d, err := booktext.ParseDocument(path, []byte(text))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +202,7 @@ func TestOpeningEstimatesFromAcquisitionCost(t *testing.T) {
 // for both.
 func TestOpeningJournalsAddUp(t *testing.T) {
 	in := rolledOverInput(t, gainPolicy, fifoOpening)
-	d, err := book.ParseDocument("journals/2026-01/0001-more.md", []byte(fmt.Sprintf(`---
+	d, err := booktext.ParseDocument("journals/2026-01/0001-more.md", []byte(fmt.Sprintf(`---
 schema_version: 1
 date: 2026-01-01
 status: posted
