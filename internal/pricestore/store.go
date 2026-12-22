@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/irisbooks/iris/clock"
 	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/internal/userconfig"
 	"github.com/irisbooks/iris/jsonx"
@@ -285,7 +286,7 @@ func (s *Store) Append(o Observation) error {
 			return err
 		}
 		if o.RecordedAt.IsZero() {
-			o.RecordedAt = time.Now().UTC()
+			o.RecordedAt = clock.Now()
 		}
 		if o.Origin == "" {
 			o.Origin = OriginLocal
@@ -443,7 +444,7 @@ func (s *Store) ResolveAll(choices []Resolution) error {
 			case "server":
 				o.Origin, o.AckEditID = originDiscard, o.EditID
 			case "local":
-				o.BaseRevision, o.Legacy, o.RecordedAt = r.Revision, false, time.Now().UTC()
+				o.BaseRevision, o.Legacy, o.RecordedAt = r.Revision, false, clock.Now()
 				o.EditID, err = newEditID()
 				if err != nil {
 					return err

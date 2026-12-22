@@ -37,7 +37,7 @@ const futureYearBuffer = 1
 // journal. Pass a function that stats the local file system (CLI) or `nil` to
 // skip the check.
 //
-// now is injected for tests; production callers pass time.Now().
+// now is the book's today (book.Today).
 func OfflineJournalChecks(
 	payload *validate.ParsedPayload,
 	rawAttachmentExists func(rawPath string) bool,

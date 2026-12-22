@@ -280,10 +280,11 @@ func CashFlowFromEntries(entries []CashFlowEntry, carried int64, chart []book.Ac
 // dated on or before to; chart marks the cash accounts and places the
 // rest.
 func CashFlow(journals []book.Journal, chart []book.Account, from, to time.Time, mode ...ReportMode) CashFlowStatement {
+	requireEnd("a cash flow statement", to)
 	x := newCashFlowIndex(chart, book.UniversalLayout())
 	var entries []CashFlowEntry
 	for _, j := range journals {
-		if !includeInReports(j.Status, mode...) || (!to.IsZero() && j.Date.After(to)) {
+		if !includeInReports(j.Status, mode...) || j.Date.After(to) {
 			continue
 		}
 		touches := false

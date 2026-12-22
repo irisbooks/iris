@@ -170,8 +170,7 @@ func LedgerFromRows(account string, from, to time.Time, carried Carried, rows []
 
 // AccountLedger builds the ledger for account (and the accounts beneath it,
 // InLedger) over the journals included in the report mode and dated in
-// [from, to]; zero from lists from the start, and zero to means now
-// (EffectiveAsOf: a ledger ends at a stock figure). Postings before from
+// [from, to]; a zero from lists from the first entry. Postings before from
 // count toward the balance and the 累計 but aren't listed. A
 // carried book's opening-balances entry is its first entry, so a ledger
 // from the start shows it as the first row with 前期繰越 as its 相手勘定, the
@@ -179,7 +178,7 @@ func LedgerFromRows(account string, from, to time.Time, carried Carried, rows []
 // journal's lines in their order, so output is stable across filesystem
 // walk order.
 func AccountLedger(journals []book.Journal, account string, from, to time.Time, mode ...ReportMode) Ledger {
-	to = EffectiveAsOf(to)
+	requireEnd("a ledger", to)
 	carried, listed := SplitCarriedIn(accountPostings(journals, account, to, mode...), from)
 	return LedgerFromRows(account, from, to, carried, LedgerRows(carried.Net, listed))
 }
@@ -188,9 +187,7 @@ func AccountLedger(journals []book.Journal, account string, from, to time.Time, 
 // totals per posted account plus a native-signed Net and the account Type,
 // with a balanced flag. Rows follow the chart's order (ChartOrder) and
 // carry its codes. chart is the chart's accounts as listed and may be nil.
-// Zero asOf resolves to now (EffectiveAsOf).
 func TrialBalanceReport(journals []book.Journal, chart []book.Account, asOf time.Time, mode ...ReportMode) TBStatement {
-	asOf = EffectiveAsOf(asOf)
 	rows := TrialBalance(journals, asOf, mode...)
 	OrderBalances(rows, chart)
 	types := ChartTypes(chart)
@@ -209,11 +206,13 @@ func TrialBalanceReport(journals []book.Journal, chart []book.Account, asOf time
 }
 
 // ProfitAndLoss aggregates posted income and expense accounts over the
-// inclusive date range [from, to]. Zero bounds are unbounded. Rows follow
+// inclusive date range [from, to]; a zero from means from the first entry.
+// Rows follow
 // the chart's order and carry its codes. chart is the chart's accounts as
 // listed and may be nil — accounts then classify by path prefix alone
 // (ClassifyByPrefix).
 func ProfitAndLoss(journals []book.Journal, chart []book.Account, from, to time.Time, mode ...ReportMode) PLStatement {
+	requireEnd("a profit and loss statement", to)
 	agg := aggregate(journals, from, to, mode...)
 	types := ChartTypes(chart)
 	// Initialize to empty (non-nil) slices so the JSON contract is always
@@ -222,9 +221,7 @@ func ProfitAndLoss(journals []book.Journal, chart []book.Account, from, to time.
 	if !from.IsZero() {
 		pl.From = from.Format("2006-01-02")
 	}
-	if !to.IsZero() {
-		pl.To = to.Format("2006-01-02")
-	}
+	pl.To = to.Format("2006-01-02")
 	for _, acct := range sortedAccounts(agg) {
 		b := agg[acct]
 		switch Classify(acct, types) {
@@ -258,11 +255,10 @@ func ProfitAndLoss(journals []book.Journal, chart []book.Account, from, to time.
 // current earnings. A book covers one fiscal year and its opening
 // balances entry carries balance-sheet accounts only (prior earnings are
 // already in its equity lines), so CurrentEarnings is the year's own net
-// income. Zero asOf resolves to now (EffectiveAsOf). Rows follow the
-// chart's order and carry its codes. chart is the chart's accounts as
+// income. Rows follow the chart's order and carry its codes. chart is the chart's accounts as
 // listed and may be nil (prefix classification).
 func BalanceSheet(journals []book.Journal, chart []book.Account, asOf time.Time, mode ...ReportMode) BSStatement {
-	asOf = EffectiveAsOf(asOf)
+	requireEnd("a balance sheet", asOf)
 	agg := aggregate(journals, time.Time{}, asOf, mode...)
 	types := ChartTypes(chart)
 	bs := BSStatement{Assets: []Balance{}, Liabilities: []Balance{}, Equity: []Balance{}}
@@ -311,7 +307,7 @@ func BalanceSheet(journals []book.Journal, chart []book.Account, asOf time.Time,
 }
 
 // aggregate sums raw debit/credit per account over posted journals in the
-// inclusive date range [from, to] (zero bounds unbounded).
+// inclusive date range [from, to] (a zero from means from the first entry).
 func aggregate(journals []book.Journal, from, to time.Time, mode ...ReportMode) map[string]*Balance {
 	agg := make(map[string]*Balance)
 	for _, j := range journals {
@@ -396,8 +392,9 @@ type PeriodAmounts struct {
 func CarriedIn(beforeFrom, openingEntry bool) bool { return beforeFrom || openingEntry }
 
 // PeriodTrialBalance builds the trial balance over [from, to] from posted
-// journals. chart is the chart's accounts as listed and may be nil.
+// journals; a zero from means from the first entry. chart is the chart's accounts as listed and may be nil.
 func PeriodTrialBalance(journals []book.Journal, chart []book.Account, from, to time.Time, mode ...ReportMode) PeriodTBStatement {
+	requireEnd("a period trial balance", to)
 	var amounts []PeriodAmounts
 	index := map[string]int{}
 	for _, j := range journals {

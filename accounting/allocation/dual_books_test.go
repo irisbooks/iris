@@ -270,8 +270,8 @@ func TestDualBookControlsCatchBalancedCashLossAndDoubleCounting(t *testing.T) {
 						t.Fatal("income misclassification control should preserve bank balances", result)
 					}
 				}
-				p := accounting.ProfitAndLoss(personal.journals, personal.accounts, time.Time{}, time.Time{})
-				b := accounting.ProfitAndLoss(business.journals, business.accounts, time.Time{}, time.Time{})
+				p := accounting.ProfitAndLoss(personal.journals, personal.accounts, time.Time{}, fixtureDate("2026-12-31"))
+				b := accounting.ProfitAndLoss(business.journals, business.accounts, time.Time{}, fixtureDate("2026-12-31"))
 				if p.Net+b.Net != -10001 || p.TotalIncome+b.TotalIncome != 2500 || p.TotalExpense+b.TotalExpense != 12501 {
 					t.Fatal("control no longer proves net profit can hide double counting", p, b)
 				}

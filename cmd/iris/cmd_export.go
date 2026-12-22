@@ -76,8 +76,9 @@ func cmdExport(e *env, args []string) int {
 		return 1
 	}
 
+	today := book.Today(cfg.Region)
 	if *out == "" {
-		*out = fmt.Sprintf("./%s-export-%s", cfg.BookID, time.Now().Format("2006-01-02"))
+		*out = fmt.Sprintf("./%s-export-%s", cfg.BookID, today.Format("2006-01-02"))
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		fmt.Fprintf(e.Err, "iris export: create out dir: %v\n", err)
@@ -86,7 +87,7 @@ func cmdExport(e *env, args []string) int {
 
 	// The window every report lens covers by default: the book's fiscal
 	// year up to today, or the whole year once it is over.
-	window := defaultWindow(cfg.FiscalYear, cfg.FiscalStartMonth, book.Today(cfg.Region))
+	window := defaultWindow(cfg.FiscalYear, cfg.FiscalStartMonth, today)
 	var asOf time.Time
 	if *asOfStr != "" {
 		t, err := time.Parse("2006-01-02", *asOfStr)
@@ -128,7 +129,7 @@ func cmdExport(e *env, args []string) int {
 	}
 
 	// per-account ledger-<slug>.csv
-	ledgerFiles, err := export.WriteAllLedgers(*out, journals, cfg.Language, cfg.Scale)
+	ledgerFiles, err := export.WriteAllLedgers(*out, journals, asOf, cfg.Language, cfg.Scale)
 	if err != nil {
 		fmt.Fprintf(e.Err, "iris export: ledgers: %v\n", err)
 		return 1

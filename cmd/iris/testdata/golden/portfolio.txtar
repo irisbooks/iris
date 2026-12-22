@@ -1,22 +1,24 @@
 # Several books under one folder, valued together: the folder's recorded
 # prices, net worth on a date and over months, and the facts analytics
-# exports. Every command names its dates; IRIS_NOW fixes the moment the
-# export is made.
+# exports. Every command names its dates; IRIS_NOW fixes the moment a price
+# is recorded and the export is made.
 
-env IRIS_NOW=2027-01-05T09:00:00Z
-
-# Recording a price prints what was recorded. It goes to a folder of its
-# own: the record also notes when it was made, which IRIS_NOW doesn't fix
-# yet, so the folder the rest of this file reads keeps a history written
-# below.
-mkdir added
-exits 0 iris price add --books-dir added --unit FUND --price 120.00 --currency USD --date 2026-06-30 --source manual --json
+# Recording a price prints what was recorded, and notes when.
+env IRIS_NOW=2027-01-02T10:00:00Z
+exits 0 iris price add --books-dir books --unit FUND --price 120.00 --currency USD --date 2026-06-30 --source manual --json
 cmp stdout want/price-add.json
-exists added/.irisbooks/prices/2026.jsonl
+env IRIS_NOW=2027-01-02T10:00:01Z
+exits 0 iris price add --books-dir books --unit FUND --price 150.00 --currency USD --date 2026-12-31 --source manual --json
+env IRIS_NOW=2027-01-02T10:00:02Z
+exits 0 iris price add --books-dir books --unit JPY --price 0.0065 --currency USD --date 2026-12-31 --source manual --json
 
+# The history is what was recorded.
+env IRIS_NOW=2027-01-05T09:00:00Z
 exits 0 iris price list --books-dir books --currency USD --json
+maskids
 cmp stdout want/price-list.json
 exits 0 iris price list --books-dir books --unit FUND --year 2026 --json
+maskids
 cmp stdout want/price-list-fund.json
 
 exits 0 iris networth --books-dir books --currency USD --as-of 2026-12-31 --json
@@ -31,7 +33,7 @@ cmp stdout want/analytics.json
 exists facts
 
 # A usage mistake is exit 2.
-exits 2 iris price add --books-dir added --unit FUND --json
+exits 2 iris price add --books-dir books --unit FUND --json
 -- books/household/config/book.yaml --
 schema_version: 1
 book_id: lb_golden00000000000000000002
@@ -135,10 +137,6 @@ lines:
   - {account: Assets:Bank, credit: 80000}
 ---
 September rent.
--- books/.irisbooks/prices/2026.jsonl --
-{"unit":"FUND","currency":"USD","date":"2026-06-30","valueMicro":120000000,"source":"manual","origin":"local","recordedAt":"2027-01-02T10:00:00Z","editId":"502109e2162cb89ac4b88adf576f9c31"}
-{"unit":"FUND","currency":"USD","date":"2026-12-31","valueMicro":150000000,"source":"manual","origin":"local","recordedAt":"2027-01-02T10:00:01Z","editId":"8759f946650b6e0597bd3cf36b7ec17f"}
-{"unit":"JPY","currency":"USD","date":"2026-12-31","valueMicro":6500,"source":"manual","origin":"local","recordedAt":"2027-01-02T10:00:02Z","editId":"5c288ccb6583783a7538aa9bcc0f309f"}
 -- want/price-add.json --
 {
   "currency": "USD",
@@ -153,7 +151,7 @@ September rent.
   {
     "currency": "USD",
     "date": "2026-06-30",
-    "editId": "502109e2162cb89ac4b88adf576f9c31",
+    "editId": "(random)",
     "level": "folder",
     "origin": "local",
     "price": "120",
@@ -164,7 +162,7 @@ September rent.
   {
     "currency": "USD",
     "date": "2026-12-31",
-    "editId": "8759f946650b6e0597bd3cf36b7ec17f",
+    "editId": "(random)",
     "level": "folder",
     "origin": "local",
     "price": "150",
@@ -175,7 +173,7 @@ September rent.
   {
     "currency": "USD",
     "date": "2026-12-31",
-    "editId": "5c288ccb6583783a7538aa9bcc0f309f",
+    "editId": "(random)",
     "level": "folder",
     "origin": "local",
     "price": "0.0065",
@@ -189,7 +187,7 @@ September rent.
   {
     "currency": "USD",
     "date": "2026-06-30",
-    "editId": "502109e2162cb89ac4b88adf576f9c31",
+    "editId": "(random)",
     "level": "folder",
     "origin": "local",
     "price": "120",
@@ -200,7 +198,7 @@ September rent.
   {
     "currency": "USD",
     "date": "2026-12-31",
-    "editId": "8759f946650b6e0597bd3cf36b7ec17f",
+    "editId": "(random)",
     "level": "folder",
     "origin": "local",
     "price": "150",

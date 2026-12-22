@@ -38,7 +38,7 @@ func TestSumBy_GroupByAccount(t *testing.T) {
 			book.JournalLine{Account: "資産:普通預金", Credit: 2200},
 		),
 	}
-	st := SumBy(journals, []string{"account"}, time.Time{}, time.Time{})
+	st := SumBy(journals, []string{"account"}, time.Time{}, mustTime(t, "2026-12-31"))
 	if len(st.Rows) != 2 {
 		t.Fatalf("rows = %d, want 2", len(st.Rows))
 	}
@@ -70,7 +70,7 @@ func TestSumBy_DottedTaxKeys(t *testing.T) {
 			book.JournalLine{Account: "資産:売掛金", Debit: 65800},
 		),
 	}
-	st := SumBy(journals, []string{"tax.category", "tax.rate"}, time.Time{}, time.Time{})
+	st := SumBy(journals, []string{"tax.category", "tax.rate"}, time.Time{}, mustTime(t, "2026-12-31"))
 	if len(st.Rows) != 3 {
 		t.Fatalf("rows = %d, want 3 (two rate buckets + the untagged bucket): %+v", len(st.Rows), st.Rows)
 	}
@@ -94,7 +94,7 @@ func TestSumBy_PostedOnly(t *testing.T) {
 		sumJournal("2026-04-11", book.StatusDraft, "",
 			book.JournalLine{Account: "費用:会議費", Debit: 999}),
 	}
-	st := SumBy(journals, []string{"account"}, time.Time{}, time.Time{})
+	st := SumBy(journals, []string{"account"}, time.Time{}, mustTime(t, "2026-12-31"))
 	if st.TotalDebit != 500 || st.TotalLines != 1 {
 		t.Fatalf("draft journal leaked into sum: %+v", st)
 	}
@@ -127,7 +127,7 @@ func TestSumBy_MonthAndPayeeKeys(t *testing.T) {
 		sumJournal("2026-05-10", book.StatusPosted, "ACME",
 			book.JournalLine{Account: "費用:会議費", Debit: 400}),
 	}
-	st := SumBy(journals, []string{"month", "payee"}, time.Time{}, time.Time{})
+	st := SumBy(journals, []string{"month", "payee"}, time.Time{}, mustTime(t, "2026-12-31"))
 	if len(st.Rows) != 2 {
 		t.Fatalf("rows = %d, want 2", len(st.Rows))
 	}
@@ -144,7 +144,7 @@ func TestSumBy_UniversalNameWinsOverExtra(t *testing.T) {
 		sumJournal("2026-04-10", book.StatusPosted, "",
 			book.JournalLine{Account: "real", Debit: 1, Extra: map[string]any{"account": "shadow"}}),
 	}
-	st := SumBy(journals, []string{"account"}, time.Time{}, time.Time{})
+	st := SumBy(journals, []string{"account"}, time.Time{}, mustTime(t, "2026-12-31"))
 	if st.Rows[0].Keys[0] != "real" {
 		t.Fatalf("Extra shadowed the universal account key: %+v", st.Rows[0])
 	}

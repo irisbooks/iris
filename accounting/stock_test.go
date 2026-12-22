@@ -119,23 +119,46 @@ func TestAccountBalance_ZeroFromIsAsOfBalance(t *testing.T) {
 	}
 }
 
-// TestStockReportsExcludeFutureEntries pins EffectiveAsOf: a zero
-// cutoff means now, never "no cutoff", so an entry dated after today
-// stays out of every stock figure stated without a date.
-func TestStockReportsExcludeFutureEntries(t *testing.T) {
+// A statement ends on the day it is asked for: an entry dated after it stays
+// out. Without a day no builder answers, for today or for all time.
+func TestStatementsNeedTheirLastDay(t *testing.T) {
 	js := withFutureEntry(oneYearBook())
+	end := mustTime(t, "2026-12-31")
 
-	if got := balanceFor(t, TrialBalance(js, time.Time{}), "Assets:Bank").Signed(); got != 2000 {
+	if got := balanceFor(t, TrialBalance(js, end), "Assets:Bank").Signed(); got != 2000 {
 		t.Errorf("trial balance bank = %d; want 2000 (future entry excluded)", got)
 	}
-	bs := BalanceSheet(js, nil, time.Time{})
+	bs := BalanceSheet(js, nil, end)
 	if bs.TotalAssets != 2000 || bs.CurrentEarnings != 500 {
 		t.Errorf("balance sheet assets=%d earnings=%d; want 2000/500", bs.TotalAssets, bs.CurrentEarnings)
 	}
-	if led := AccountLedger(js, "Assets:Bank", time.Time{}, time.Time{}); len(led.Entries) != 3 || led.ClosingBalance != 2000 {
+	if led := AccountLedger(js, "Assets:Bank", time.Time{}, end); len(led.Entries) != 3 || led.ClosingBalance != 2000 {
 		t.Errorf("bank ledger = %d entries, balance %d; want 3, 2000", len(led.Entries), led.ClosingBalance)
 	}
-	if b := AccountBalance(js, "Assets:Bank", time.Time{}, time.Time{}); b.Signed() != 2000 {
+	if b := AccountBalance(js, "Assets:Bank", time.Time{}, end); b.Signed() != 2000 {
 		t.Errorf("account balance = %d; want 2000", b.Signed())
+	}
+
+	var none time.Time
+	for name, build := range map[string]func(){
+		"TrialBalance":       func() { TrialBalance(js, none) },
+		"TrialBalanceReport": func() { TrialBalanceReport(js, nil, none) },
+		"BalanceSheet":       func() { BalanceSheet(js, nil, none) },
+		"AccountBalance":     func() { AccountBalance(js, "Assets:Bank", none, none) },
+		"AccountLedger":      func() { AccountLedger(js, "Assets:Bank", none, none) },
+		"ProfitAndLoss":      func() { ProfitAndLoss(js, nil, none, none) },
+		"PeriodTrialBalance": func() { PeriodTrialBalance(js, nil, none, none) },
+		"CashFlow":           func() { CashFlow(js, nil, none, none) },
+		"MonthlyTrend":       func() { MonthlyTrend(js, nil, none, none) },
+		"SumBy":              func() { SumBy(js, []string{"account"}, none, none) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s answered without its last day", name)
+				}
+			}()
+			build()
+		}()
 	}
 }

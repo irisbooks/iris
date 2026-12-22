@@ -8,15 +8,14 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/clock"
 )
 
-// freezeNow pins nowFn for the test's lifetime so the warning timing
+// freezeNow fixes the clock for the test's lifetime so the warning timing
 // (past/future date) is deterministic regardless of when the suite runs.
 func freezeNow(t *testing.T, at time.Time) {
 	t.Helper()
-	prev := nowFn
-	nowFn = func() time.Time { return at }
-	t.Cleanup(func() { nowFn = prev })
+	t.Cleanup(clock.Freeze(at))
 }
 
 // canonicalNow is the assumed "today" for tests using the canonical
