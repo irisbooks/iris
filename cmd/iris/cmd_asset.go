@@ -104,8 +104,7 @@ func cmdAssetDepreciate(e *env, args []string) int {
 		var err error
 		periodStart, err = time.Parse("2006-01", *monthStr)
 		if err != nil {
-			fmt.Fprintf(e.Err, "iris asset depreciate: invalid --month %q (expected YYYY-MM): %v\n", *monthStr, err)
-			return 2
+			return failed(e, "iris asset depreciate", usagef("invalid --month %q (expected YYYY-MM): %w", *monthStr, err))
 		}
 	}
 	if fs.NArg() > 1 {
@@ -120,41 +119,31 @@ func cmdAssetDepreciate(e *env, args []string) int {
 	if rc != 0 {
 		return rc
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris asset depreciate: %v\n", &book.NotBookError{Path: bookPath})
-		return 1
-	}
 	unlock, err := booksync.Lock(bookPath)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris asset depreciate: %v\n", err)
-		return 1
+		return failed(e, "iris asset depreciate", err)
 	}
 	defer unlock()
 	if err := book.EnsureWritable(bookPath); err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, "iris asset depreciate", err)
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris asset depreciate: load book: %v\n", err)
-		return 1
+		return failed(e, "iris asset depreciate", fmt.Errorf("load book: %w", err))
 	}
 	fy, _, _ := bookYearRange(cfg)
 	if !annual {
 		fy = book.FiscalYearForDate(periodStart, cfg.FiscalStartMonth)
 	}
 	if fy < 1 || fy > 9998 || (cfg.FiscalYear != 0 && fy != cfg.FiscalYear) {
-		fmt.Fprintf(e.Err, "iris asset depreciate: requested FY %d is outside this book's FY %d; use the matching year's book\n", fy, cfg.FiscalYear)
-		return 1
+		return failed(e, "iris asset depreciate", fmt.Errorf("requested FY %d is outside this book's FY %d; use the matching year's book", fy, cfg.FiscalYear))
 	}
 	if edition.closedFYsLocked(bookPath)[fy] {
-		fmt.Fprintf(e.Err, "iris asset depreciate: FY %d is sealed; reopen it before writing proposals\n", fy)
-		return 1
+		return failed(e, "iris asset depreciate", fmt.Errorf("FY %d is sealed; reopen it before writing proposals", fy))
 	}
 	assets, err := loadAllAssets(bookPath)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris asset depreciate: load assets: %v\n", err)
-		return 1
+		return failed(e, "iris asset depreciate", fmt.Errorf("load assets: %w", err))
 	}
 	res := assetDepreciationResult{Cadence: "monthly", FiscalYear: fy, Currency: cfg.Currency, Applied: *apply,
 		Proposals: []assetDepreciationEntry{}, Skipped: []assetDepreciationEntry{}, Failed: []assetDepreciationFailure{}}
@@ -588,14 +577,9 @@ func cmdAssetSchedule(e *env, args []string) int {
 	if rc != 0 {
 		return rc
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris asset schedule: %v\n", &book.NotBookError{Path: bookPath})
-		return 1
-	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris asset schedule: load book: %v\n", err)
-		return 1
+		return failed(e, "iris asset schedule", fmt.Errorf("load book: %w", err))
 	}
 	if *asJSON {
 		book.PrintArchiveBanner(e.Err, cfg)
@@ -604,8 +588,7 @@ func cmdAssetSchedule(e *env, args []string) int {
 	}
 	assets, err := loadAllAssets(bookPath)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris asset schedule: load assets: %v\n", err)
-		return 1
+		return failed(e, "iris asset schedule", fmt.Errorf("load assets: %w", err))
 	}
 	year, fyStart, fyEnd := bookYearRange(cfg)
 	result := assetScheduleResult{FiscalYear: year, PeriodStart: fyStart.Format("2006-01-02"), AsOf: fyEnd.AddDate(0, 0, -1).Format("2006-01-02"), Currency: cfg.Currency, Assets: []scheduleRow{}}
@@ -620,8 +603,7 @@ func cmdAssetSchedule(e *env, args []string) int {
 
 	rows, err := buildScheduleRows(bookPath, cfg, assets, fyStart, fyEnd)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris asset schedule: %v\n", err)
-		return 1
+		return failed(e, "iris asset schedule", err)
 	}
 	if *asJSON {
 		result.Assets = rows

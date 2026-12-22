@@ -29,6 +29,9 @@ func cmdOverlayInstall(e *env, args []string) int {
 	if err := parseBookFlags(e, flags, args, 0); err != nil {
 		return flagExitCode(err)
 	}
+	if err := checkPins(pins...); err != nil {
+		return failed(e, cmd, err)
+	}
 	root, cfg, code := openBookConfig(e, cmd, firstArg(flags))
 	if code != 0 {
 		return code
@@ -40,19 +43,27 @@ func cmdOverlayInstall(e *env, args []string) int {
 	for _, pin := range pins {
 		snap, err := distributionSnapshot(pin)
 		if err != nil {
-			fmt.Fprintln(e.Err, err)
-			return 1
+			return failed(e, cmd, err)
 		}
 		snaps = append(snaps, snap)
 	}
 	if err := installOverlaySnapshots(root, snaps); err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	for _, snap := range snaps {
 		fmt.Fprintf(e.Out, "Copied %s to Book (%s). Selection unchanged.\n", snap.Pin, snap.SHA256)
 	}
 	return 0
+}
+
+// checkPins refuses a package version that isn't written id@version.
+func checkPins(pins ...string) error {
+	for _, pin := range pins {
+		if !overlay.ValidPin(pin) {
+			return usagef("%q is not a package version (want id@version)", pin)
+		}
+	}
+	return nil
 }
 
 func cmdOverlaySelect(e *env, args []string) int {
@@ -75,8 +86,10 @@ func cmdOverlaySelect(e *env, args []string) int {
 		return flagExitCode(err)
 	}
 	if (*off && len(pins) != 0) || (!*off && len(pins) == 0) || flags.NArg() > 1 {
-		fmt.Fprintln(e.Err, "select requires --pin entries or --off and at most one book path")
-		return 2
+		return failed(e, cmd, usagef("select requires --pin entries or --off and at most one book path"))
+	}
+	if err := checkPins(pins...); err != nil {
+		return failed(e, cmd, err)
 	}
 	root, _, code := openBookConfig(e, cmd, firstArg(flags))
 	if code != 0 {
@@ -99,8 +112,7 @@ func cmdOverlaySelect(e *env, args []string) int {
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	if !preview.CanApply {
 		return 1

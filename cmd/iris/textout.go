@@ -43,8 +43,7 @@ func emitOutput(e *env, v any, scope amountjson.Scope, asJSON bool, opts textOpt
 		err = writeTextResult(e.Out, raw, v, opts)
 	}
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris: render text: %v\n", err)
-		return 1
+		return failed(e, "iris", fmt.Errorf("render text: %w", err))
 	}
 	return 0
 }

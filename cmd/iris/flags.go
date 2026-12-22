@@ -119,13 +119,6 @@ func addJSONFlag(fs *flag.FlagSet) *bool {
 	return fs.Bool("json", false, "Print the result as JSON instead of text")
 }
 
-func flagExitCode(err error) int {
-	if err == flag.ErrHelp {
-		return 0
-	}
-	return 2
-}
-
 // parseBookFlags preserves the positional book path while offering an explicit,
 // unambiguous selector. resourceArgs is the number of positional record selectors.
 func parseBookFlags(e *env, fs *flag.FlagSet, args []string, resourceArgs int) error {

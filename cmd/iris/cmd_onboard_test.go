@@ -146,8 +146,8 @@ func TestOnboard_RemovesCodexRegistration(t *testing.T) {
 func TestOnboard_RejectsNonBook(t *testing.T) {
 	isolateOnboardEnv(t)
 	dir := t.TempDir() // not a book
-	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", dir}) }); code != 1 {
-		t.Errorf("onboard on non-book exit = %d; want 1", code)
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", dir}) }); code != 2 {
+		t.Errorf("onboard on non-book exit = %d; want 2", code)
 	}
 }
 

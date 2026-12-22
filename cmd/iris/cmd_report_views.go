@@ -47,8 +47,7 @@ func loadSelectedReportContext(e *env, cmd, arg string, selection reportSelectio
 	}
 	rc, err := buildReportContext(root, selection, e.Err)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return nil, 1
+		return nil, failed(e, cmd, err)
 	}
 	return rc, 0
 }
@@ -151,13 +150,11 @@ func (rc *reportCtx) emit(e *env, statement any) int {
 	// write them ("1234.56"); currencyScale is how many places the book uses.
 	data, err := amountjson.Marshal(statement, amountjson.At(rc.scale))
 	if err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, "iris report", err)
 	}
 	var response map[string]any
 	if err := jsonv2.Unmarshal(data, &response, jsonx.ExactNumbers); err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, "iris report", err)
 	}
 	response["currency"] = rc.currency
 	response["currencyScale"] = rc.scale

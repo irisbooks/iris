@@ -230,7 +230,7 @@ func cmdAutocompleteAt(e *env, args []string, pinnedRoot string) int {
 		flags.Usage()
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintln(e.Err, command+":", err); return 1 }
+	fail := func(err error) int { return failed(e, command, err) }
 	root, code := resolveBookPath(command, *rootFlag, e.Err)
 	if code != 0 {
 		return code
@@ -241,7 +241,7 @@ func cmdAutocompleteAt(e *env, args []string, pinnedRoot string) int {
 	}
 	rel := filepath.ToSlash(filepath.Clean(flags.Arg(0)))
 	if filepath.IsAbs(rel) || !strings.HasPrefix(rel, book.DirJournals+"/") || !strings.HasSuffix(rel, ".md") {
-		return fail(fmt.Errorf("journal must be a book-relative journals/*.md path"))
+		return fail(usagef("journal must be a book-relative journals/*.md path"))
 	}
 	if err := checkBookSymlinks(root); err != nil {
 		return fail(err)

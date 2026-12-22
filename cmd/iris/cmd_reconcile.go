@@ -37,8 +37,7 @@ func cmdReconcile(e *env, args []string) int {
 	}
 	result, err := reconciliation.ReadBook(root)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris reconcile: %v\n", err)
-		return 1
+		return failed(e, "iris reconcile", err)
 	}
 	if code := emitOutput(e, result, nil, *asJSON, textOptions{}); code != 0 {
 		return code

@@ -41,10 +41,10 @@ func cmdAnalyticsExport(e *env, args []string) int {
 		}
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintf(e.Err, "iris analytics export: %v\n", err); return 1 }
+	fail := func(err error) int { return failed(e, "iris analytics export", err) }
 	paths := fs.Args()
 	if *output == "" || (*parent == "") == (len(paths) == 0) {
-		return fail(fmt.Errorf("provide --out and either --books-dir or explicit folders"))
+		return fail(usagef("provide --out and either --books-dir or explicit folders"))
 	}
 	if *parent != "" {
 		entries, err := os.ReadDir(*parent)
@@ -59,7 +59,7 @@ func cmdAnalyticsExport(e *env, args []string) int {
 		}
 	}
 	if len(paths) == 0 {
-		return fail(fmt.Errorf("no books found"))
+		return fail(usagef("no books found"))
 	}
 	settings, err := effectiveSettings(*parent)
 	if err != nil {
@@ -81,14 +81,14 @@ func cmdAnalyticsExport(e *env, args []string) int {
 		in.Scale = in.Books[0].Config.Scale
 		for _, b := range in.Books {
 			if b.Config.Currency != in.Currency || b.Config.Scale != in.Scale {
-				return fail(fmt.Errorf("mixed book currencies/scales require --currency"))
+				return fail(usagef("mixed book currencies/scales require --currency"))
 			}
 		}
 	} else {
 		var ok bool
 		in.Scale, ok = book.DefaultScale(in.Currency)
 		if !ok {
-			return fail(fmt.Errorf("unknown reporting currency %s", in.Currency))
+			return fail(usagef("unknown reporting currency %s", in.Currency))
 		}
 	}
 	prices, conflicts, err := reportPricesFor(*parent)

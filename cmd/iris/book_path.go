@@ -22,26 +22,26 @@ import (
 //     On success the resolved absolute path is printed to announce so
 //     the user can confirm which book the command is operating on.
 //   - arg != ""  → return as-is, no walk-up. Explicit beats inferred:
-//     a user who typed a path means *that* path, even if it isn't a
-//     book (caller validates with book.IsBook and prints its own
-//     error).
+//     a user who typed a path means *that* path, and one that isn't a
+//     book is refused.
 //
-// Returns the path to use and the exit code to return on failure. On
-// success the exit code is 0 and callers should ignore it.
+// On failure the message is printed and the second result is the exit code
+// to return; on success it is 0.
 func resolveBookPath(cmdName, arg string, announce io.Writer) (string, int) {
 	if arg != "" {
+		if !book.IsBook(arg) {
+			return "", failed(&env{Err: announce}, cmdName, &book.NotBookError{Path: arg})
+		}
 		return arg, 0
 	}
 	root, err := book.FindBookRoot("")
 	if err != nil {
+		code := failed(&env{Err: announce}, cmdName, err)
 		var nib *book.NotInBookError
 		if errors.As(err, &nib) {
-			fmt.Fprintf(announce, "%s: %s\n", cmdName, err)
 			fmt.Fprintf(announce, "       run inside a book directory, or pass the book path as an argument.\n")
-			return "", 1
 		}
-		fmt.Fprintf(announce, "%s: %v\n", cmdName, err)
-		return "", 1
+		return "", code
 	}
 	fmt.Fprintf(announce, "Book: %s\n", root)
 	return root, 0

@@ -54,12 +54,10 @@ func cmdInit(e *env, args []string) int {
 	}
 	path := fs.Arg(0)
 	if _, _, err := book.ResolveRegionCurrency(*region, *currency); err != nil {
-		fmt.Fprintf(e.Err, "iris init: %v; pass --region (e.g. --region US)\n", err)
-		return 2
+		return failed(e, "iris init", usagef("%v; pass --region (e.g. --region US)", err))
 	}
 	if *sample && *preset == "personal" {
-		fmt.Fprintln(e.Err, "iris init: demo journals use the business chart; omit --sample for personal setup")
-		return 2
+		return failed(e, "iris init", usagef("demo journals use the business chart; omit --sample for personal setup"))
 	}
 
 	// Refuse to overwrite an existing archive directory. iris init
@@ -68,8 +66,7 @@ func cmdInit(e *env, args []string) int {
 	// silently strip the marker and convert a frozen FY into a live
 	// book, breaking the audit trail. Amendments happen in the live book.
 	if err := book.EnsureWritable(path); err != nil {
-		fmt.Fprintf(e.Err, "iris init: %v\n", err)
-		return 1
+		return failed(e, "iris init", err)
 	}
 
 	// Pin the region overlay embedded in this binary — the lockfile the
@@ -86,8 +83,7 @@ func cmdInit(e *env, args []string) int {
 		ChartVariant:     *chart,
 	}, *sample)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris init: %v\n", err)
-		return 1
+		return failed(e, "iris init", err)
 	}
 
 	// printInitResult surfaces the underlying local handle (.iris/local-id)

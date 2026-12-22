@@ -64,14 +64,9 @@ func openBookOverlay(e *env, cmd, arg string, ask *env) (string, book.Config, *o
 	if code != 0 {
 		return "", book.Config{}, nil, code
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, &book.NotBookError{Path: bookPath})
-		return "", book.Config{}, nil, 1
-	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return "", book.Config{}, nil, 1
+		return "", book.Config{}, nil, failed(e, cmd, err)
 	}
 	ov, warnings := resolveBookOverlay(bookPath, cfg, ask)
 	for _, w := range warnings {
@@ -257,8 +252,7 @@ func cmdOverlayRecipe(e *env, args []string) int {
 		return 2
 	}
 	if *apply && *write == "" {
-		fmt.Fprintln(e.Err, cmd+": --apply requires --out PATH")
-		return 2
+		return failed(e, cmd, usagef("--apply requires --out PATH"))
 	}
 	id := fs.Arg(0)
 	bookArg := ""
@@ -270,20 +264,17 @@ func cmdOverlayRecipe(e *env, args []string) int {
 		return code
 	}
 	if ov == nil || ov.Recipe(id) == nil {
-		fmt.Fprintf(e.Err, "%s: no recipe %q for this book (see `iris status --packages`)\n", cmd, id)
-		return 1
+		return failed(e, cmd, fmt.Errorf("no recipe %q for this book (see `iris status --packages`)", id))
 	}
 	res, err := runBookRecipe(bookPath, cfg, ov, id, sets)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	written := ""
 	if *apply {
 		target, err := recordRecipeResult(bookPath, cfg, *write, res)
 		if err != nil {
-			fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-			return 1
+			return failed(e, cmd, err)
 		}
 		written = target
 	}
@@ -434,8 +425,7 @@ func cmdOverlayTest(e *env, args []string) int {
 	var err error
 	if *dir != "" {
 		if fs.NArg() > 0 {
-			fmt.Fprintf(e.Err, "%s: --dir takes no book-path\n", cmd)
-			return 2
+			return failed(e, cmd, usagef("--dir takes no book-path"))
 		}
 		results, err = overlayDirTestResults(*dir)
 	} else {
@@ -444,14 +434,12 @@ func cmdOverlayTest(e *env, args []string) int {
 			return code
 		}
 		if ov == nil {
-			fmt.Fprintf(e.Err, "%s: no package for region %s\n", cmd, cfg.Region)
-			return 1
+			return failed(e, cmd, fmt.Errorf("no package for region %s", cfg.Region))
 		}
 		results, err = overlayTestResults(bookPath, cfg, ov)
 	}
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	failed := 0
 	for _, r := range results {
@@ -596,8 +584,7 @@ func cmdOverlayGuide(e *env, args []string) int {
 	}
 	g, err := ov.GuideText(flags.Arg(0))
 	if err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	fmt.Fprint(e.Out, g.Content)
 	return 0
@@ -628,8 +615,7 @@ func cmdOverlayExample(e *env, args []string) int {
 	}
 	raw, err := o.ReadTaskExample(fs.Arg(0), fs.Arg(1))
 	if err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, "iris overlay example", err)
 	}
 	fmt.Fprint(e.Out, string(raw))
 	return 0

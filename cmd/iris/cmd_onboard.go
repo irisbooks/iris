@@ -55,16 +55,12 @@ func cmdOnboard(e *env, args []string) int {
 
 	bookPath, code := resolveBookPath(cmd, *bookFlag, e.Err)
 	if code != 0 {
+		fmt.Fprintln(e.Err, "       `iris init` creates a book.")
 		return code
-	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %v — run `iris init` first\n", cmd, &book.NotBookError{Path: bookPath})
-		return 1
 	}
 	bookAbs, err := filepath.Abs(bookPath)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: resolve book path: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, fmt.Errorf("resolve book path: %w", err))
 	}
 
 	out := e.Out
@@ -76,12 +72,10 @@ func cmdOnboard(e *env, args []string) int {
 	if !*dryRun {
 		cfg, _, err := book.LoadConfigForCommand(bookAbs)
 		if err != nil {
-			fmt.Fprintf(e.Err, "%s: load book: %v\n", cmd, err)
-			return 1
+			return failed(e, cmd, fmt.Errorf("load book: %w", err))
 		}
 		if _, err := book.InstallGuides(bookAbs, cfg.Language); err != nil {
-			fmt.Fprintf(e.Err, "%s: install book guides: %v\n", cmd, err)
-			return 1
+			return failed(e, cmd, fmt.Errorf("install book guides: %w", err))
 		}
 	}
 
@@ -116,18 +110,15 @@ func installOnPath(e *env, cmd string, dryRun bool, out io.Writer) int {
 	}
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: locate running binary: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, fmt.Errorf("locate running binary: %w", err))
 	}
 	data, err := os.ReadFile(self)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: read running binary: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, fmt.Errorf("read running binary: %w", err))
 	}
 	st, err := iriscli.Install(iriscli.Bundle{Bytes: data, Label: version})
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: install to PATH: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, fmt.Errorf("install to PATH: %w", err))
 	}
 	fmt.Fprintf(out, "✓ installed iris to %s (added its dir to PATH)\n", st.BinaryPath)
 	return 0

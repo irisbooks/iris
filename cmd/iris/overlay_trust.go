@@ -131,8 +131,7 @@ func cmdOverlayTrust(e *env, args []string) int {
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	dir := book.DirOverlays
 	var merged *overlay.Overlay
@@ -150,15 +149,13 @@ func cmdOverlayTrust(e *env, args []string) int {
 		}
 	} else {
 		if !lifecycle.HasLayer(bookPath) {
-			fmt.Fprintf(e.Err, "%s: this book has no %s/overlay.yaml\n", cmd, book.DirOverlays)
-			return 1
+			return failed(e, cmd, fmt.Errorf("this book has no %s/overlay.yaml", book.DirOverlays))
 		}
 		published, _ := publishedOverlay(bookPath, cfg)
 		merged, err = overlay.LoadBookLayer(os.DirFS(bookPath), book.DirOverlays, published)
 	}
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	describeBookLayer(e.Out, bookPath, merged, dir)
 	if isTrustedOverlay(bookPath, merged.BookSHA) {
@@ -166,8 +163,7 @@ func cmdOverlayTrust(e *env, args []string) int {
 		return 0
 	}
 	if err := recordTrustedOverlay(bookPath, merged.BookSHA); err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	fmt.Fprintf(e.Out, "Trusted: book:%s recorded for this folder on this machine.\n", merged.BookSHA)
 	return 0

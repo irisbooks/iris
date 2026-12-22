@@ -170,8 +170,7 @@ func parseDateFlag(e *env, cmd, name, val string) (time.Time, int) {
 	}
 	t, err := time.Parse("2006-01-02", val)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: invalid %s %q (want YYYY-MM-DD)\n", cmd, name, val)
-		return time.Time{}, 1
+		return time.Time{}, failed(e, cmd, usagef("invalid %s %q (want YYYY-MM-DD)", name, val))
 	}
 	return t, 0
 }
@@ -211,8 +210,7 @@ func cmdReportTB(e *env, args []string) int {
 	if !fromT.IsZero() {
 		to := rc.window.AsOf(cutoff)
 		if fromT.After(to) {
-			fmt.Fprintf(e.Err, "%s: --from %s is after --as-of %s\n", cmd, fromT.Format("2006-01-02"), to.Format("2006-01-02"))
-			return 2
+			return failed(e, cmd, usagef("--from %s is after --as-of %s", fromT.Format("2006-01-02"), to.Format("2006-01-02")))
 		}
 		st := accounting.PeriodTrialBalance(rc.journals, rc.chart, fromT, to, rc.mode)
 		if code := rc.emit(e, st); code != 0 {
@@ -294,16 +292,14 @@ func comparePriorYear(e *env, cmd, compare, bookPath string, scale int) (prior *
 		return nil, false, 0
 	case "prior-year":
 	default:
-		fmt.Fprintf(e.Err, "%s: --compare takes prior-year, not %q\n", cmd, compare)
-		return nil, false, 2
+		return nil, false, failed(e, cmd, usagef("--compare takes prior-year, not %q", compare))
 	}
 	p, err := book.ParsePriorYearFile(filepath.Join(bookPath, book.FilePriorYear), scale)
 	if os.IsNotExist(err) {
 		return nil, true, 0
 	}
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return nil, false, 1
+		return nil, false, failed(e, cmd, err)
 	}
 	return &p, false, 0
 }
@@ -344,12 +340,10 @@ func cmdReportTrend(e *env, args []string) int {
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
 	if fromT.After(toT) {
-		fmt.Fprintf(e.Err, "%s: --from %s is after --to %s\n", cmd, fromT.Format("2006-01-02"), toT.Format("2006-01-02"))
-		return 2
+		return failed(e, cmd, usagef("--from %s is after --to %s", fromT.Format("2006-01-02"), toT.Format("2006-01-02")))
 	}
 	if err := accounting.CheckTrendSpan(fromT, toT); err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 2
+		return failed(e, cmd, usageError{err})
 	}
 	return rc.emit(e, accounting.MonthlyTrend(rc.journals, rc.chart, fromT, toT, rc.mode))
 }
@@ -390,8 +384,7 @@ func cmdReportCF(e *env, args []string) int {
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
 	if fromT.After(toT) {
-		fmt.Fprintf(e.Err, "%s: --from %s is after --to %s\n", cmd, fromT.Format("2006-01-02"), toT.Format("2006-01-02"))
-		return 2
+		return failed(e, cmd, usagef("--from %s is after --to %s", fromT.Format("2006-01-02"), toT.Format("2006-01-02")))
 	}
 	// An empty statement explains itself (NO_CASH_ACCOUNTS in diagnostics).
 	return rc.emit(e, accounting.CashFlow(rc.journals, rc.chart, fromT, toT, rc.mode))
@@ -470,8 +463,7 @@ func cmdReportLedger(e *env, args []string) int {
 		return 2
 	}
 	if *account == "" {
-		fmt.Fprintf(e.Err, "%s: --account is required\n", cmd)
-		return 2
+		return failed(e, cmd, usagef("--account is required"))
 	}
 	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
@@ -488,8 +480,7 @@ func cmdReportLedger(e *env, args []string) int {
 		return c
 	}
 	if to := rc.window.AsOf(cutoff); fromT.After(to) {
-		fmt.Fprintf(e.Err, "%s: --from %s is after --as-of %s\n", cmd, fromT.Format("2006-01-02"), to.Format("2006-01-02"))
-		return 2
+		return failed(e, cmd, usagef("--from %s is after --as-of %s", fromT.Format("2006-01-02"), to.Format("2006-01-02")))
 	}
 	return rc.emit(e, accounting.AccountLedger(rc.journals, *account, fromT, rc.window.AsOf(cutoff), rc.mode))
 }
@@ -527,8 +518,7 @@ func cmdReportSum(e *env, args []string) int {
 		}
 	}
 	if len(keys) == 0 {
-		fmt.Fprintf(e.Err, "%s: --by is required (e.g. --by account or --by tax.category,tax.rate)\n", cmd)
-		return 2
+		return failed(e, cmd, usagef("--by is required (e.g. --by account or --by tax.category,tax.rate)"))
 	}
 	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {

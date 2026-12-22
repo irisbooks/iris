@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"path/filepath"
@@ -17,14 +18,9 @@ func openBookConfig(e *env, cmd, arg string) (string, book.Config, int) {
 	if code != 0 {
 		return "", book.Config{}, code
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, &book.NotBookError{Path: bookPath})
-		return "", book.Config{}, 1
-	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return "", book.Config{}, 1
+		return "", book.Config{}, failed(e, cmd, err)
 	}
 	return bookPath, cfg, 0
 }
@@ -48,8 +44,7 @@ func cmdOverlayFetch(e *env, args []string) int {
 	}
 	if cfg.Overlays != nil {
 		if cfg.Overlay != "" {
-			fmt.Fprintln(e.Err, "use overlays or overlay, not both")
-			return 1
+			return failed(e, cmd, errors.New("use overlays or overlay, not both"))
 		}
 		if len(cfg.Overlays) == 0 {
 			fmt.Fprintln(e.Out, "No optional packages selected. Nothing to fetch.")
@@ -63,8 +58,7 @@ func cmdOverlayFetch(e *env, args []string) int {
 		// The set must hold together from what this iris now has, built in
 		// or fetched. The download folder alone lacks the built-in versions.
 		if _, _, err := overlay.ResolveChecked(cfg, distributionSource{}); err != nil {
-			fmt.Fprintln(e.Err, err)
-			return 1
+			return failed(e, cmd, err)
 		}
 		return 0
 	}
@@ -74,8 +68,7 @@ func cmdOverlayFetch(e *env, args []string) int {
 		return 0
 	}
 	if !overlay.ValidPin(pin) {
-		fmt.Fprintln(e.Err, "overlay requires an exact package pin")
-		return 1
+		return failed(e, cmd, errors.New("overlay requires an exact package pin"))
 	}
 	return fetchPin(e, cmd, pin)
 }
@@ -93,8 +86,7 @@ func fetchPin(e *env, cmd, pin string) int {
 	}
 	o, err := fetchOverlay(pin)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	fmt.Fprintf(e.Out, "Fetched and verified %s.\n", o.Pin())
 	return 0
@@ -123,6 +115,11 @@ func cmdOverlayUpgrade(e *env, args []string) int {
 		flags.Usage()
 		return 2
 	}
+	if *to != "" {
+		if err := checkPins(*to); err != nil {
+			return failed(e, cmd, err)
+		}
+	}
 	root, _, code := openBookConfig(e, cmd, firstArg(flags))
 	if code != 0 {
 		return code
@@ -138,8 +135,7 @@ func cmdOverlayUpgrade(e *env, args []string) int {
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(e.Err, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	if !preview.CanApply {
 		return 1

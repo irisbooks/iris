@@ -292,11 +292,6 @@ func cmdValidate(e *env, args []string) int {
 		return code
 	}
 
-	if !book.IsBook(path) {
-		fmt.Fprintf(e.Err, "iris validate: %v\n", &book.NotBookError{Path: path})
-		return 1
-	}
-
 	// Read the book's language so error messages localize to match. A book
 	// that fails to parse (shouldn't happen above — IsBook passed) falls
 	// back to English. Surface the archive banner here too — validate is
@@ -317,21 +312,18 @@ func cmdValidate(e *env, args []string) int {
 	}
 
 	if *only != "" && !*fix {
-		fmt.Fprintln(e.Err, "iris validate: --file records one file's suggestions and needs --apply")
-		return 2
+		return failed(e, "iris validate", usagef("--file records one file's suggestions and needs --apply"))
 	}
 	run, err := validateBookAt(e, path, cfg, e.asking(!*jsonOut))
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris validate: %v\n", err)
-		return 1
+		return failed(e, "iris validate", err)
 	}
 	rep, chartIssues := run.report, run.chartIssues
 	proposals := proposalsFor(run.proposals, filepath.ToSlash(*only))
 	if *fix && len(proposals) > 0 && run.checks.Err() == nil && run.journalsError == nil {
 		n, ferr := applyProposals(path, cfg, proposals)
 		if ferr != nil {
-			fmt.Fprintf(e.Err, "iris validate --apply: %v\n", ferr)
-			return 1
+			return failed(e, "iris validate --apply", ferr)
 		}
 		fmt.Fprintf(e.Err, "iris validate --apply: recorded %d derived value(s); validating again\n", n)
 		// Re-run without --apply so the report reflects the files as they

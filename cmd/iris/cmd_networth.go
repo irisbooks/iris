@@ -80,10 +80,21 @@ func runNetworth(e *env, mode string, args []string) int {
 		}
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintf(e.Err, "iris networth: %v\n", err); return 1 }
+	fail := func(err error) int { return failed(e, "iris networth", err) }
+	asOfDate, code := parseDateFlag(e, "iris networth", "--as-of", *asOf)
+	if code != 0 {
+		return code
+	}
+	compareDate, code := parseDateFlag(e, "iris networth", "--compare", *compare)
+	if code != 0 {
+		return code
+	}
+	if *months < 1 || *months > 600 {
+		return fail(usagef("--months must be 1–600"))
+	}
 	paths := fs.Args()
 	if (*parent == "") == (len(paths) == 0) {
-		return fail(fmt.Errorf("provide either --books-dir or an explicit list of book folders"))
+		return fail(usagef("provide either --books-dir or an explicit list of book folders"))
 	}
 	if *parent != "" {
 		entries, err := os.ReadDir(*parent)
@@ -97,7 +108,7 @@ func runNetworth(e *env, mode string, args []string) int {
 		}
 	}
 	if len(paths) == 0 {
-		return fail(fmt.Errorf("no local books found"))
+		return fail(usagef("no local books found"))
 	}
 	var books []localWorthBook
 	seenPaths, seenIDs := map[string]bool{}, map[string]bool{}
@@ -114,7 +125,7 @@ func runNetworth(e *env, mode string, args []string) int {
 			return fail(err)
 		}
 		if seenPaths[abs] {
-			return fail(fmt.Errorf("duplicate book folder %s", p))
+			return fail(usagef("duplicate book folder %s", p))
 		}
 		seenPaths[abs] = true
 		captured, err := analytics.ReadBook(abs)
@@ -126,7 +137,7 @@ func runNetworth(e *env, mode string, args []string) int {
 			return fail(fmt.Errorf("%s: fiscal_year is required", p))
 		}
 		if cfg.BookID != "" && seenIDs[cfg.BookID] {
-			return fail(fmt.Errorf("duplicate book identity %s; select only one copy", cfg.BookID))
+			return fail(usagef("duplicate book identity %s; select only one copy", cfg.BookID))
 		}
 		seenIDs[cfg.BookID] = true
 		books = append(books, localWorthBook{path: abs, cfg: cfg, chart: captured.Chart, journals: captured.Journals, units: cfg.UnitTable(), assets: captured.Assets})
@@ -146,14 +157,14 @@ func runNetworth(e *env, mode string, args []string) int {
 		scale = books[0].cfg.Scale
 		for _, b := range books {
 			if b.cfg.Currency != cur || b.cfg.Scale != scale {
-				return fail(fmt.Errorf("mixed currencies/scales require --currency"))
+				return fail(usagef("mixed currencies/scales require --currency"))
 			}
 		}
 	} else {
 		var ok bool
 		scale, ok = book.DefaultScale(cur)
 		if !ok {
-			return fail(fmt.Errorf("unknown reporting currency %s", cur))
+			return fail(usagef("unknown reporting currency %s", cur))
 		}
 	}
 	regions := make([]string, 0, len(books))
@@ -162,14 +173,7 @@ func runNetworth(e *env, mode string, args []string) int {
 	}
 	at := book.LatestTodayAt(clock.Now(), regions...)
 	if *asOf != "" {
-		var err error
-		at, err = time.Parse("2006-01-02", *asOf)
-		if err != nil {
-			return fail(err)
-		}
-	}
-	if *months < 1 || *months > 600 {
-		return fail(fmt.Errorf("months must be 1–600"))
+		at = asOfDate
 	}
 	observations, conflicts, err := reportPricesFor(*parent)
 	if err != nil {
@@ -214,10 +218,7 @@ func runNetworth(e *env, mode string, args []string) int {
 	case "movers":
 		prior := time.Date(at.Year(), at.Month(), 0, 0, 0, 0, 0, time.UTC)
 		if *compare != "" {
-			prior, err = time.Parse("2006-01-02", *compare)
-			if err != nil {
-				return fail(err)
-			}
+			prior = compareDate
 		}
 		current, previous := value(at), value(prior)
 		affected := affectedPriceConflicts(current, observations, conflicts)
