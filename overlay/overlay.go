@@ -50,6 +50,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/overlay/release"
 )
 
@@ -86,7 +87,7 @@ func checkWording(what string, texts map[string]string, limit int) error {
 	if len(texts) > 8 {
 		return fmt.Errorf("%s has more than 8 languages", what)
 	}
-	for language, text := range texts {
+	for language, text := range bykey.All(texts) {
 		if language == "" || utf8.RuneCountInString(text) > limit || strings.ContainsAny(text, "\n\r") {
 			return fmt.Errorf("%s in %q must be one line of at most %d characters", what, language, limit)
 		}

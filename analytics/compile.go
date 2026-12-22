@@ -356,7 +356,8 @@ func CompileAvailable(in Input) (Dataset, error) {
 				out.States = append(out.States, p.state)
 			}
 		}
-		for k, p := range held {
+		for _, k := range positions.SortedKeys(held) {
+			p := held[k]
 			if k.Unit != "" && p.state.Quantity > 0 {
 				carrying := p.state.CarryingValue
 				o := book.InventoryOpening{Account: k.Account, Unit: k.Unit, Method: string(p.method), Quantity: p.state.Quantity, CarryingValueMinor: &carrying}
@@ -501,7 +502,7 @@ func normalizeOpening(c book.Config, opening map[positions.Key]positions.Carried
 		opening[k] = l
 		known[k] = true
 	}
-	for k := range opening {
+	for _, k := range positions.SortedKeys(opening) {
 		if k.Unit != "" && !known[k] && opening[positions.Key{Account: k.Account}].Amount != 0 {
 			return fmt.Errorf("%s: ambiguous cash/unit opening for %s; provide opening_inventory carrying_value_minor", c.BookID, k.Account)
 		}

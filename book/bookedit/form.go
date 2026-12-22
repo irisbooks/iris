@@ -9,6 +9,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // JournalFormLine is one line of an entry edited in a form. Source is its index
@@ -254,7 +255,7 @@ func applyFormLine(line *yaml.Node, edit JournalFormLine, scale int) error {
 	} else {
 		dropKey(line, "memo")
 	}
-	for path, value := range edit.Fields {
+	for path, value := range bykey.All(edit.Fields) {
 		if err := setLineField(line, path, value); err != nil {
 			return err
 		}

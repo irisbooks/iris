@@ -220,3 +220,15 @@ func TestPostHardeningTemplatesRenderJA(t *testing.T) {
 		})
 	}
 }
+
+// A value that looks like a placeholder is shown as it is. Expanding it
+// would make the text depend on which argument was replaced first.
+func TestFormatInsertsValuesAsTheyAre(t *testing.T) {
+	args := map[string]any{"id": "{{.account}}", "account": "{{.path}}{{.id}}", "path": "receipt.pdf", "status": "missing"}
+	want := "assertion {{.account}}: evidence receipt.pdf is missing; the observation is unverified"
+	for range 50 {
+		if got := Format(BalanceAssertionEvidence, args, "en"); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // What one read of a book takes in at most. A book covers one year, so these
@@ -168,7 +169,7 @@ func (s *Snapshot) Verify() error {
 		return err
 	}
 	defer dir.Close()
-	for rel, before := range s.files {
+	for rel, before := range bykey.All(s.files) {
 		now, err := readBookFile(dir, rel)
 		if before == nil && errors.Is(err, fs.ErrNotExist) {
 			continue

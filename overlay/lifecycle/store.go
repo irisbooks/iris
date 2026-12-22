@@ -13,6 +13,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/booksync"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/overlay"
 )
 
@@ -79,7 +80,7 @@ func checkStoreAdditions(root string, pending []book.SeedFile) error {
 		return err
 	}
 	total := int64(0)
-	for path := range existing {
+	for path := range bykey.All(existing) {
 		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path)))
 		if err != nil {
 			return err

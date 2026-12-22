@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // SchemaVersion is the current book format schema version. Breaking changes
@@ -840,7 +842,7 @@ func (c Config) ProjectionExtra() map[string]any {
 // RestoreProjectionExtra reconstructs typed pins and binding scalars from the
 // opaque server projection, leaving jurisdiction blocks in Extra.
 func (c *Config) RestoreProjectionExtra() error {
-	for key, dest := range map[string]*string{"name": &c.Name, "language": &c.Language} {
+	for key, dest := range bykey.All(map[string]*string{"name": &c.Name, "language": &c.Language}) {
 		if raw, exists := c.Extra[key]; exists {
 			value, ok := raw.(string)
 			if !ok {

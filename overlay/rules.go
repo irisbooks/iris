@@ -11,6 +11,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // Target names what one rule is evaluated against.
@@ -237,7 +238,7 @@ func (o *Overlay) run(t Target, act map[string]any, file string, budget *executi
 
 func (o *Overlay) issue(r *Rule, file string, args map[string]any) (book.Issue, error) {
 	texts := make(map[string]string, len(r.Messages))
-	for lang, tpl := range r.Messages {
+	for lang, tpl := range bykey.All(r.Messages) {
 		var err error
 		texts[lang], err = render(tpl, args)
 		if err != nil {

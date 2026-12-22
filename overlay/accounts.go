@@ -8,6 +8,7 @@ import (
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 func accountSelector(raw any) (map[string]any, error) {
@@ -15,7 +16,7 @@ func accountSelector(raw any) (map[string]any, error) {
 	if !ok || len(m) != 1 {
 		return nil, fmt.Errorf("account_selector must contain exactly one of exact, subtree, contains")
 	}
-	for kind, value := range m {
+	for kind, value := range bykey.All(m) {
 		switch kind {
 		case "exact":
 			var values []any

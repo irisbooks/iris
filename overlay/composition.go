@@ -8,6 +8,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/overlay/release"
 )
 
@@ -162,7 +163,7 @@ func Compose(region string, parts []*Overlay, src Source) (*Overlay, error) {
 		}
 	}
 	for _, p := range parts {
-		for id, versions := range p.RequiresOverlays {
+		for id, versions := range bykey.All(p.RequiresOverlays) {
 			dep := byID[id]
 			if dep == nil {
 				return nil, fmt.Errorf("%s requires pinned overlay %s", p.Pin(), id)

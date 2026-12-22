@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/irisbooks/iris/internal/bykey"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -69,7 +71,7 @@ func (f CashFlow) Known() bool {
 // Labels is display text by language code; English is the fallback.
 type Labels map[string]string
 
-// In returns the text for lang, else English, else any.
+// In returns the text for lang, else English, else the first language's by code.
 func (l Labels) In(lang string) string {
 	if s, ok := l[lang]; ok {
 		return s
@@ -77,7 +79,7 @@ func (l Labels) In(lang string) string {
 	if s, ok := l["en"]; ok {
 		return s
 	}
-	for _, s := range l {
+	for _, s := range bykey.All(l) {
 		return s
 	}
 	return ""

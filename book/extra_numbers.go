@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -212,7 +213,7 @@ func preserveExtraNumbers(extra map[string]any, node *yaml.Node) error {
 		}
 		switch current := value.(type) {
 		case map[string]any:
-			for key, child := range current {
+			for key, child := range bykey.All(current) {
 				source := field(node, key, 0)
 				if lookupError != nil {
 					return nil, lookupError

@@ -8,6 +8,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 )
@@ -107,7 +108,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		}
 	}
 	// Recheck the source revisions so a response never combines two file versions.
-	for rel, hash := range input.Revisions {
+	for rel, hash := range bykey.All(input.Revisions) {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
 			return overlay.Context{}, err

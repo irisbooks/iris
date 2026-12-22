@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -218,7 +219,7 @@ func (p Primitive) decode(args map[string]any) (primitiveArgs, error) {
 			out[spec.Name] = r
 		}
 	}
-	for k := range args {
+	for k := range bykey.All(args) {
 		if !known[k] {
 			return nil, fmt.Errorf("unknown argument %q", k)
 		}

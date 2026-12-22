@@ -6,6 +6,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/overlay/release"
 	"github.com/irisbooks/iris/overlays"
 )
@@ -44,7 +45,7 @@ func newEmbeddedSet(fsys fs.FS) (*embeddedSet, error) {
 			newest[id] = version
 		}
 	}
-	for id, v := range newest {
+	for id, v := range bykey.All(newest) {
 		o, err := s.version(id + "@" + v)
 		if err != nil {
 			return nil, err

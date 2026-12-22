@@ -3,9 +3,12 @@ package overlay
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/internal/bykey"
 
 	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 )
@@ -81,7 +84,7 @@ func checkWorkflowValue(value any, parent string) error {
 		if _, lines := v["lines"]; lines && v["date"] != nil {
 			parent = "journal"
 		}
-		for key, item := range v {
+		for key, item := range bykey.All(v) {
 			if workflowKey(key, parent) {
 				return fmt.Errorf("%w: output field %s", ErrIncompatibleBindings, key)
 			}
@@ -93,12 +96,13 @@ func checkWorkflowValue(value any, parent string) error {
 		if _, lines := v["lines"]; lines && v["date"] != nil {
 			parent = "journal"
 		}
-		for key, item := range v {
+		text := func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) }
+		for _, key := range slices.SortedFunc(maps.Keys(v), text) {
 			name, _ := key.(string)
 			if workflowKey(name, parent) {
 				return fmt.Errorf("%w: output field %s", ErrIncompatibleBindings, name)
 			}
-			if err := checkWorkflowValue(item, name); err != nil {
+			if err := checkWorkflowValue(v[key], name); err != nil {
 				return err
 			}
 		}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // Settings is the book's `inventory:` block: which holdings it covers, their
@@ -29,7 +30,7 @@ func ReadSettings(cfg book.Config) (s Settings, declared bool, err error) {
 		return Settings{}, true, fmt.Errorf("inventory must be a mapping")
 	}
 	var params map[string]any
-	for key, value := range block {
+	for key, value := range bykey.All(block) {
 		switch key {
 		case "recipe":
 			if value != nil && value != "" {
@@ -57,7 +58,7 @@ func ParseParams(params map[string]any) (Settings, error) {
 	var s Settings
 	var method string
 	text := map[string]*string{"method": &method, "gain_account": &s.GainAccount, "commodity": &s.Commodity}
-	for key, value := range params {
+	for key, value := range bykey.All(params) {
 		if key == "accounts" {
 			continue
 		}
@@ -82,7 +83,7 @@ func ParseParams(params map[string]any) (Settings, error) {
 	if params["accounts"] != nil && !ok {
 		return Settings{}, fmt.Errorf("inventory accounts must be a mapping")
 	}
-	for key, value := range accounts {
+	for key, value := range bykey.All(accounts) {
 		exact, ok := value.([]any)
 		if key != "exact" || value != nil && !ok {
 			return Settings{}, fmt.Errorf("inventory accounts supports an exact list of account references")

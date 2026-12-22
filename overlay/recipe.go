@@ -16,6 +16,7 @@ import (
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/money"
 )
 
@@ -379,7 +380,7 @@ func coerceParams(params []RecipeParam, in map[string]any, partial bool) (map[st
 		}
 		out[p.Name] = c
 	}
-	for k := range in {
+	for k := range bykey.All(in) {
 		found := false
 		for _, p := range params {
 			if p.Name == k {
@@ -703,7 +704,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 	if src.Bindings > BindingsVersion {
 		return warn(fmt.Sprintf("recorded with bindings v%d, this iris implements v%d", src.Bindings, BindingsVersion))
 	}
-	for name, ver := range src.Primitives {
+	for name, ver := range bykey.All(src.Primitives) {
 		if _, ok := asset.PrimitiveByVersion(name, ver); !ok {
 			return warn(fmt.Sprintf("primitive %s@%d is not in this iris", name, ver))
 		}
