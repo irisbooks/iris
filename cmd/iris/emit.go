@@ -6,7 +6,6 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
-	"os"
 	"reflect"
 	"strings"
 	"unicode"
@@ -15,18 +14,18 @@ import (
 	"github.com/irisbooks/iris/jsonx"
 )
 
-// emitJSON writes v to stdout as indented JSON and returns a process exit
+// emitJSON writes v to the command's output as indented JSON and returns a process exit
 // code (0 on success, 1 on encode failure). It is the shared `--json`
 // output path for command results, with one field-naming convention. Text
 // rendering stays per-command; storage and network encoding stay separate.
-func emitJSON(v any) int { return emitJSONAt(v, nil) }
+func emitJSON(e *env, v any) int { return emitJSONAt(e, v, nil) }
 
 // emitJSONAt is emitJSON for a result with amounts: scope gives the scales
 // its minor-unit fields are written at (amountjson.At(cfg.Scale) for one
 // book). A result states amounts as decimal strings or fails to encode.
-func emitJSONAt(v any, scope amountjson.Scope) int {
-	if err := writeOutputJSONAt(os.Stdout, v, scope); err != nil {
-		fmt.Fprintf(os.Stderr, "iris: encode json: %v\n", err)
+func emitJSONAt(e *env, v any, scope amountjson.Scope) int {
+	if err := writeOutputJSONAt(e.Out, v, scope); err != nil {
+		fmt.Fprintf(e.Err, "iris: encode json: %v\n", err)
 		return 1
 	}
 	return 0

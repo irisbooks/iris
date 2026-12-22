@@ -322,7 +322,7 @@ func TestOverlayUpgradeStoppedBetweenWritesKeepsTheBookRunning(t *testing.T) {
 	check := func(root, name string, want int64) {
 		t.Helper()
 		cfg := readBookConfig(t, root)
-		active, issues := resolveBookOverlay(root, cfg, false)
+		active, issues := resolveBookOverlay(root, cfg, nil)
 		if active == nil || len(issues) != 0 {
 			t.Fatalf("%s: the book stopped: %v", name, issues)
 		}
@@ -391,7 +391,7 @@ func TestSelectingOtherPackagesAsksToTrustTheLayerAgain(t *testing.T) {
 		t.Fatalf("selection: %+v %v", p, err)
 	}
 	cfg := readBookConfig(t, root)
-	active, issues := resolveBookOverlay(root, cfg, false)
+	active, issues := resolveBookOverlay(root, cfg, nil)
 	if active == nil || active.BookSHA != "" || len(issues) != 1 || issues[0].Severity != "warning" {
 		t.Fatal("an untrusted layer ran or stopped the book", issues)
 	}
@@ -402,7 +402,7 @@ func TestSelectingOtherPackagesAsksToTrustTheLayerAgain(t *testing.T) {
 	if err := recordTrustedOverlay(root, sha); err != nil {
 		t.Fatal(err)
 	}
-	active, issues = resolveBookOverlay(root, cfg, false)
+	active, issues = resolveBookOverlay(root, cfg, nil)
 	if active == nil || active.BookSHA != sha || len(issues) != 0 {
 		t.Fatal(issues)
 	}
@@ -428,7 +428,7 @@ func TestATrustedLayerThatCannotLoadSaysTheBookStops(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		active, issues := resolveBookOverlay(root, cfg, false)
+		active, issues := resolveBookOverlay(root, cfg, nil)
 		want, severity := book.MsgOverlayBookLayerError, "warning"
 		if trusted {
 			want, severity = book.MsgOverlayBookLayerStopped, "error"

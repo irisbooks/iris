@@ -1,35 +1,20 @@
 package main
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// captureBoth runs fn with both stdout and stderr captured. The two
-// streams are interleaved into one string so the caller can scan for
-// any expected substring regardless of which stream the producer chose.
-func captureBoth(t *testing.T, fn func() int) (string, int) {
+// captureBoth runs fn with its output and diagnostics captured. The two
+// are interleaved into one string so the caller can scan for any expected
+// substring regardless of which stream the producer chose.
+func captureBoth(t *testing.T, fn func(*env) int) (string, int) {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("pipe: %v", err)
-	}
-	oldOut, oldErr := os.Stdout, os.Stderr
-	os.Stdout = w
-	os.Stderr = w
-	done := make(chan string, 1)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	code := fn()
-	w.Close()
-	os.Stdout = oldOut
-	os.Stderr = oldErr
-	return <-done, code
+	var both strings.Builder
+	code := fn(captured(&both, &both))
+	return both.String(), code
 }
 
 // TestValidate_UnknownAccountFlagged is the regression for "Needs
@@ -40,7 +25,7 @@ func TestValidate_UnknownAccountFlagged(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book")
 
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", bookPath}) }); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
 
@@ -69,7 +54,7 @@ lines:
 USB-C cable.
 `)
 
-	out, code := captureBoth(t, func() int { return cmdValidate([]string{bookPath}) })
+	out, code := captureBoth(t, func(e *env) int { return cmdValidate(e, []string{bookPath}) })
 	if code == 0 {
 		t.Fatalf("expected non-zero exit; output:\n%s", out)
 	}
@@ -85,8 +70,8 @@ USB-C cable.
 // (32.40), not in minor units (3240), in both the text and JSON reports.
 func TestValidate_ImbalanceInBookCurrency(t *testing.T) {
 	bookPath := filepath.Join(t.TempDir(), "book")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "US", "--fiscal-year", "2026", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "US", "--fiscal-year", "2026", bookPath})
 	}); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
@@ -105,7 +90,7 @@ Team coffee.
 `)
 	const want = "debits=32.40, credits=23.40 (diff=9.00)"
 	for _, args := range [][]string{{bookPath}, {"--json", bookPath}} {
-		out, code := captureBoth(t, func() int { return cmdValidate(args) })
+		out, code := captureBoth(t, func(e *env) int { return cmdValidate(e, args) })
 		if code == 0 || !strings.Contains(out, want) {
 			t.Errorf("validate %v: exit %d, want %q in:\n%s", args, code, want, out)
 		}

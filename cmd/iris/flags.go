@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"strings"
 )
@@ -19,9 +18,12 @@ const bookSelectorHelp = "Book: --book-path PATH or the positional book folder; 
 var helpFlagRecorder func(*flag.FlagSet)
 
 // parseFlags gives every command the same argument ordering and help contract.
-// Flag values still follow Go's flag rules; -- ends option parsing.
-func parseFlags(fs *flag.FlagSet, args []string) error {
-	return parseFlagsTo(fs, args, os.Stdout)
+// Flag values still follow Go's flag rules; -- ends option parsing. Help goes
+// to e.Out; a usage error, and what the command later writes to fs.Output(),
+// to e.Err.
+func parseFlags(e *env, fs *flag.FlagSet, args []string) error {
+	fs.SetOutput(e.Err)
+	return parseFlagsTo(fs, args, e.Out)
 }
 
 func parseFlagsTo(fs *flag.FlagSet, args []string, stdout io.Writer) error {
@@ -126,9 +128,10 @@ func flagExitCode(err error) int {
 
 // parseBookFlags preserves the positional book path while offering an explicit,
 // unambiguous selector. resourceArgs is the number of positional record selectors.
-func parseBookFlags(fs *flag.FlagSet, args []string, resourceArgs int) error {
+func parseBookFlags(e *env, fs *flag.FlagSet, args []string, resourceArgs int) error {
 	bookPath := fs.String("book-path", "", "Local book folder; alternative to the positional book path")
-	if err := parseFlagsHelp(fs, args, os.Stdout, bookSelectorHelp); err != nil {
+	fs.SetOutput(e.Err)
+	if err := parseFlagsHelp(fs, args, e.Out, bookSelectorHelp); err != nil {
 		return err
 	}
 	if fs.NArg() > resourceArgs+1 || (*bookPath != "" && fs.NArg() > resourceArgs) {

@@ -30,7 +30,7 @@ func TestValidateSaysWhatItChecked(t *testing.T) {
 		t.Fatal("the missing document exists")
 	}
 
-	output := captureStdout(t, func() int { return cmdValidate([]string{"--json", root}) })
+	output := captureStdout(t, func(e *env) int { return cmdValidate(e, []string{"--json", root}) })
 	var body validateBody
 	if err := jsonv2.Unmarshal([]byte(output), &body); err != nil {
 		t.Fatal(err, output)

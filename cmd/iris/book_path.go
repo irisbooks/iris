@@ -86,7 +86,7 @@ func isYearArg(s string) bool {
 // hint alone when there is one, otherwise the usage page. Exit 2 either way.
 func lifecycleUsageError(fs *flag.FlagSet, hint string) int {
 	if hint != "" {
-		fmt.Fprintln(os.Stderr, hint)
+		fmt.Fprintln(fs.Output(), hint)
 		return 2
 	}
 	fs.Usage()

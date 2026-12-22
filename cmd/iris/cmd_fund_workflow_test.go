@@ -19,7 +19,7 @@ func copyFundBook(t *testing.T, parent string) string {
 
 func fundCLIWorth(t *testing.T, root, date string) networth.Statement {
 	t.Helper()
-	out, rc := captureBoth(t, func() int { return cmdNetworth([]string{"--json", "--as-of", date, root}) })
+	out, rc := captureBoth(t, func(e *env) int { return cmdNetworth(e, []string{"--json", "--as-of", date, root}) })
 	var statement networth.Statement
 	if err := unmarshalReport(out, &statement); err != nil || rc != 0 {
 		t.Fatal(out, rc, err)

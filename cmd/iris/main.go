@@ -65,49 +65,49 @@ var commands = []cmd{
 }
 
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(realMain(stdio(), os.Args[1:]))
 }
 
-func realMain(args []string, stdout, stderr io.Writer) int {
+func realMain(e *env, args []string) int {
 	if len(args) == 0 {
-		printUsage(stderr)
+		printUsage(e.Err)
 		return 2
 	}
 
 	if req, ok := parseHelpRequest(args); ok {
-		return runHelpRequest(req, stdout, stderr)
+		return runHelpRequest(e, req)
 	}
 	if rest, ok := versionArgs(args); ok {
-		return runVersion(rest, true)
+		return runVersion(e, rest, true)
 	}
 	if args[0] == "version" {
 		// Every installed `iris update` checks a download by running
 		// `<new> version` and comparing stdout with "iris <version>", so
 		// this answers on stdout as before, without the edition; the hint
 		// goes to stderr.
-		fmt.Fprintln(stderr, "iris: Did you mean `iris --version`?")
-		return runVersion(args[1:], false)
+		fmt.Fprintln(e.Err, "iris: Did you mean `iris --version`?")
+		return runVersion(e, args[1:], false)
 	}
 	switch args[0] {
 	case "-h", "--help":
-		printUsage(stdout)
+		printUsage(e.Out)
 		return 0
 	}
 
 	for _, c := range commands {
 		if c.name == args[0] {
 			if c.run == nil {
-				return onlineOnly(c.name)
+				return onlineOnly(e, c.name)
 			}
-			return c.run(args[1:])
+			return c.run(e, args[1:])
 		}
 	}
 	if hint := commandHint(args[0]); hint != "" {
-		fmt.Fprintf(stderr, "iris: unknown command %q. %s Run 'iris -h' for commands.\n", args[0], hint)
+		fmt.Fprintf(e.Err, "iris: unknown command %q. %s Run 'iris -h' for commands.\n", args[0], hint)
 		return 2
 	}
-	fmt.Fprintf(stderr, "iris: unknown command %q\n\n", args[0])
-	printUsage(stderr)
+	fmt.Fprintf(e.Err, "iris: unknown command %q\n\n", args[0])
+	printUsage(e.Err)
 	return 2
 }
 

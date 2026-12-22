@@ -38,8 +38,8 @@ import (
 // fiscal year up to today (defaultWindow). Stock and flow statements
 // therefore reconcile at their defaults: bs/tb cut where pl/sum end.
 
-func cmdReport(args []string) int {
-	return dispatch("iris report", reportSubcommands, args, printReportUsage)
+func cmdReport(e *env, args []string) int {
+	return dispatch(e, "iris report", reportSubcommands, args, printReportUsage)
 }
 
 var reportSubcommands = []cmd{
@@ -118,12 +118,12 @@ func defaultWindow(fiscalYear, startMonth int, today time.Time) book.ReportWindo
 
 // loadReportContext resolves the book, parses config + chart + journals.
 // The archive banner goes to stderr so it never corrupts --json stdout.
-func loadReportContext(cmd, arg string, selection ...reportSelection) (*reportCtx, int) {
+func loadReportContext(e *env, cmd, arg string, selection ...reportSelection) (*reportCtx, int) {
 	options := reportSelection{Mode: string(accounting.Approved)}
 	if len(selection) > 0 {
 		options = selection[0]
 	}
-	return loadSelectedReportContext(cmd, arg, options)
+	return loadSelectedReportContext(e, cmd, arg, options)
 }
 
 // loadChart reads config/chart-of-accounts.yaml as the reports do. A book
@@ -163,19 +163,19 @@ func chartAccounts(c *book.ChartOfAccounts) []book.Account {
 
 // parseDateFlag parses an optional YYYY-MM-DD flag. Empty value yields a
 // zero time (unbounded). Returns a nonzero exit code on a bad date.
-func parseDateFlag(cmd, name, val string) (time.Time, int) {
+func parseDateFlag(e *env, cmd, name, val string) (time.Time, int) {
 	if val == "" {
 		return time.Time{}, 0
 	}
 	t, err := time.Parse("2006-01-02", val)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: invalid %s %q (want YYYY-MM-DD)\n", cmd, name, val)
+		fmt.Fprintf(e.Err, "%s: invalid %s %q (want YYYY-MM-DD)\n", cmd, name, val)
 		return time.Time{}, 1
 	}
 	return t, 0
 }
 
-func cmdReportTB(args []string) int {
+func cmdReportTB(e *env, args []string) int {
 	const cmd = "iris report tb"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -187,54 +187,54 @@ func cmdReportTB(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
 		fs.Usage()
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
-	cutoff, c := parseDateFlag(cmd, "--as-of", *asOf)
+	cutoff, c := parseDateFlag(e, cmd, "--as-of", *asOf)
 	if c != 0 {
 		return c
 	}
-	fromT, c := parseDateFlag(cmd, "--from", *from)
+	fromT, c := parseDateFlag(e, cmd, "--from", *from)
 	if c != 0 {
 		return c
 	}
 	if !fromT.IsZero() {
 		to := rc.window.AsOf(cutoff)
 		if fromT.After(to) {
-			fmt.Fprintf(os.Stderr, "%s: --from %s is after --as-of %s\n", cmd, fromT.Format("2006-01-02"), to.Format("2006-01-02"))
+			fmt.Fprintf(e.Err, "%s: --from %s is after --as-of %s\n", cmd, fromT.Format("2006-01-02"), to.Format("2006-01-02"))
 			return 2
 		}
 		st := accounting.PeriodTrialBalance(rc.journals, rc.chart, fromT, to, rc.mode)
-		if code := rc.emit(st); code != 0 {
+		if code := rc.emit(e, st); code != 0 {
 			return code
 		}
 		if !st.Balanced {
-			fmt.Fprintf(os.Stderr, "\nWARNING: trial balance does not tie. Debit-Credit=%s\n", book.FormatDecimalAmount(st.TotalDebit-st.TotalCredit, rc.scale))
+			fmt.Fprintf(e.Err, "\nWARNING: trial balance does not tie. Debit-Credit=%s\n", book.FormatDecimalAmount(st.TotalDebit-st.TotalCredit, rc.scale))
 			return 1
 		}
 		return 0
 	}
 	st := accounting.TrialBalanceReport(rc.journals, rc.chart, rc.window.AsOf(cutoff), rc.mode)
-	if code := rc.emit(st); code != 0 {
+	if code := rc.emit(e, st); code != 0 {
 		return code
 	}
 	if !st.Balanced {
-		fmt.Fprintf(os.Stderr, "\nWARNING: trial balance not zero. Diff=%s\n", book.FormatDecimalAmount(st.TotalDebit-st.TotalCredit, rc.scale))
+		fmt.Fprintf(e.Err, "\nWARNING: trial balance not zero. Diff=%s\n", book.FormatDecimalAmount(st.TotalDebit-st.TotalCredit, rc.scale))
 		return 1
 	}
 	return 0
 }
 
-func cmdReportPL(args []string) int {
+func cmdReportPL(e *env, args []string) int {
 	const cmd = "iris report pl"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -247,28 +247,28 @@ func cmdReportPL(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
 		fs.Usage()
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
-	fromT, c1 := parseDateFlag(cmd, "--from", *from)
+	fromT, c1 := parseDateFlag(e, cmd, "--from", *from)
 	if c1 != 0 {
 		return c1
 	}
-	toT, c2 := parseDateFlag(cmd, "--to", *to)
+	toT, c2 := parseDateFlag(e, cmd, "--to", *to)
 	if c2 != 0 {
 		return c2
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
-	prior, missing, code := comparePriorYear(cmd, *compare, rc.bookPath, rc.scale)
+	prior, missing, code := comparePriorYear(e, cmd, *compare, rc.bookPath, rc.scale)
 	if code != 0 {
 		return code
 	}
@@ -281,19 +281,19 @@ func cmdReportPL(args []string) int {
 		pl.Lines = accounting.PLLines(pl.Income, pl.Expenses, rc.chart, book.UniversalLayout())
 		pl.ContraNets = accounting.ContraNets(rc.chart, pl.Income, pl.Expenses)
 	}
-	return rc.emit(pl)
+	return rc.emit(e, pl)
 }
 
 // comparePriorYear resolves --compare: "" (no comparison) or prior-year,
 // read from book.FilePriorYear. A book without the file gets no comparison;
 // missing says so, for the statement's PRIOR_YEAR_MISSING diagnostic.
-func comparePriorYear(cmd, compare, bookPath string, scale int) (prior *book.PriorYear, missing bool, code int) {
+func comparePriorYear(e *env, cmd, compare, bookPath string, scale int) (prior *book.PriorYear, missing bool, code int) {
 	switch compare {
 	case "":
 		return nil, false, 0
 	case "prior-year":
 	default:
-		fmt.Fprintf(os.Stderr, "%s: --compare takes prior-year, not %q\n", cmd, compare)
+		fmt.Fprintf(e.Err, "%s: --compare takes prior-year, not %q\n", cmd, compare)
 		return nil, false, 2
 	}
 	p, err := book.ParsePriorYearFile(filepath.Join(bookPath, book.FilePriorYear), scale)
@@ -301,7 +301,7 @@ func comparePriorYear(cmd, compare, bookPath string, scale int) (prior *book.Pri
 		return nil, true, 0
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
 		return nil, false, 1
 	}
 	return &p, false, 0
@@ -309,7 +309,7 @@ func comparePriorYear(cmd, compare, bookPath string, scale int) (prior *book.Pri
 
 // cmdReportTrend implements `iris report trend`: the 月次推移表 over the
 // whole months from --from's to --to's.
-func cmdReportTrend(args []string) int {
+func cmdReportTrend(e *env, args []string) int {
 	const cmd = "iris report trend"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -321,41 +321,41 @@ func cmdReportTrend(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
 		fs.Usage()
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
-	fromT, c1 := parseDateFlag(cmd, "--from", *from)
+	fromT, c1 := parseDateFlag(e, cmd, "--from", *from)
 	if c1 != 0 {
 		return c1
 	}
-	toT, c2 := parseDateFlag(cmd, "--to", *to)
+	toT, c2 := parseDateFlag(e, cmd, "--to", *to)
 	if c2 != 0 {
 		return c2
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
 	if fromT.After(toT) {
-		fmt.Fprintf(os.Stderr, "%s: --from %s is after --to %s\n", cmd, fromT.Format("2006-01-02"), toT.Format("2006-01-02"))
+		fmt.Fprintf(e.Err, "%s: --from %s is after --to %s\n", cmd, fromT.Format("2006-01-02"), toT.Format("2006-01-02"))
 		return 2
 	}
 	if err := accounting.CheckTrendSpan(fromT, toT); err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
 		return 2
 	}
-	return rc.emit(accounting.MonthlyTrend(rc.journals, rc.chart, fromT, toT, rc.mode))
+	return rc.emit(e, accounting.MonthlyTrend(rc.journals, rc.chart, fromT, toT, rc.mode))
 }
 
 // cmdReportCF is the cash flow statement over the period: the movements of
 // the chart's cash accounts, by category (accounting.CashFlow).
-func cmdReportCF(args []string) int {
+func cmdReportCF(e *env, args []string) int {
 	const cmd = "iris report cf"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -367,36 +367,36 @@ func cmdReportCF(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
 		fs.Usage()
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
-	fromT, c1 := parseDateFlag(cmd, "--from", *from)
+	fromT, c1 := parseDateFlag(e, cmd, "--from", *from)
 	if c1 != 0 {
 		return c1
 	}
-	toT, c2 := parseDateFlag(cmd, "--to", *to)
+	toT, c2 := parseDateFlag(e, cmd, "--to", *to)
 	if c2 != 0 {
 		return c2
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
 	if fromT.After(toT) {
-		fmt.Fprintf(os.Stderr, "%s: --from %s is after --to %s\n", cmd, fromT.Format("2006-01-02"), toT.Format("2006-01-02"))
+		fmt.Fprintf(e.Err, "%s: --from %s is after --to %s\n", cmd, fromT.Format("2006-01-02"), toT.Format("2006-01-02"))
 		return 2
 	}
 	// An empty statement explains itself (NO_CASH_ACCOUNTS in diagnostics).
-	return rc.emit(accounting.CashFlow(rc.journals, rc.chart, fromT, toT, rc.mode))
+	return rc.emit(e, accounting.CashFlow(rc.journals, rc.chart, fromT, toT, rc.mode))
 }
 
-func cmdReportBS(args []string) int {
+func cmdReportBS(e *env, args []string) int {
 	const cmd = "iris report bs"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -408,23 +408,23 @@ func cmdReportBS(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
 		fs.Usage()
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
-	cutoff, c := parseDateFlag(cmd, "--as-of", *asOf)
+	cutoff, c := parseDateFlag(e, cmd, "--as-of", *asOf)
 	if c != 0 {
 		return c
 	}
-	prior, missing, code := comparePriorYear(cmd, *compare, rc.bookPath, rc.scale)
+	prior, missing, code := comparePriorYear(e, cmd, *compare, rc.bookPath, rc.scale)
 	if code != 0 {
 		return code
 	}
@@ -437,18 +437,18 @@ func cmdReportBS(args []string) int {
 		bs.Lines = accounting.BSLayout(bs.Assets, bs.Liabilities, rc.chart, book.UniversalLayout())
 		bs.ContraNets = accounting.ContraNets(rc.chart, bs.Assets, bs.Liabilities, bs.Equity)
 	}
-	if code := rc.emit(bs); code != 0 {
+	if code := rc.emit(e, bs); code != 0 {
 		return code
 	}
 	if !bs.Balanced {
 		diff := bs.TotalAssets - (bs.TotalLiabilities + bs.TotalEquity + bs.CurrentEarnings)
-		fmt.Fprintf(os.Stderr, "\nWARNING: balance sheet does not balance. Assets - (Liab+Equity+Earnings)=%s\n", book.FormatDecimalAmount(diff, rc.scale))
+		fmt.Fprintf(e.Err, "\nWARNING: balance sheet does not balance. Assets - (Liab+Equity+Earnings)=%s\n", book.FormatDecimalAmount(diff, rc.scale))
 		return 1
 	}
 	return 0
 }
 
-func cmdReportLedger(args []string) int {
+func cmdReportLedger(e *env, args []string) int {
 	const cmd = "iris report ledger"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -461,7 +461,7 @@ func cmdReportLedger(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -469,28 +469,28 @@ func cmdReportLedger(args []string) int {
 		return 2
 	}
 	if *account == "" {
-		fmt.Fprintf(os.Stderr, "%s: --account is required\n", cmd)
+		fmt.Fprintf(e.Err, "%s: --account is required\n", cmd)
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
 	relativizeJournalPaths(rc.journals, rc.bookPath)
-	cutoff, c := parseDateFlag(cmd, "--as-of", *asOf)
+	cutoff, c := parseDateFlag(e, cmd, "--as-of", *asOf)
 	if c != 0 {
 		return c
 	}
-	fromT, c := parseDateFlag(cmd, "--from", *from)
+	fromT, c := parseDateFlag(e, cmd, "--from", *from)
 	if c != 0 {
 		return c
 	}
 	if to := rc.window.AsOf(cutoff); fromT.After(to) {
-		fmt.Fprintf(os.Stderr, "%s: --from %s is after --as-of %s\n", cmd, fromT.Format("2006-01-02"), to.Format("2006-01-02"))
+		fmt.Fprintf(e.Err, "%s: --from %s is after --as-of %s\n", cmd, fromT.Format("2006-01-02"), to.Format("2006-01-02"))
 		return 2
 	}
-	return rc.emit(accounting.AccountLedger(rc.journals, *account, fromT, rc.window.AsOf(cutoff), rc.mode))
+	return rc.emit(e, accounting.AccountLedger(rc.journals, *account, fromT, rc.window.AsOf(cutoff), rc.mode))
 }
 
 // cmdReportSum implements `iris report sum --by KEY[,KEY...]` — the
@@ -499,7 +499,7 @@ func cmdReportLedger(args []string) int {
 // into a line's concern fields (e.g. tax.category,tax.rate for the JP
 // 消費税 sums). The engine does the summing; deriving form figures from
 // the buckets is the caller's (typically the LLM's) job.
-func cmdReportSum(args []string) int {
+func cmdReportSum(e *env, args []string) int {
 	const cmd = "iris report sum"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	selection := addReportSelectionFlags(fs)
@@ -512,7 +512,7 @@ func cmdReportSum(args []string) int {
 		fmt.Fprintln(fs.Output(), "\nFlags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -526,24 +526,24 @@ func cmdReportSum(args []string) int {
 		}
 	}
 	if len(keys) == 0 {
-		fmt.Fprintf(os.Stderr, "%s: --by is required (e.g. --by account or --by tax.category,tax.rate)\n", cmd)
+		fmt.Fprintf(e.Err, "%s: --by is required (e.g. --by account or --by tax.category,tax.rate)\n", cmd)
 		return 2
 	}
-	rc, code := loadReportContext(cmd, firstArg(fs), *selection)
+	rc, code := loadReportContext(e, cmd, firstArg(fs), *selection)
 	if code != 0 {
 		return code
 	}
 	rc.json = *asJSON
-	fromT, c1 := parseDateFlag(cmd, "--from", *from)
+	fromT, c1 := parseDateFlag(e, cmd, "--from", *from)
 	if c1 != 0 {
 		return c1
 	}
-	toT, c2 := parseDateFlag(cmd, "--to", *to)
+	toT, c2 := parseDateFlag(e, cmd, "--to", *to)
 	if c2 != 0 {
 		return c2
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
-	return rc.emit(accounting.SumBy(rc.journals, keys, fromT, toT, rc.mode))
+	return rc.emit(e, accounting.SumBy(rc.journals, keys, fromT, toT, rc.mode))
 }
 
 // firstArg returns the single optional trailing positional (book-path), or

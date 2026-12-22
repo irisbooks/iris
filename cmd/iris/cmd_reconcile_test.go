@@ -36,7 +36,7 @@ func TestYearendDoesNotReusePriorYearBalanceAssertions(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := filepath.Join(t.TempDir(), "acme-2026")
-	if code := silence(t, func() int { return cmdYearend([]string{"--local", "--to", next, root}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdYearend(e, []string{"--local", "--to", next, root}) }); code != 0 {
 		t.Fatal("yearend failed", code)
 	}
 	if _, err := os.Stat(filepath.Join(next, book.FileBalanceAssertions)); !os.IsNotExist(err) {

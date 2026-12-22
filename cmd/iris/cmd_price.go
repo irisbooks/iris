@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -31,8 +30,8 @@ import (
 // A local correction that disagrees with a price the server accepted is
 // settled in iris view (Settings → Price history), which shows both side by
 // side.
-func cmdPrice(args []string) int {
-	return dispatch("iris price", priceSubcommands, args, printLocalPriceUsage)
+func cmdPrice(e *env, args []string) int {
+	return dispatch(e, "iris price", priceSubcommands, args, printLocalPriceUsage)
 }
 
 var priceSubcommands = []cmd{
@@ -94,7 +93,7 @@ func printLocalPriceUsage(w io.Writer) {
 	fmt.Fprintln(w, "iris view, under Settings → Price history.")
 }
 
-func cmdPriceAdd(args []string) int {
+func cmdPriceAdd(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris price add", flag.ContinueOnError)
 	unit := fs.String("unit", "", "Unit symbol (e.g. BTC, USD, XAU, 7203). Required.")
 	priceStr := fs.String("price", "", "Value of ONE unit (decimal OK, e.g. 9850000 or 155.50). Required.")
@@ -107,26 +106,26 @@ func cmdPriceAdd(args []string) int {
 		fmt.Fprintln(fs.Output(), "Usage: iris price add --unit <sym> --price <value> [--currency JPY] [--date YYYY-MM-DD] [--books-dir PARENT] [--source <s>] [--json]")
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if strings.TrimSpace(*unit) == "" || strings.TrimSpace(*priceStr) == "" {
-		fmt.Fprintln(os.Stderr, "iris price add: --unit and --price are required")
+		fmt.Fprintln(e.Err, "iris price add: --unit and --price are required")
 		return 2
 	}
 	valueMicro, err := book.ParseDecimalAmount(strings.TrimSpace(*priceStr), priceScaleDigits)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris price add: invalid --price %q: %v\n", *priceStr, err)
+		fmt.Fprintf(e.Err, "iris price add: invalid --price %q: %v\n", *priceStr, err)
 		return 2
 	}
 	if valueMicro <= 0 {
-		fmt.Fprintln(os.Stderr, "iris price add: --price must be positive")
+		fmt.Fprintln(e.Err, "iris price add: --price must be positive")
 		return 2
 	}
 	when := localBookToday().Format("2006-01-02")
 	if *date != "" {
 		if _, err := time.Parse("2006-01-02", *date); err != nil {
-			fmt.Fprintf(os.Stderr, "iris price add: invalid --date %q\n", *date)
+			fmt.Fprintf(e.Err, "iris price add: invalid --date %q\n", *date)
 			return 2
 		}
 		when = *date
@@ -144,13 +143,13 @@ func cmdPriceAdd(args []string) int {
 		}
 	}
 	if cur == "" {
-		fmt.Fprintln(os.Stderr, "iris price add: --currency required (pass --currency, or run inside a book)")
+		fmt.Fprintln(e.Err, "iris price add: --currency required (pass --currency, or run inside a book)")
 		return 2
 	}
 
 	store, err := priceScope(*parent)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris price add: %v\n", err)
+		fmt.Fprintf(e.Err, "iris price add: %v\n", err)
 		return 1
 	}
 	if err := store.Append(pricestore.Observation{
@@ -161,7 +160,7 @@ func cmdPriceAdd(args []string) int {
 		Source:     strings.TrimSpace(*source),
 		Origin:     pricestore.OriginLocal,
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "iris price add: %v\n", err)
+		fmt.Fprintf(e.Err, "iris price add: %v\n", err)
 		return 1
 	}
 	if *asJSON {
@@ -169,9 +168,9 @@ func cmdPriceAdd(args []string) int {
 		if *parent != "" {
 			level = "folder"
 		}
-		return emitJSON(priceAddJSON{Unit: strings.TrimSpace(*unit), Currency: cur, Date: when, ValueMicro: valueMicro, Source: strings.TrimSpace(*source), Level: level})
+		return emitJSON(e, priceAddJSON{Unit: strings.TrimSpace(*unit), Currency: cur, Date: when, ValueMicro: valueMicro, Source: strings.TrimSpace(*source), Level: level})
 	}
-	fmt.Printf("Recorded %s = %s %s on %s (local — run `iris price sync` to push)\n",
+	fmt.Fprintf(e.Out, "Recorded %s = %s %s on %s (local — run `iris price sync` to push)\n",
 		strings.TrimSpace(*unit), book.FormatDecimalAmount(valueMicro, priceScaleDigits), cur, when)
 	return 0
 }
@@ -188,7 +187,7 @@ type priceAddJSON struct {
 	Level      string `json:"level"`
 }
 
-func cmdPriceList(args []string) int {
+func cmdPriceList(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris price list", flag.ContinueOnError)
 	unit := fs.String("unit", "", "Filter to one unit symbol.")
 	year := fs.Int("year", 0, "Filter to one calendar year")
@@ -199,31 +198,31 @@ func cmdPriceList(args []string) int {
 		fmt.Fprintln(fs.Output(), "Usage: iris price list [--unit <sym>] [--currency CUR] [--year YYYY] [--books-dir PARENT] [--json]")
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 
 	store, err := pricestore.Open()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris price list: %v\n", err)
+		fmt.Fprintf(e.Err, "iris price list: %v\n", err)
 		return 1
 	}
 	rows, conflicts, err := store.ReportPricesYear(*year)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris price list: %v\n", err)
+		fmt.Fprintf(e.Err, "iris price list: %v\n", err)
 		return 1
 	}
 	inFolder := map[string]bool{}
 	if *parent != "" {
 		folder, err := priceScope(*parent)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "iris price list: %v\n", err)
+			fmt.Fprintf(e.Err, "iris price list: %v\n", err)
 			return 1
 		}
 		if folder.Exists() {
 			own, _, err := folder.ReportPricesYear(*year)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "iris price list: %v\n", err)
+				fmt.Fprintf(e.Err, "iris price list: %v\n", err)
 				return 1
 			}
 			rows = pricestore.Layer(own, rows)
@@ -269,19 +268,19 @@ func cmdPriceList(args []string) int {
 			}
 			out = append(out, item)
 		}
-		return emitJSON(out)
+		return emitJSON(e, out)
 	}
 	if len(conflicts) > 0 {
-		fmt.Fprintln(os.Stderr, "Unresolved price edits: accepted server prices shown; settle them in iris view, under Settings → Price history.")
+		fmt.Fprintln(e.Err, "Unresolved price edits: accepted server prices shown; settle them in iris view, under Settings → Price history.")
 	}
 	if len(rows) == 0 {
-		fmt.Println("No prices recorded. Add one with `iris price add`.")
+		fmt.Fprintln(e.Out, "No prices recorded. Add one with `iris price add`.")
 		return 0
 	}
-	fmt.Printf("%-8s  %-4s  %-12s  %18s  %-8s  %s\n", "Unit", "Cur", "Date", "Value/unit", "Origin", "Source")
-	fmt.Println(strings.Repeat("-", 72))
+	fmt.Fprintf(e.Out, "%-8s  %-4s  %-12s  %18s  %-8s  %s\n", "Unit", "Cur", "Date", "Value/unit", "Origin", "Source")
+	fmt.Fprintln(e.Out, strings.Repeat("-", 72))
 	for _, r := range rows {
-		fmt.Printf("%-8s  %-4s  %-12s  %18s  %-8s  %s\n",
+		fmt.Fprintf(e.Out, "%-8s  %-4s  %-12s  %18s  %-8s  %s\n",
 			r.Unit, r.Currency, r.Date, book.FormatDecimalAmount(r.ValueMicro, priceScaleDigits), r.Origin, r.Source)
 	}
 	return 0

@@ -15,8 +15,8 @@ import (
 func reportTestBook(t *testing.T) string {
 	t.Helper()
 	bookPath := filepath.Join(t.TempDir(), "book")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--name", "Reports", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--name", "Reports", bookPath})
 	}); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
@@ -65,7 +65,7 @@ Draft, not posted.
 
 func TestReportPL_JSONExcludesWorking(t *testing.T) {
 	bookPath := reportTestBook(t)
-	out := captureStdout(t, func() int { return cmdReport([]string{"pl", "--json", bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdReport(e, []string{"pl", "--json", bookPath}) })
 	var pl accounting.PLStatement
 	if err := unmarshalReport(out, &pl); err != nil {
 		t.Fatalf("unmarshal PL json: %v\noutput:\n%s", err, out)
@@ -83,7 +83,7 @@ func TestReportPL_JSONExcludesWorking(t *testing.T) {
 
 func TestReportBS_JSONBalances(t *testing.T) {
 	bookPath := reportTestBook(t)
-	out := captureStdout(t, func() int { return cmdReport([]string{"bs", "--as-of", "2026-12-31", "--json", bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdReport(e, []string{"bs", "--as-of", "2026-12-31", "--json", bookPath}) })
 	var bs accounting.BSStatement
 	if err := unmarshalReport(out, &bs); err != nil {
 		t.Fatalf("unmarshal BS json: %v\noutput:\n%s", err, out)
@@ -105,7 +105,10 @@ func TestReportBS_JSONBalances(t *testing.T) {
 func TestReportTB_JSONOutput(t *testing.T) {
 	bookPath := reportTestBook(t)
 	var code int
-	out := captureStdout(t, func() int { code = cmdReport([]string{"tb", "--json", "--as-of", "2026-12-31", bookPath}); return code })
+	out := captureStdout(t, func(e *env) int {
+		code = cmdReport(e, []string{"tb", "--json", "--as-of", "2026-12-31", bookPath})
+		return code
+	})
 	if code != 0 {
 		t.Errorf("report tb exit = %d; want 0 (balanced)", code)
 	}
@@ -135,8 +138,8 @@ func TestReportTB_JSONOutput(t *testing.T) {
 
 func TestReportLedger_JSONRunningBalance(t *testing.T) {
 	bookPath := reportTestBook(t)
-	out := captureStdout(t, func() int {
-		return cmdReport([]string{"ledger", "--account", "資産:普通預金", "--json", bookPath})
+	out := captureStdout(t, func(e *env) int {
+		return cmdReport(e, []string{"ledger", "--account", "資産:普通預金", "--json", bookPath})
 	})
 	var led accounting.Ledger
 	if err := unmarshalReport(out, &led); err != nil {
@@ -156,20 +159,20 @@ func TestReportLedger_JSONRunningBalance(t *testing.T) {
 
 func TestReportLedger_RequiresAccount(t *testing.T) {
 	bookPath := reportTestBook(t)
-	if code := silence(t, func() int { return cmdReport([]string{"ledger", "--json", bookPath}) }); code != 2 {
+	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"ledger", "--json", bookPath}) }); code != 2 {
 		t.Errorf("missing --account exit = %d; want 2", code)
 	}
 }
 
 func TestReport_UnknownStatement(t *testing.T) {
-	if code := silence(t, func() int { return cmdReport([]string{"xyz"}) }); code != 2 {
+	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"xyz"}) }); code != 2 {
 		t.Errorf("unknown statement exit = %d; want 2", code)
 	}
 }
 
 func TestReport_BadDate(t *testing.T) {
 	bookPath := reportTestBook(t)
-	if code := silence(t, func() int { return cmdReport([]string{"bs", "--json", "--as-of", "not-a-date", bookPath}) }); code != 1 {
+	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"bs", "--json", "--as-of", "not-a-date", bookPath}) }); code != 1 {
 		t.Errorf("bad date exit = %d; want 1", code)
 	}
 }
@@ -178,8 +181,8 @@ func TestReport_BadDate(t *testing.T) {
 // scale they are in: a $98.00 entry reports as 9800 at currencyScale 2.
 func TestReportJSONStatesCurrencyAndScale(t *testing.T) {
 	bookPath := filepath.Join(t.TempDir(), "book")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "US", "--name", "Units", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "US", "--name", "Units", bookPath})
 	}); code != 0 {
 		t.Fatalf("init: %d", code)
 	}

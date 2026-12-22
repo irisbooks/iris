@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/irisbooks/iris/book"
@@ -20,7 +19,7 @@ import (
 // (`iris api logout` is separate).
 //
 //	iris offboard [--book-path PATH] [--keep-skill] [--remove-path] [--dry-run]
-func cmdOffboard(args []string) int {
+func cmdOffboard(e *env, args []string) int {
 	const cmd = "iris offboard"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	bookFlag := fs.String("book-path", "", "Book directory to unwire (default: walk up from cwd).")
@@ -33,7 +32,7 @@ func cmdOffboard(args []string) int {
 		fmt.Fprintln(fs.Output(), "Removes the Claude Code skill and any `irisbooks` MCP server registered")
 		fmt.Fprintln(fs.Output(), "for the book in an AI client. Does not touch the book's data or your sign-in.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 0 {
@@ -41,26 +40,26 @@ func cmdOffboard(args []string) int {
 		return 2
 	}
 
-	bookPath, code := resolveBookPath(cmd, *bookFlag, os.Stderr)
+	bookPath, code := resolveBookPath(cmd, *bookFlag, e.Err)
 	if code != 0 {
 		return code
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "%s: %s is not an IrisBooks book\n", cmd, bookPath)
+		fmt.Fprintf(e.Err, "%s: %s is not an IrisBooks book\n", cmd, bookPath)
 		return 1
 	}
 	bookAbs, err := filepath.Abs(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: resolve book path: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: resolve book path: %v\n", cmd, err)
 		return 1
 	}
 
-	out := os.Stdout
+	out := e.Out
 	fmt.Fprintf(out, "Offboarding book: %s\n\n", bookAbs)
 	if *dryRun {
 		fmt.Fprintln(out, "(dry run — nothing will be removed)")
 	}
-	removed := removeMCPRegistrations(bookAbs, *dryRun, out, os.Stderr)
+	removed := removeMCPRegistrations(bookAbs, *dryRun, out, e.Err)
 
 	// The Claude Code skill is machine-scoped, not book-scoped: --keep-skill
 	// exists for the "offboarding one book of several" case.
@@ -68,7 +67,7 @@ func cmdOffboard(args []string) int {
 		st, err := claudeskill.CurrentStatus()
 		switch {
 		case err != nil:
-			fmt.Fprintf(os.Stderr, "  (skill not checked: %v)\n", err)
+			fmt.Fprintf(e.Err, "  (skill not checked: %v)\n", err)
 		case !st.Installed:
 			// nothing to remove
 		case *dryRun:
@@ -76,7 +75,7 @@ func cmdOffboard(args []string) int {
 			removed++
 		default:
 			if err := claudeskill.Uninstall(); err != nil {
-				fmt.Fprintf(os.Stderr, "  (skill not removed: %v)\n", err)
+				fmt.Fprintf(e.Err, "  (skill not removed: %v)\n", err)
 			} else {
 				fmt.Fprintf(out, "✓ removed Claude Code skill %s\n", st.SkillPath)
 				removed++
@@ -92,7 +91,7 @@ func cmdOffboard(args []string) int {
 		st, err := iriscli.CurrentStatus(iriscli.Bundle{})
 		switch {
 		case err != nil:
-			fmt.Fprintf(os.Stderr, "  (installed binary not checked: %v)\n", err)
+			fmt.Fprintf(e.Err, "  (installed binary not checked: %v)\n", err)
 		case !st.Installed && !st.OnPath:
 			// nothing to remove
 		case *dryRun:
@@ -100,7 +99,7 @@ func cmdOffboard(args []string) int {
 			removed++
 		default:
 			if err := iriscli.Uninstall(); err != nil {
-				fmt.Fprintf(os.Stderr, "  (install not removed: %v)\n", err)
+				fmt.Fprintf(e.Err, "  (install not removed: %v)\n", err)
 			} else {
 				fmt.Fprintf(out, "✓ removed installed binary %s (PATH entry reverted)\n", st.BinaryPath)
 				removed++

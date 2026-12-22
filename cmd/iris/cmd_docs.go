@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/irisbooks/iris/bundleddocs"
@@ -21,7 +20,7 @@ func readDocs(query bundleddocs.Query) (docsResponse, error) {
 	return docsResponse{Version: version, Source: "bundled", Result: result}, err
 }
 
-func cmdDocs(args []string) int { return runDocs(args, os.Stdout, os.Stderr) }
+func cmdDocs(e *env, args []string) int { return runDocs(args, e.Out, e.Err) }
 
 func runDocs(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("iris docs", flag.ContinueOnError)

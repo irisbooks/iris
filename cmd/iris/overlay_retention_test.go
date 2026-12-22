@@ -45,7 +45,7 @@ func TestRetainedOverlayTrustRefusesMissingChangedOrExternalSources(t *testing.T
 					t.Fatal(err)
 				}
 			}
-			if code := silence(t, func() int { return cmdOverlayTrust([]string{"--source", "book:" + sha, root}) }); code == 0 {
+			if code := silence(t, func(e *env) int { return cmdOverlayTrust(e, []string{"--source", "book:" + sha, root}) }); code == 0 {
 				t.Fatal("unverifiable retained source was trusted", kind)
 			}
 			if got := trustedOverlaySHAs(root); got != "" {
@@ -60,7 +60,7 @@ func TestLocalResultRetentionRequiresTheCalculatedIdentity(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			root, _ := upgradeReviewBook(t, true, true)
 			cfg := readBookConfig(t, root)
-			active, issues := resolveBookOverlay(root, cfg, false)
+			active, issues := resolveBookOverlay(root, cfg, nil)
 			if active == nil || len(issues) != 0 {
 				t.Fatal(issues)
 			}
@@ -96,12 +96,12 @@ func TestOffSkipsProspectiveLocalLayerAndReplaysRetainedFilings(t *testing.T) {
 		t.Fatal("could not disable prospective functions", p, err)
 	}
 	cfg := readBookConfig(t, root)
-	active, issues := resolveBookOverlay(root, cfg, false)
+	active, issues := resolveBookOverlay(root, cfg, nil)
 	if active != nil || len(issues) != 0 {
 		t.Fatal("off attempted to load an inactive local layer", active, issues)
 	}
 	code := -1
-	output := captureStdout(t, func() int { code = cmdValidate([]string{"--json", root}); return code })
+	output := captureStdout(t, func(e *env) int { code = cmdValidate(e, []string{"--json", root}); return code })
 	if code != 0 || strings.Contains(output, "overlay.replay-unavailable") {
 		t.Fatal("off lost exact retained replay", code, output)
 	}
@@ -112,7 +112,7 @@ func TestOffSkipsProspectiveLocalLayerAndReplaysRetainedFilings(t *testing.T) {
 	// A selected but unavailable parent still fails closed; only an empty
 	// selection disables prospective local behavior.
 	cfg.Overlays = []string{"review@missing"}
-	_, issues = resolveBookOverlay(root, cfg, false)
+	_, issues = resolveBookOverlay(root, cfg, nil)
 	hasError := false
 	for _, issue := range issues {
 		hasError = hasError || issue.Severity == "error"

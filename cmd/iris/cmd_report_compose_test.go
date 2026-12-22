@@ -27,8 +27,8 @@ func TestReportCommandsComposeMultipleViews(t *testing.T) {
 		t.Run(args[0], func(t *testing.T) {
 			cmdArgs := append(append([]string(nil), args...), "--view", "assets-management", "--view", "inventory-average", "--mode", "comparison", path)
 			var code int
-			out := captureStdout(t, func() int {
-				code = cmdReport(withJSON(cmdArgs))
+			out := captureStdout(t, func(e *env) int {
+				code = cmdReport(e, withJSON(cmdArgs))
 				return code
 			})
 			if code != 0 {
@@ -72,12 +72,12 @@ func TestReportViewConflictsAndFirstWins(t *testing.T) {
 			args = append(args, "--view", name)
 		}
 		var stderr string
-		if code := silenceCapture(t, &stderr, func() int { return cmdReport(withJSON(append(args, path))) }); code == 0 || !strings.Contains(stderr, "useful_life_months") || !strings.Contains(stderr, "conflicting views") {
+		if code := silenceCapture(t, &stderr, func(e *env) int { return cmdReport(e, withJSON(append(args, path))) }); code == 0 || !strings.Contains(stderr, "useful_life_months") || !strings.Contains(stderr, "conflicting views") {
 			t.Fatalf("expected conflict, exit %d: %s", code, stderr)
 		}
 		var code int
-		out := captureStdout(t, func() int {
-			code = cmdReport(withJSON(append(args, "--view-conflicts", "first-wins", path)))
+		out := captureStdout(t, func(e *env) int {
+			code = cmdReport(e, withJSON(append(args, "--view-conflicts", "first-wins", path)))
 			return code
 		})
 		var response struct {
@@ -100,7 +100,7 @@ func TestReportViewConflictsAndFirstWins(t *testing.T) {
 		{"--view-conflicts", "last-wins"},
 	} {
 		args := append(append([]string{"pl", "--mode", "comparison"}, flags...), path)
-		if code := silence(t, func() int { return cmdReport(withJSON(args)) }); code == 0 {
+		if code := silence(t, func(e *env) int { return cmdReport(e, withJSON(args)) }); code == 0 {
 			t.Fatal("invalid selection accepted", flags)
 		}
 	}

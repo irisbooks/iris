@@ -131,7 +131,7 @@ func TestListDraftJournals(t *testing.T) {
 // exits 0 (the drafts line is best-effort and must never break status).
 func TestStatusCountsDrafts(t *testing.T) {
 	newPostTestBook(t)
-	if code := silence(t, func() int { return cmdStatus(nil) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdStatus(e, nil) }); code != 0 {
 		t.Fatalf("status: want exit 0, got %d", code)
 	}
 }
@@ -215,7 +215,7 @@ lines:
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := validateBookAt(root, cfg, false)
+	run, err := validateBookAt(discard(), root, cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,10 +17,10 @@ import (
 // form: journals, trial balance and ledgers (`iris export ./book`).
 var exportSubcommands = []cmd{{name: "assets", run: cmdExportAssets}}
 
-func cmdExport(args []string) int {
+func cmdExport(e *env, args []string) int {
 	if len(args) > 0 {
 		if sub := findSubcommand(exportSubcommands, args[0]); sub != nil {
-			return sub.run(args[1:])
+			return sub.run(e, args[1:])
 		}
 	}
 	fs := flag.NewFlagSet("iris export", flag.ContinueOnError)
@@ -40,7 +40,7 @@ func cmdExport(args []string) int {
 		fmt.Fprintln(fs.Output(), "Flags (default form):")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -51,28 +51,28 @@ func cmdExport(args []string) int {
 	if fs.NArg() == 1 {
 		arg = fs.Arg(0)
 	}
-	bookPath, rc := resolveBookPath("iris export", arg, os.Stderr)
+	bookPath, rc := resolveBookPath("iris export", arg, e.Err)
 	if rc != 0 {
 		return rc
 	}
 
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "iris export: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris export: %s is not an IrisBooks book\n", bookPath)
 		return 1
 	}
 
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: load book: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: load book: %v\n", err)
 		return 1
 	}
-	book.PrintArchiveBanner(exportBannerOutput(*asJSON), cfg)
+	book.PrintArchiveBanner(exportBannerOutput(e, *asJSON), cfg)
 	// Read before anything is written: a chart that can't be read stops
 	// the export, as it stops the reports, rather than writing a trial
 	// balance classified by path prefix.
 	accounts, err := loadChartAccounts(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: %v\n", err)
 		return 1
 	}
 
@@ -80,7 +80,7 @@ func cmdExport(args []string) int {
 		*out = fmt.Sprintf("./%s-export-%s", cfg.BookID, time.Now().Format("2006-01-02"))
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: create out dir: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: create out dir: %v\n", err)
 		return 1
 	}
 
@@ -91,7 +91,7 @@ func cmdExport(args []string) int {
 	if *asOfStr != "" {
 		t, err := time.Parse("2006-01-02", *asOfStr)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "iris export: invalid --as-of date %q\n", *asOfStr)
+			fmt.Fprintf(e.Err, "iris export: invalid --as-of date %q\n", *asOfStr)
 			return 1
 		}
 		asOf = t
@@ -100,7 +100,7 @@ func cmdExport(args []string) int {
 
 	journals, err := loadAllJournals(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: load journals: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: load journals: %v\n", err)
 		return 1
 	}
 	// journals.csv + ledgers document the window; the trial balance always
@@ -114,7 +114,7 @@ func cmdExport(args []string) int {
 	if err := writeFile(jPath, func(f *os.File) error {
 		return export.WriteJournals(f, journals, cfg.Scale)
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: journals.csv: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: journals.csv: %v\n", err)
 		return 1
 	}
 
@@ -123,14 +123,14 @@ func cmdExport(args []string) int {
 	if err := writeFile(tbPath, func(f *os.File) error {
 		return export.WriteTrialBalance(f, all, accounts, asOf, cfg.Scale)
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: trial-balance.csv: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: trial-balance.csv: %v\n", err)
 		return 1
 	}
 
 	// per-account ledger-<slug>.csv
 	ledgerFiles, err := export.WriteAllLedgers(*out, journals, cfg.Language, cfg.Scale)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: ledgers: %v\n", err)
+		fmt.Fprintf(e.Err, "iris export: ledgers: %v\n", err)
 		return 1
 	}
 
@@ -141,13 +141,13 @@ func cmdExport(args []string) int {
 		}
 		result.From = window.From.Format("2006-01-02")
 		result.AsOf = asOf.Format("2006-01-02")
-		return emitJSON(result)
+		return emitJSON(e, result)
 	}
-	fmt.Printf("Exported to %s\n", *out)
-	fmt.Printf("  journals.csv       (%d entries, %s to %s)\n", len(journals), window.From.Format("2006-01-02"), asOf.Format("2006-01-02"))
-	fmt.Printf("  trial-balance.csv  (as of %s)\n", asOf.Format("2006-01-02"))
+	fmt.Fprintf(e.Out, "Exported to %s\n", *out)
+	fmt.Fprintf(e.Out, "  journals.csv       (%d entries, %s to %s)\n", len(journals), window.From.Format("2006-01-02"), asOf.Format("2006-01-02"))
+	fmt.Fprintf(e.Out, "  trial-balance.csv  (as of %s)\n", asOf.Format("2006-01-02"))
 	for _, name := range ledgerFiles {
-		fmt.Printf("  %s\n", name)
+		fmt.Fprintf(e.Out, "  %s\n", name)
 	}
 	return 0
 }
@@ -164,11 +164,11 @@ type exportResultJSON struct {
 }
 
 // exportBannerOutput keeps stdout for the one JSON document under --json.
-func exportBannerOutput(asJSON bool) io.Writer {
+func exportBannerOutput(e *env, asJSON bool) io.Writer {
 	if asJSON {
-		return os.Stderr
+		return e.Err
 	}
-	return os.Stdout
+	return e.Out
 }
 
 // exportPathJSON names an exported path for --json: book-relative with

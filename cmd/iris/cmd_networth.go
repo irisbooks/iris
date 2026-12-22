@@ -25,23 +25,23 @@ type localWorthBook struct {
 	units    book.Units
 }
 
-func cmdNetworth(args []string) int {
+func cmdNetworth(e *env, args []string) int {
 	if len(args) > 0 {
 		if sub := findSubcommand(networthSubcommands, args[0]); sub != nil {
-			return sub.run(args[1:])
+			return sub.run(e, args[1:])
 		}
 	}
-	return runNetworth("current", args)
+	return runNetworth(e, "current", args)
 }
 
 // networthSubcommands are the views besides the current value; all three
 // share runNetworth's flags.
 var networthSubcommands = []cmd{
-	{name: "history", run: func(args []string) int { return runNetworth("history", args) }},
-	{name: "movers", run: func(args []string) int { return runNetworth("movers", args) }},
+	{name: "history", run: func(e *env, args []string) int { return runNetworth(e, "history", args) }},
+	{name: "movers", run: func(e *env, args []string) int { return runNetworth(e, "movers", args) }},
 }
 
-func runNetworth(mode string, args []string) int {
+func runNetworth(e *env, mode string, args []string) int {
 	name := "iris networth"
 	if mode != "current" {
 		name += " " + mode
@@ -74,13 +74,13 @@ func runNetworth(mode string, args []string) int {
 		fmt.Fprintln(out, "Reads posted local journals and the local price log, including unsynced edits.")
 		fmt.Fprintln(out, "No network; no cloud book inclusion settings. Prints text; --json prints JSON.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintf(os.Stderr, "iris networth: %v\n", err); return 1 }
+	fail := func(err error) int { fmt.Fprintf(e.Err, "iris networth: %v\n", err); return 1 }
 	paths := fs.Args()
 	if (*parent == "") == (len(paths) == 0) {
 		return fail(fmt.Errorf("provide either --books-dir or an explicit list of book folders"))
@@ -90,9 +90,9 @@ func runNetworth(mode string, args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		for _, e := range entries {
-			if e.IsDir() && book.IsBook(filepath.Join(*parent, e.Name())) {
-				paths = append(paths, filepath.Join(*parent, e.Name()))
+		for _, dirent := range entries {
+			if dirent.IsDir() && book.IsBook(filepath.Join(*parent, dirent.Name())) {
+				paths = append(paths, filepath.Join(*parent, dirent.Name()))
 			}
 		}
 	}
@@ -179,7 +179,7 @@ func runNetworth(mode string, args []string) int {
 	// Every mode says which books it left out; history and movers have no
 	// field for it, and a total that silently drops a book misleads.
 	for _, u := range data.Unreadable {
-		fmt.Fprintf(os.Stderr, "iris networth: %s couldn't be read, so it isn't counted: %s\n", u.BookID, u.Detail)
+		fmt.Fprintf(e.Err, "iris networth: %s couldn't be read, so it isn't counted: %s\n", u.BookID, u.Detail)
 	}
 	value := data.StatementAt
 	switch mode {
@@ -203,7 +203,7 @@ func runNetworth(mode string, args []string) int {
 			statement := value(date)
 			points = append(points, point{Date: date, Total: statement.Total, PriceConflicts: affectedPriceConflicts(statement, observations, conflicts)})
 		}
-		return emitOutput(struct {
+		return emitOutput(e, struct {
 			Currency      string  `json:"currency"`
 			CurrencyScale int     `json:"currencyScale" amountscale:"currency"`
 			Points        []point `json:"points"`
@@ -219,13 +219,13 @@ func runNetworth(mode string, args []string) int {
 		current, previous := value(at), value(prior)
 		affected := affectedPriceConflicts(current, observations, conflicts)
 		affected = append(affected, affectedPriceConflicts(previous, observations, conflicts)...)
-		return emitOutput(struct {
+		return emitOutput(e, struct {
 			networth.MoversResult
 			PriceConflicts []localPriceConflict `json:"priceConflicts,omitempty"`
 		}{networth.Movers(current, previous), affected}, nil, *asJSON, textOptions{})
 	default:
 		statement := value(at)
-		return emitOutput(struct {
+		return emitOutput(e, struct {
 			networth.Statement
 			PriceConflicts []localPriceConflict `json:"priceConflicts,omitempty"`
 		}{statement, affectedPriceConflicts(statement, observations, conflicts)}, nil, *asJSON, textOptions{})

@@ -28,7 +28,7 @@ import (
 // is `iris offboard` (cmd_offboard.go).
 //
 //	iris onboard [--book-path PATH] [--install-path] [--no-skill] [--dry-run]
-func cmdOnboard(args []string) int {
+func cmdOnboard(e *env, args []string) int {
 	const cmd = "iris onboard"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	bookFlag := fs.String("book-path", "", "Book directory to set up (default: walk up from cwd).")
@@ -45,7 +45,7 @@ func cmdOnboard(args []string) int {
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "`iris offboard` is the inverse.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 0 {
@@ -53,21 +53,21 @@ func cmdOnboard(args []string) int {
 		return 2
 	}
 
-	bookPath, code := resolveBookPath(cmd, *bookFlag, os.Stderr)
+	bookPath, code := resolveBookPath(cmd, *bookFlag, e.Err)
 	if code != 0 {
 		return code
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "%s: %s is not an IrisBooks book — run `iris init` first\n", cmd, bookPath)
+		fmt.Fprintf(e.Err, "%s: %s is not an IrisBooks book — run `iris init` first\n", cmd, bookPath)
 		return 1
 	}
 	bookAbs, err := filepath.Abs(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: resolve book path: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: resolve book path: %v\n", cmd, err)
 		return 1
 	}
 
-	out := os.Stdout
+	out := e.Out
 	fmt.Fprintf(out, "Onboarding book: %s\n\n", bookAbs)
 	if *dryRun {
 		fmt.Fprintln(out, "(dry run — nothing will be written)")
@@ -76,28 +76,28 @@ func cmdOnboard(args []string) int {
 	if !*dryRun {
 		cfg, _, err := book.LoadConfigForCommand(bookAbs)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: load book: %v\n", cmd, err)
+			fmt.Fprintf(e.Err, "%s: load book: %v\n", cmd, err)
 			return 1
 		}
 		if _, err := book.InstallGuides(bookAbs, cfg.Language); err != nil {
-			fmt.Fprintf(os.Stderr, "%s: install book guides: %v\n", cmd, err)
+			fmt.Fprintf(e.Err, "%s: install book guides: %v\n", cmd, err)
 			return 1
 		}
 	}
 
 	if *installPath {
-		if code := installOnPath(cmd, *dryRun, out); code != 0 {
+		if code := installOnPath(e, cmd, *dryRun, out); code != 0 {
 			return code
 		}
 	}
 
-	removed := removeMCPRegistrations(bookAbs, *dryRun, out, os.Stderr)
+	removed := removeMCPRegistrations(bookAbs, *dryRun, out, e.Err)
 
 	if !*noSkill {
 		if *dryRun {
 			fmt.Fprintln(out, "would write the Claude Code skill to ~/.claude/skills/iris/")
 		} else if st, err := claudeskill.Install(); err != nil {
-			fmt.Fprintf(os.Stderr, "  (skill not written: %v)\n", err)
+			fmt.Fprintf(e.Err, "  (skill not written: %v)\n", err)
 		} else {
 			fmt.Fprintf(out, "✓ wrote Claude Code skill to %s\n", st.SkillPath)
 		}
@@ -109,24 +109,24 @@ func cmdOnboard(args []string) int {
 
 // installOnPath copies the running binary into a user-scope dir and adds that
 // dir to PATH, for the "agent downloaded iris to a temp dir" case.
-func installOnPath(cmd string, dryRun bool, out io.Writer) int {
+func installOnPath(e *env, cmd string, dryRun bool, out io.Writer) int {
 	if dryRun {
 		fmt.Fprintln(out, "would install iris to a user-scope dir and add it to PATH")
 		return 0
 	}
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: locate running binary: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: locate running binary: %v\n", cmd, err)
 		return 1
 	}
 	data, err := os.ReadFile(self)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: read running binary: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: read running binary: %v\n", cmd, err)
 		return 1
 	}
 	st, err := iriscli.Install(iriscli.Bundle{Bytes: data, Label: version})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: install to PATH: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: install to PATH: %v\n", cmd, err)
 		return 1
 	}
 	fmt.Fprintf(out, "✓ installed iris to %s (added its dir to PATH)\n", st.BinaryPath)

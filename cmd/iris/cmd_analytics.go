@@ -15,8 +15,8 @@ import (
 	"github.com/irisbooks/iris/clock"
 )
 
-func cmdAnalytics(args []string) int {
-	return dispatch("iris analytics", analyticsSubcommands, args, printAnalyticsUsage)
+func cmdAnalytics(e *env, args []string) int {
+	return dispatch(e, "iris analytics", analyticsSubcommands, args, printAnalyticsUsage)
 }
 
 var analyticsSubcommands = []cmd{{name: "export", run: cmdAnalyticsExport}}
@@ -25,7 +25,7 @@ func printAnalyticsUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: iris analytics export [flags] [FOLDER ...]\nExport local portfolio facts to a DuckDB file. Reads local files and prices; no network.\nRun 'iris analytics export -h' for flags.")
 }
 
-func cmdAnalyticsExport(args []string) int {
+func cmdAnalyticsExport(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris analytics export", flag.ContinueOnError)
 	parent := fs.String("books-dir", "", "Parent folder containing annual books")
 	output := fs.String("out", "", "New DuckDB output file; existing files are never overwritten")
@@ -35,13 +35,13 @@ func cmdAnalyticsExport(args []string) int {
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: iris analytics export --books-dir PARENT --out portfolio.duckdb [--currency CUR] [--duckdb EXECUTABLE] [--json]\nOr provide explicit book folders instead of --books-dir. Reads local files and prices; no network.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintf(os.Stderr, "iris analytics export: %v\n", err); return 1 }
+	fail := func(err error) int { fmt.Fprintf(e.Err, "iris analytics export: %v\n", err); return 1 }
 	paths := fs.Args()
 	if *output == "" || (*parent == "") == (len(paths) == 0) {
 		return fail(fmt.Errorf("provide --out and either --books-dir or explicit folders"))
@@ -51,9 +51,9 @@ func cmdAnalyticsExport(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		for _, e := range entries {
-			path := filepath.Join(*parent, e.Name())
-			if e.IsDir() && book.IsBook(path) {
+		for _, dirent := range entries {
+			path := filepath.Join(*parent, dirent.Name())
+			if dirent.IsDir() && book.IsBook(path) {
 				paths = append(paths, path)
 			}
 		}
@@ -110,7 +110,7 @@ func cmdAnalyticsExport(args []string) int {
 	if err = analytics.Export(ctx, *executable, *output, data); err != nil {
 		return fail(err)
 	}
-	return emitOutput(struct {
+	return emitOutput(e, struct {
 		Path           string    `json:"path"`
 		SchemaVersion  int       `json:"schemaVersion"`
 		Books          int       `json:"books"`

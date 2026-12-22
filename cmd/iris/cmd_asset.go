@@ -21,8 +21,8 @@ import (
 // jurisdiction-neutral — region-specific behavior is selected
 // internally via book.yaml.region. There is no `iris jp asset …`
 // namespace.
-func cmdAsset(args []string) int {
-	return dispatch("iris asset", assetSubcommands, args, printAssetUsage)
+func cmdAsset(e *env, args []string) int {
+	return dispatch(e, "iris asset", assetSubcommands, args, printAssetUsage)
 }
 
 var assetSubcommands = []cmd{
@@ -73,7 +73,7 @@ func printAssetUsage(w io.Writer) {
 // target FY, and --month refuses when the FY already holds a
 // dep-annual-*.md — the guard is path-based, all-or-nothing, and names
 // the conflicting files. One cadence per book per fiscal year.
-func cmdAssetDepreciate(args []string) int {
+func cmdAssetDepreciate(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris asset depreciate", flag.ContinueOnError)
 	monthStr := fs.String("month", "", "Month to depreciate (YYYY-MM), in the book's fiscal year. Default: one fiscal-year total per asset.")
 	apply := fs.Bool("apply", false, "Write the proposed draft journals; without it nothing is written")
@@ -94,7 +94,7 @@ func cmdAssetDepreciate(args []string) int {
 		fmt.Fprintln(fs.Output(), "Flags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	annual := *monthStr == ""
@@ -103,7 +103,7 @@ func cmdAssetDepreciate(args []string) int {
 		var err error
 		periodStart, err = time.Parse("2006-01", *monthStr)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "iris asset depreciate: invalid --month %q (expected YYYY-MM): %v\n", *monthStr, err)
+			fmt.Fprintf(e.Err, "iris asset depreciate: invalid --month %q (expected YYYY-MM): %v\n", *monthStr, err)
 			return 2
 		}
 	}
@@ -115,27 +115,27 @@ func cmdAssetDepreciate(args []string) int {
 	if fs.NArg() == 1 {
 		arg = fs.Arg(0)
 	}
-	bookPath, rc := resolveBookPath("iris asset depreciate", arg, os.Stderr)
+	bookPath, rc := resolveBookPath("iris asset depreciate", arg, e.Err)
 	if rc != 0 {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "iris asset depreciate: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris asset depreciate: %s is not an IrisBooks book\n", bookPath)
 		return 1
 	}
 	unlock, err := book.LockSync(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris asset depreciate: %v\n", err)
+		fmt.Fprintf(e.Err, "iris asset depreciate: %v\n", err)
 		return 1
 	}
 	defer unlock()
 	if err := book.EnsureWritable(bookPath); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(e.Err, err)
 		return 1
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris asset depreciate: load book: %v\n", err)
+		fmt.Fprintf(e.Err, "iris asset depreciate: load book: %v\n", err)
 		return 1
 	}
 	fy, _, _ := bookYearRange(cfg)
@@ -143,16 +143,16 @@ func cmdAssetDepreciate(args []string) int {
 		fy = book.FiscalYearForDate(periodStart, cfg.FiscalStartMonth)
 	}
 	if fy < 1 || fy > 9998 || (cfg.FiscalYear != 0 && fy != cfg.FiscalYear) {
-		fmt.Fprintf(os.Stderr, "iris asset depreciate: requested FY %d is outside this book's FY %d; use the matching year's book\n", fy, cfg.FiscalYear)
+		fmt.Fprintf(e.Err, "iris asset depreciate: requested FY %d is outside this book's FY %d; use the matching year's book\n", fy, cfg.FiscalYear)
 		return 1
 	}
 	if closedFYsForLockedBook(bookPath)[fy] {
-		fmt.Fprintf(os.Stderr, "iris asset depreciate: FY %d is sealed; reopen it before writing proposals\n", fy)
+		fmt.Fprintf(e.Err, "iris asset depreciate: FY %d is sealed; reopen it before writing proposals\n", fy)
 		return 1
 	}
 	assets, err := loadAllAssets(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris asset depreciate: load assets: %v\n", err)
+		fmt.Fprintf(e.Err, "iris asset depreciate: load assets: %v\n", err)
 		return 1
 	}
 	res := assetDepreciationResult{Cadence: "monthly", FiscalYear: fy, Currency: cfg.Currency, Applied: *apply,
@@ -165,40 +165,40 @@ func cmdAssetDepreciate(args []string) int {
 		res.Date = periodStart.AddDate(0, 1, -1).Format("2006-01-02")
 	}
 	// Progress lines are the text result; with --json the result is res.
-	var w io.Writer = os.Stdout
+	var w io.Writer = e.Out
 	if *asJSON {
 		w = io.Discard
 	}
 	if len(assets) == 0 {
 		fmt.Fprintf(w, "No assets found under %s/assets/\n", bookPath)
-		return assetDepreciationDone(&res, *asJSON)
+		return assetDepreciationDone(e, &res, *asJSON)
 	}
 
 	// Refuse the depreciation run when any asset has structural or
 	// regional-regime errors. Producing journal entries from a broken
 	// asset would propagate the error into the books.
-	if rc := refuseOnAssetErrors(bookPath, cfg, assets); rc != 0 {
+	if rc := refuseOnAssetErrors(e, bookPath, cfg, assets); rc != 0 {
 		return rc
 	}
 
 	if annual {
-		return runAnnualDepreciation(bookPath, cfg, assets, fy, &res, w, *asJSON)
+		return runAnnualDepreciation(e, bookPath, cfg, assets, fy, &res, w, *asJSON)
 	}
 
-	if conflicts := monthlyDepreciation(bookPath, cfg, assets, periodStart, &res, w); len(conflicts) > 0 {
-		refuseCadenceMix(fmt.Sprintf("FY%d already has annual depreciation entries", fy), conflicts)
+	if conflicts := monthlyDepreciation(e, bookPath, cfg, assets, periodStart, &res, w); len(conflicts) > 0 {
+		refuseCadenceMix(e, fmt.Sprintf("FY%d already has annual depreciation entries", fy), conflicts)
 		return 1
 	}
 	fmt.Fprintf(w, "\nDepreciation for %s — %s, skipped %d existing, %d assets with no activity.\n",
 		periodStart.Format("January 2006"), res.proposedCount(), len(res.Skipped), res.NoActivity)
-	return assetDepreciationDone(&res, *asJSON)
+	return assetDepreciationDone(e, &res, *asJSON)
 }
 
 // monthlyDepreciation is one month's run, shared with iris view's Fixed
 // assets: it fills res, writing the drafts when res.Applied, or returns the
 // annual entries already in the year that refuse it (the two cadences would
 // count the year twice) and leaves res empty.
-func monthlyDepreciation(bookPath string, cfg book.Config, assets []book.Asset, periodStart time.Time, res *assetDepreciationResult, w io.Writer) []string {
+func monthlyDepreciation(e *env, bookPath string, cfg book.Config, assets []book.Asset, periodStart time.Time, res *assetDepreciationResult, w io.Writer) []string {
 	fy := book.FiscalYearForDate(periodStart, cfg.FiscalStartMonth)
 	if conflicts := existingAnnualDepJournals(bookPath, cfg, assets, fy); len(conflicts) > 0 {
 		return conflicts
@@ -210,7 +210,7 @@ func monthlyDepreciation(bookPath string, cfg book.Config, assets []book.Asset, 
 	for _, a := range assets {
 		amount, err := asset.MonthlyDepreciation(a, periodStart)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "  %s: %v\n", a.FilePath, err)
+			fmt.Fprintf(e.Err, "  %s: %v\n", a.FilePath, err)
 			res.fail(bookPath, a, err)
 			continue
 		}
@@ -225,7 +225,7 @@ func monthlyDepreciation(bookPath string, cfg book.Config, assets []book.Asset, 
 			continue
 		}
 		j := buildDepreciationJournal(a, basename, amount, book.NewDate(year, month, lastDay.Day()), monthLabel, "Monthly")
-		res.propose(bookPath, cfg, a, depJournalRel(lastDay, basename, false), j, amount, w)
+		res.propose(bookPath, cfg, a, depJournalRel(lastDay, basename, false), j, amount, w, e.Err)
 	}
 	return nil
 }
@@ -255,13 +255,14 @@ type assetDepreciationEntry struct {
 }
 
 // propose records one draft journal and, when the run applies, writes it
-// to relPath. A failed write is reported under failed, not proposals.
-func (r *assetDepreciationResult) propose(bookPath string, cfg book.Config, a book.Asset, relPath string, j book.Journal, amount int64, w io.Writer) {
+// to relPath. A failed write is reported under failed, not proposals, and
+// told on errOut.
+func (r *assetDepreciationResult) propose(bookPath string, cfg book.Config, a book.Asset, relPath string, j book.Journal, amount int64, w, errOut io.Writer) {
 	formatted := book.FormatDecimalAmount(amount, cfg.Scale)
 	verb := "would write"
 	if r.Applied {
 		if err := book.WriteJournal(filepath.Join(bookPath, relPath), j, cfg.Scale, book.Units{}); err != nil {
-			fmt.Fprintf(os.Stderr, "  %s: write: %v\n", relPath, err)
+			fmt.Fprintf(errOut, "  %s: write: %v\n", relPath, err)
 			r.fail(bookPath, a, fmt.Errorf("write %s: %w", filepath.ToSlash(relPath), err))
 			return
 		}
@@ -291,16 +292,16 @@ func (r *assetDepreciationResult) fail(bookPath string, a book.Asset, err error)
 
 // assetDepreciationDone finishes a run that got past its refusals: the
 // JSON result, or the text closing hint.
-func assetDepreciationDone(r *assetDepreciationResult, asJSON bool) int {
+func assetDepreciationDone(e *env, r *assetDepreciationResult, asJSON bool) int {
 	if asJSON {
-		return emitJSON(r)
+		return emitJSON(e, r)
 	}
 	switch {
 	case len(r.Proposals) == 0:
 	case !r.Applied:
-		fmt.Println("Nothing was written. Run again with --apply to write these drafts.")
+		fmt.Fprintln(e.Out, "Nothing was written. Run again with --apply to write these drafts.")
 	default:
-		fmt.Println("Review each proposed journal and change `status: draft` to `posted` when satisfied.")
+		fmt.Fprintln(e.Out, "Review each proposed journal and change `status: draft` to `posted` when satisfied.")
 	}
 	return 0
 }
@@ -319,18 +320,18 @@ func assetRelPath(bookPath string, a book.Asset) string {
 // month-granular schedule over the FY window, so mid-year acquisitions
 // prorate by month exactly as twelve monthly runs would; the annual entry
 // and a full year of monthly entries always total the same.
-func runAnnualDepreciation(bookPath string, cfg book.Config, assets []book.Asset, year int, res *assetDepreciationResult, w io.Writer, asJSON bool) int {
-	if conflicts := annualDepreciation(bookPath, cfg, assets, year, res, w); len(conflicts) > 0 {
-		refuseCadenceMix(fmt.Sprintf("FY%d already has monthly depreciation entries", year), conflicts)
+func runAnnualDepreciation(e *env, bookPath string, cfg book.Config, assets []book.Asset, year int, res *assetDepreciationResult, w io.Writer, asJSON bool) int {
+	if conflicts := annualDepreciation(e, bookPath, cfg, assets, year, res, w); len(conflicts) > 0 {
+		refuseCadenceMix(e, fmt.Sprintf("FY%d already has monthly depreciation entries", year), conflicts)
 		return 1
 	}
-	return assetDepreciationDone(res, asJSON)
+	return assetDepreciationDone(e, res, asJSON)
 }
 
 // annualDepreciation is the annual run itself, shared with iris view's Fixed
 // assets: it fills res, writing the drafts when res.Applied, or returns the
 // monthly drafts already in the year that refuse it and leaves res empty.
-func annualDepreciation(bookPath string, cfg book.Config, assets []book.Asset, year int, res *assetDepreciationResult, w io.Writer) []string {
+func annualDepreciation(e *env, bookPath string, cfg book.Config, assets []book.Asset, year int, res *assetDepreciationResult, w io.Writer) []string {
 	if conflicts := existingMonthlyDepJournals(bookPath, cfg, assets, year); len(conflicts) > 0 {
 		return conflicts
 	}
@@ -341,14 +342,14 @@ func annualDepreciation(bookPath string, cfg book.Config, assets []book.Asset, y
 	for _, a := range assets {
 		s, err := asset.ComputeSchedule(a)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "  %s: %v\n", a.FilePath, err)
+			fmt.Fprintf(e.Err, "  %s: %v\n", a.FilePath, err)
 			res.fail(bookPath, a, err)
 			continue
 		}
 		var amount int64
-		for _, e := range s.Entries {
-			if !e.Period.Before(fyStart) && e.Period.Before(fyEnd) {
-				amount += e.Amount
+		for _, item := range s.Entries {
+			if !item.Period.Before(fyStart) && item.Period.Before(fyEnd) {
+				amount += item.Amount
 			}
 		}
 		if amount <= 0 {
@@ -363,7 +364,7 @@ func annualDepreciation(bookPath string, cfg book.Config, assets []book.Asset, y
 		}
 		j := buildDepreciationJournal(a, basename, amount,
 			book.NewDate(fyLastDay.Year(), fyLastDay.Month(), fyLastDay.Day()), label, "Annual")
-		res.propose(bookPath, cfg, a, depJournalRel(fyLastDay, basename, true), j, amount, w)
+		res.propose(bookPath, cfg, a, depJournalRel(fyLastDay, basename, true), j, amount, w, e.Err)
 	}
 	fmt.Fprintf(w, "\nAnnual depreciation for %s — %s, skipped %d existing, %d assets with no activity.\n",
 		label, res.proposedCount(), len(res.Skipped), res.NoActivity)
@@ -430,18 +431,18 @@ func existingMonthlyDepJournals(bookPath string, cfg book.Config, assets []book.
 // refuseCadenceMix prints the conflicting proposal paths and the
 // one-cadence-per-FY rule. All-or-nothing: a run that would mix
 // cadences writes nothing.
-func refuseCadenceMix(headline string, conflicts []string) {
-	fmt.Fprintf(os.Stderr, "iris asset depreciate: %s; refusing to mix cadences.\n", headline)
+func refuseCadenceMix(e *env, headline string, conflicts []string) {
+	fmt.Fprintf(e.Err, "iris asset depreciate: %s; refusing to mix cadences.\n", headline)
 	for _, c := range conflicts {
-		fmt.Fprintf(os.Stderr, "  %s\n", c)
+		fmt.Fprintf(e.Err, "  %s\n", c)
 	}
-	fmt.Fprintln(os.Stderr, "Pick one cadence per fiscal year — keep using the cadence the listed files belong to, or delete them (if still drafts) to switch.")
+	fmt.Fprintln(e.Err, "Pick one cadence per fiscal year — keep using the cadence the listed files belong to, or delete them (if still drafts) to switch.")
 }
 
 // refuseOnAssetErrors prints any structural or region-specific
 // validation errors and returns a non-zero exit code when present.
 // Pure-error gate; warnings don't block.
-func refuseOnAssetErrors(bookPath string, cfg book.Config, assets []book.Asset) int {
+func refuseOnAssetErrors(e *env, bookPath string, cfg book.Config, assets []book.Asset) int {
 	// Render in the book's language, as `iris validate` does.
 	blockers, selection := assetBlockers(bookPath, cfg, assets, cfg.Language)
 	if len(blockers) == 0 {
@@ -449,18 +450,18 @@ func refuseOnAssetErrors(bookPath string, cfg book.Config, assets []book.Asset) 
 	}
 	if selection {
 		for _, line := range blockers[0].Messages {
-			fmt.Fprintln(os.Stderr, line)
+			fmt.Fprintln(e.Err, line)
 		}
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, "iris asset depreciate: assets have validation errors; refusing to write journals.")
+	fmt.Fprintln(e.Err, "iris asset depreciate: assets have validation errors; refusing to write journals.")
 	for _, f := range blockers {
-		fmt.Fprintf(os.Stderr, "%s:\n", f.File)
+		fmt.Fprintf(e.Err, "%s:\n", f.File)
 		for _, l := range f.Messages {
-			fmt.Fprintln(os.Stderr, "  "+l)
+			fmt.Fprintln(e.Err, "  "+l)
 		}
 	}
-	fmt.Fprintln(os.Stderr, "Run `iris validate` for the full report; fix the asset frontmatter, then retry.")
+	fmt.Fprintln(e.Err, "Run `iris validate` for the full report; fix the asset frontmatter, then retry.")
 	return 1
 }
 
@@ -475,7 +476,7 @@ type depreciationBlocker struct {
 // selection that doesn't resolve (selection is true, one entry), or assets
 // with a structural or package error. None when nothing blocks.
 func assetBlockers(bookPath string, cfg book.Config, assets []book.Asset, lang string) (blockers []depreciationBlocker, selection bool) {
-	ov, issues := resolveBookOverlay(bookPath, cfg, false)
+	ov, issues := resolveBookOverlay(bookPath, cfg, nil)
 	if overlayHasErrors(issues) {
 		messages := make([]string, 0, len(issues))
 		for _, issue := range issues {
@@ -559,7 +560,7 @@ func buildDepreciationJournal(a book.Asset, basename string, amount int64, date 
 // cmdAssetSchedule prints a per-asset summary table to stdout: each asset's
 // opening and closing book value and depreciation over the book's fiscal
 // year.
-func cmdAssetSchedule(args []string) int {
+func cmdAssetSchedule(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris asset schedule", flag.ContinueOnError)
 	asJSON := addJSONFlag(fs)
 	fs.Usage = func() {
@@ -571,7 +572,7 @@ func cmdAssetSchedule(args []string) int {
 		fmt.Fprintln(fs.Output(), "Flags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -582,27 +583,27 @@ func cmdAssetSchedule(args []string) int {
 	if fs.NArg() == 1 {
 		arg = fs.Arg(0)
 	}
-	bookPath, rc := resolveBookPath("iris asset schedule", arg, os.Stderr)
+	bookPath, rc := resolveBookPath("iris asset schedule", arg, e.Err)
 	if rc != 0 {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "iris asset schedule: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris asset schedule: %s is not an IrisBooks book\n", bookPath)
 		return 1
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris asset schedule: load book: %v\n", err)
+		fmt.Fprintf(e.Err, "iris asset schedule: load book: %v\n", err)
 		return 1
 	}
 	if *asJSON {
-		book.PrintArchiveBanner(os.Stderr, cfg)
+		book.PrintArchiveBanner(e.Err, cfg)
 	} else {
-		book.PrintArchiveBanner(os.Stdout, cfg)
+		book.PrintArchiveBanner(e.Out, cfg)
 	}
 	assets, err := loadAllAssets(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris asset schedule: load assets: %v\n", err)
+		fmt.Fprintf(e.Err, "iris asset schedule: load assets: %v\n", err)
 		return 1
 	}
 	year, fyStart, fyEnd := bookYearRange(cfg)
@@ -610,24 +611,24 @@ func cmdAssetSchedule(args []string) int {
 	if len(assets) == 0 {
 		if *asJSON {
 			result.Totals = scheduleTotals(nil, fyStart, fyEnd, cfg.Scale)
-			return emitJSON(result)
+			return emitJSON(e, result)
 		}
-		fmt.Printf("No assets found under %s/assets/\n", bookPath)
+		fmt.Fprintf(e.Out, "No assets found under %s/assets/\n", bookPath)
 		return 0
 	}
 
 	rows, err := buildScheduleRows(bookPath, cfg, assets, fyStart, fyEnd)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris asset schedule: %v\n", err)
+		fmt.Fprintf(e.Err, "iris asset schedule: %v\n", err)
 		return 1
 	}
 	if *asJSON {
 		result.Assets = rows
 		result.Totals = scheduleTotals(rows, fyStart, fyEnd, cfg.Scale)
-		return emitJSON(result)
+		return emitJSON(e, result)
 	}
 
-	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	tw := tabwriter.NewWriter(e.Out, 0, 2, 2, ' ', 0)
 	fmt.Fprintf(tw, "FY%d (%s — %s)\n",
 		year, fyStart.Format("2006-01-02"), fyEnd.AddDate(0, 0, -1).Format("2006-01-02"))
 	fmt.Fprintln(tw, "NAME\tACQUIRED\tMETHOD\tLIFE\tCOST\tOPEN_NBV\tPERIOD_DEP\tCLOSE_NBV\tACCUMULATED\tDISPOSAL_NBV")
@@ -839,9 +840,9 @@ func sumDepreciationInRange(a book.Asset, start, end time.Time) int64 {
 		return 0
 	}
 	var total int64
-	for _, e := range s.Entries {
-		if !e.Period.Before(start) && e.Period.Before(end) {
-			total += e.Amount
+	for _, item := range s.Entries {
+		if !item.Period.Before(start) && item.Period.Before(end) {
+			total += item.Amount
 		}
 	}
 	return total

@@ -55,7 +55,7 @@ var uninstallRemovesHelp = "Removes iris from this machine: the iris binaries wh
 // offboard` owns that, and it needs the binary, so it has to run first.
 //
 //	iris uninstall [--yes] [--dry-run]
-func cmdUninstall(args []string) int {
+func cmdUninstall(e *env, args []string) int {
 	const cmd = "iris uninstall"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	yes := fs.Bool("yes", false, "Skip the confirmation prompt.")
@@ -70,7 +70,7 @@ func cmdUninstall(args []string) int {
 		fmt.Fprintln(fs.Output(), "agent wiring (<book>/.mcp.json and friends) is left in place — run")
 		fmt.Fprintln(fs.Output(), "`iris offboard --book-path PATH` first to remove it while iris is still installed.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 0 {
@@ -78,8 +78,8 @@ func cmdUninstall(args []string) int {
 		return 2
 	}
 
-	out := os.Stdout
-	p := gatherUninstallPlan(os.Stderr)
+	out := e.Out
+	p := gatherUninstallPlan(e.Err)
 	if p.empty() {
 		fmt.Fprintln(out, "Nothing to uninstall — no iris binaries, configuration, or integrations found on this machine.")
 		printOtherCopies(out, p.others)
@@ -96,7 +96,7 @@ func cmdUninstall(args []string) int {
 		fmt.Fprint(out, "\nProceed? [y/N] ")
 		// EOF (piped stdin without --yes) reads as "no": deleting
 		// credentials and binaries needs an explicit yes.
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		line, _ := bufio.NewReader(e.In).ReadString('\n')
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
 		default:
@@ -105,7 +105,7 @@ func cmdUninstall(args []string) int {
 		}
 	}
 	fmt.Fprintln(out, "")
-	return executeUninstall(p, out, os.Stderr)
+	return executeUninstall(p, out, e.Err)
 }
 
 // uninstallPlan is everything gather resolved on this host. Only entries

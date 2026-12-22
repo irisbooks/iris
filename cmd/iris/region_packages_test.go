@@ -56,7 +56,7 @@ func addRegionPackages(t *testing.T, path string) {
 		}
 		args = append(args[1:len(args)-1], path)
 		var stdout, stderr bytes.Buffer
-		if code := realMain(args, &stdout, &stderr); code != 0 {
+		if code := realMain(captured(&stdout, &stderr), args); code != 0 {
 			t.Fatal(command, code, stderr.String())
 		}
 	}
@@ -74,8 +74,8 @@ func TestInitSuggestsTheRegionsPackagesAndTheyAdd(t *testing.T) {
 	t.Setenv(overlaysDirEnv, t.TempDir())
 	root := t.TempDir()
 	business, personal := filepath.Join(root, "business"), filepath.Join(root, "personal")
-	out := captureStdout(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--language", "en", "--fiscal-year", "2026", business})
+	out := captureStdout(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--language", "en", "--fiscal-year", "2026", business})
 	})
 	if got := readBookConfig(t, business).Overlays; !slices.Equal(got, creation.CommonPins()) {
 		t.Fatal("a new JP Book starts with", got)
@@ -87,8 +87,8 @@ func TestInitSuggestsTheRegionsPackagesAndTheyAdd(t *testing.T) {
 		}
 	}
 	addRegionPackages(t, business)
-	captureStdout(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--preset", "personal", "--language", "en", "--fiscal-year", "2026", personal})
+	captureStdout(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--preset", "personal", "--language", "en", "--fiscal-year", "2026", personal})
 	})
 	if pins, _ := regionPackages(personal, readBookConfig(t, personal)); pins != nil {
 		t.Fatal("a personal Book is suggested business packages", pins)

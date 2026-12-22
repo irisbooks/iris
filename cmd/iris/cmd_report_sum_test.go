@@ -82,8 +82,8 @@ func TestReportSum_DottedTaxKeysJSON(t *testing.T) {
 	bookPath := writeFixtureSumBook(t)
 
 	var rc int
-	out := captureStdout(t, func() int {
-		rc = cmdReportSum([]string{"--by", "tax.category,tax.rate", "--json", bookPath})
+	out := captureStdout(t, func(e *env) int {
+		rc = cmdReportSum(e, []string{"--by", "tax.category,tax.rate", "--json", bookPath})
 		return rc
 	})
 	if rc != 0 {
@@ -133,7 +133,7 @@ func TestReportSum_DottedTaxKeysJSON(t *testing.T) {
 
 func TestReportSum_RequiresBy(t *testing.T) {
 	bookPath := writeFixtureSumBook(t)
-	if rc := cmdReportSum([]string{"--json", bookPath}); rc != 2 {
+	if rc := cmdReportSum(discard(), []string{"--json", bookPath}); rc != 2 {
 		t.Fatalf("rc = %d, want 2 when --by missing", rc)
 	}
 }

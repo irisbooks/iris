@@ -753,7 +753,7 @@ func recipeOverlay(path string) (book.Config, *overlay.Overlay, error) {
 	if err != nil {
 		return cfg, nil, err
 	}
-	ov, issues := resolveBookOverlay(path, cfg, false)
+	ov, issues := resolveBookOverlay(path, cfg, nil)
 	if overlayHasErrors(issues) {
 		return cfg, nil, fmt.Errorf("recipe packages are unavailable; inspect describe_overlay diagnostics")
 	}

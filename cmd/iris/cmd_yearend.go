@@ -45,7 +45,7 @@ after correcting this year, and the new book's opening entry is refreshed.`
 //	exit 0 — done / already up to date / nothing to carry
 //	exit 1 — frozen mismatch, refused move, or compute/write/cloud failure
 //	exit 2 — usage / setup error
-func cmdYearend(args []string) int {
+func cmdYearend(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris yearend", flag.ContinueOnError)
 	to := fs.String("to", "", "Folder of the next year's book (default: beside this one, named after it and the new year)")
 	carry := fs.String("carry", "", "Also carry, comma-separated: notes (all of notes/), raw (all of raw/)")
@@ -67,7 +67,7 @@ func cmdYearend(args []string) int {
 		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
 	arg, hint, ok := lifecycleBookArg("iris yearend", fs.Args())
@@ -76,46 +76,46 @@ func cmdYearend(args []string) int {
 	}
 	if *bookRoot != "" {
 		if arg != "" {
-			fmt.Fprintln(os.Stderr, "iris yearend: choose --book-path or a positional book path")
+			fmt.Fprintln(e.Err, "iris yearend: choose --book-path or a positional book path")
 			return 2
 		}
 		arg = *bookRoot
 	}
 	carryNotes, carryRaw, err := parseCarry(*carry)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: %v\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: %v\n", err)
 		return 2
 	}
-	bookPath, rc := resolveBookPath("iris yearend", arg, os.Stderr)
+	bookPath, rc := resolveBookPath("iris yearend", arg, e.Err)
 	if rc != 0 {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "iris yearend: %s is not an IrisBooks book (missing %s)\n", bookPath, book.FileBook)
+		fmt.Fprintf(e.Err, "iris yearend: %s is not an IrisBooks book (missing %s)\n", bookPath, book.FileBook)
 		return 2
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: parse book.yaml: %v\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: parse book.yaml: %v\n", err)
 		return 2
 	}
 	if cfg.IsArchive() {
-		fmt.Fprintf(os.Stderr, "iris yearend: %s is an archive (read-only); year-end runs on a live book.\n", bookPath)
+		fmt.Fprintf(e.Err, "iris yearend: %s is an archive (read-only); year-end runs on a live book.\n", bookPath)
 		return 2
 	}
 	fy, err := bookFiscalYear(cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: %v.\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: %v.\n", err)
 		return 2
 	}
 
 	journals, chart, entry, ok, err := yearendClosing(bookPath, cfg, fy)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: %v\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: %v\n", err)
 		return 1
 	}
 	if !*dryRun {
-		warnUnpostedDrafts(journals, book.FiscalYearLastDay(fy, fiscalStartMonth(cfg)))
+		warnUnpostedDrafts(e, journals, book.FiscalYearLastDay(fy, fiscalStartMonth(cfg)))
 	}
 	opts := nextBookOptions{
 		to:         *to,
@@ -126,7 +126,7 @@ func cmdYearend(args []string) int {
 		dryRun:     *dryRun,
 		json:       *asJSON,
 	}
-	return yearendNextBook(bookPath, cfg, journals, chart, fy, entry, ok, opts)
+	return yearendNextBook(e, bookPath, cfg, journals, chart, fy, entry, ok, opts)
 }
 
 // yearendClosing reads what the year's close is worked out from: the book's
@@ -258,8 +258,8 @@ func closingEntry(cfg book.Config, journals []book.Journal, chart map[string]boo
 		// The next book's validate reads this entry as it reads any other.
 		if errs := accounting.ValidateJournal(entry, nil); len(errs) > 0 {
 			problems := make([]string, len(errs))
-			for i, e := range errs {
-				problems[i] = e.Error()
+			for i, err := range errs {
+				problems[i] = err.Error()
 			}
 			return book.Journal{}, false, fmt.Errorf("the opening entry for FY%d would not pass iris validate: %s", fy+1, strings.Join(problems, "; "))
 		}
@@ -362,31 +362,31 @@ func openingBalanceRel(openStart time.Time) string {
 // book at bookPath, applying the frozen-close rule: a closed (locked-
 // sealed) fy+1 keeps its entry exactly as filed, and a divergence is
 // reported, never rewritten.
-func writeOpeningEntry(bookPath, rel string, content []byte, fy, lines int) int {
+func writeOpeningEntry(e *env, bookPath, rel string, content []byte, fy, lines int) int {
 	abs := filepath.Join(bookPath, filepath.FromSlash(rel))
 	existing, readErr := os.ReadFile(abs)
 	exists := readErr == nil
 	if exists && bytes.Equal(existing, content) {
-		fmt.Printf("FY %d opening balances already up to date: %s\n", fy+1, rel)
+		fmt.Fprintf(e.Out, "FY %d opening balances already up to date: %s\n", fy+1, rel)
 		return 0
 	}
 	if closedFYsForBook(bookPath)[fy+1] {
-		fmt.Fprintln(os.Stderr, "iris yearend:", sealedOpeningRefusal(exists, rel, fy))
+		fmt.Fprintln(e.Err, "iris yearend:", sealedOpeningRefusal(exists, rel, fy))
 		return 1
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: mkdir: %v\n", err)
+		fmt.Fprintf(e.Err, "iris yearend: mkdir: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(abs, content, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "iris yearend: write %s: %v\n", rel, err)
+		fmt.Fprintf(e.Err, "iris yearend: write %s: %v\n", rel, err)
 		return 1
 	}
 	verb := "Wrote"
 	if exists {
 		verb = "Updated"
 	}
-	fmt.Printf("%s FY %d opening balances: %s (%d lines)\n", verb, fy+1, rel, lines)
+	fmt.Fprintf(e.Out, "%s FY %d opening balances: %s (%d lines)\n", verb, fy+1, rel, lines)
 	return 0
 }
 
@@ -416,10 +416,10 @@ func countUnpostedDrafts(journals []book.Journal, asOf time.Time) int {
 	return n
 }
 
-func warnUnpostedDrafts(journals []book.Journal, asOf time.Time) {
+func warnUnpostedDrafts(e *env, journals []book.Journal, asOf time.Time) {
 	n := countUnpostedDrafts(journals, asOf)
 	if n > 0 {
-		fmt.Fprintf(os.Stderr, "warning: %d draft journal(s) dated on or before the close — they are NOT carried. Post them (`status: posted`) first if they belong in the year.\n", n)
+		fmt.Fprintf(e.Err, "warning: %d draft journal(s) dated on or before the close — they are NOT carried. Post them (`status: posted`) first if they belong in the year.\n", n)
 	}
 }
 

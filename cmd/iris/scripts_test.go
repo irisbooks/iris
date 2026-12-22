@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				panic(err)
 			}
-			os.Exit(withTestStores(dir, func() int { return realMain(os.Args[1:], os.Stdout, os.Stderr) }))
+			os.Exit(withTestStores(dir, func() int { return realMain(stdio(), os.Args[1:]) }))
 		},
 	})
 }

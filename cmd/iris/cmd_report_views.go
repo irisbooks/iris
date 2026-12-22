@@ -39,14 +39,14 @@ func addReportSelectionFlags(fs *flag.FlagSet) *reportSelection {
 	return s
 }
 
-func loadSelectedReportContext(cmd, arg string, selection reportSelection) (*reportCtx, int) {
-	root, code := resolveBookPath(cmd, arg, os.Stderr)
+func loadSelectedReportContext(e *env, cmd, arg string, selection reportSelection) (*reportCtx, int) {
+	root, code := resolveBookPath(cmd, arg, e.Err)
 	if code != 0 {
 		return nil, code
 	}
-	rc, err := buildReportContext(root, selection, os.Stderr)
+	rc, err := buildReportContext(root, selection, e.Err)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
+		fmt.Fprintf(e.Err, "%s: %v\n", cmd, err)
 		return nil, 1
 	}
 	return rc, 0
@@ -192,23 +192,23 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 		mode: result.Mode, views: result.Views, viewConflicts: result.ViewConflicts, horizon: result.Horizon, includeDrafts: selection.IncludeDrafts, inventoryMethods: methods}, nil
 }
 
-func (rc *reportCtx) emit(statement any) int {
+func (rc *reportCtx) emit(e *env, statement any) int {
 	// Amounts are decimal strings in the book currency, as journal files
 	// write them ("1234.56"); currencyScale is how many places the book uses.
 	data, err := amountjson.Marshal(statement, amountjson.At(rc.scale))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(e.Err, err)
 		return 1
 	}
 	var response map[string]any
 	if err := jsonv2.Unmarshal(data, &response, jsonx.ExactNumbers); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(e.Err, err)
 		return 1
 	}
 	response["currency"] = rc.currency
 	response["currencyScale"] = rc.scale
 	response["selection"] = map[string]any{"views": rc.views, "viewConflicts": rc.viewConflicts, "mode": rc.mode, "inputHorizon": rc.horizon.Format("2006-01-02"), "draftSourcesIncluded": rc.includeDrafts, "inventoryMethods": rc.inventoryMethods}
-	return emitOutput(response, nil, rc.json, textOptions{order: statement, columns: reportColumns(statement)})
+	return emitOutput(e, response, nil, rc.json, textOptions{order: statement, columns: reportColumns(statement)})
 }
 
 // reportColumns names the figures a statement spreads across a row: a

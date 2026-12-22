@@ -5,8 +5,8 @@ import (
 	"io"
 )
 
-func cmdJournal(args []string) int {
-	return dispatch("iris journal", journalSubcommands, args, printJournalUsage)
+func cmdJournal(e *env, args []string) int {
+	return dispatch(e, "iris journal", journalSubcommands, args, printJournalUsage)
 }
 
 var journalSubcommands = []cmd{

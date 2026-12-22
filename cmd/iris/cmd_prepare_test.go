@@ -148,7 +148,7 @@ func TestPreparationLocalProviderRetainedBeforeReferencingIt(t *testing.T) {
 	if issues := overlay.ReplayPreparedFieldsFrom(bookOverlaySource(root), j, rel); len(issues) != 0 {
 		t.Fatal("disabled local source could not replay with its original parents and params", issues)
 	}
-	output, code := captureBoth(t, func() int { return cmdValidate([]string{root}) })
+	output, code := captureBoth(t, func(e *env) int { return cmdValidate(e, []string{root}) })
 	if code != 0 || strings.Contains(output, string(book.MsgPreparationReplayInvalid)) || strings.Contains(output, string(book.MsgPreparationReplayUnavailable)) {
 		t.Fatal("ordinary validation lost inactive preparation replay", code, output)
 	}

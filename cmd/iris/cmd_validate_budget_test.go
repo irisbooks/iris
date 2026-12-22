@@ -34,7 +34,7 @@ func TestValidateFixDoesNotWriteEarlierProposalsWhenChecksCannotFinish(t *testin
 	before, _ := os.ReadFile(filepath.Join(root, rel))
 	largeBefore, _ := os.ReadFile(filepath.Join(root, later))
 	code := -1
-	out := captureStdout(t, func() int { code = cmdValidate([]string{"--json", "--apply", root}); return code })
+	out := captureStdout(t, func(e *env) int { code = cmdValidate(e, []string{"--json", "--apply", root}); return code })
 	after, _ := os.ReadFile(filepath.Join(root, rel))
 	largeAfter, _ := os.ReadFile(filepath.Join(root, later))
 	if code != 1 || !strings.Contains(out, string(book.MsgOverlayChecksIncomplete)) || !strings.Contains(out, "Record validation test value") {

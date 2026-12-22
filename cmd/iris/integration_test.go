@@ -3,44 +3,27 @@
 //	init → validate (clean) → export CSV → check outputs
 //
 // Tests call cmd* functions directly (they're package-local) and check
-// side effects on disk rather than capturing stdout. stdout noise during
-// tests is tolerated. Seal/verify are server-side and covered by
-// backend tests against the sync API.
+// side effects on disk rather than what the commands print. Seal/verify are
+// server-side and covered by backend tests against the sync API.
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// silence redirects stdout/stderr to /dev/null for the duration of fn,
-// then restores. Avoids noisy test output while still exercising real
-// print paths.
-func silence(t *testing.T, fn func() int) int {
+// silence runs fn with its output and diagnostics discarded: quiet test
+// output that still exercises the real print paths.
+func silence(t *testing.T, fn func(*env) int) int {
 	t.Helper()
-	oldOut, oldErr := os.Stdout, os.Stderr
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatalf("open devnull: %v", err)
-	}
-	// Write-end for stdout/stderr: open a write-only devnull.
-	nullW, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		null.Close()
-		t.Fatalf("open devnull write: %v", err)
-	}
-	os.Stdout = nullW
-	os.Stderr = nullW
-	defer func() {
-		os.Stdout = oldOut
-		os.Stderr = oldErr
-		nullW.Close()
-		null.Close()
-	}()
-	return fn()
+	return fn(discard())
 }
+
+// discard is an env for a command whose output a test doesn't read.
+func discard() *env { return captured(io.Discard, io.Discard) }
 
 func writeJournal(t *testing.T, path string, content string) {
 	t.Helper()
@@ -62,13 +45,13 @@ func TestInitRejectsExistingBook(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book")
 
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", bookPath})
 	}); code != 0 {
 		t.Fatalf("first init should succeed, got %d", code)
 	}
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", bookPath})
 	}); code == 0 {
 		t.Fatalf("second init should fail (book already exists)")
 	}
@@ -98,12 +81,12 @@ func TestStatusOnArchive(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book")
 
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", bookPath}) }); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
 	markBookAsArchive(t, bookPath)
 
-	out := captureStdout(t, func() int { return cmdStatus([]string{bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdStatus(e, []string{bookPath}) })
 	if !strings.Contains(out, "ARCHIVE — FY2025") {
 		t.Errorf("status output missing banner:\n%s", out)
 	}
@@ -118,10 +101,10 @@ func TestStatusOnLiveBook(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book")
 
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", bookPath}) }); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
-	out := captureStdout(t, func() int { return cmdStatus([]string{bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdStatus(e, []string{bookPath}) })
 	if strings.Contains(out, "ARCHIVE —") {
 		t.Errorf("live book output should not contain banner:\n%s", out)
 	}
@@ -135,7 +118,7 @@ func TestStatusOnLiveBook(t *testing.T) {
 func TestInitRefusesArchive(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book")
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", bookPath}) }); code != 0 {
 		t.Fatalf("first init: %d", code)
 	}
 	markBookAsArchive(t, bookPath)
@@ -143,46 +126,18 @@ func TestInitRefusesArchive(t *testing.T) {
 	// init normally refuses an existing book — but archive refusal must
 	// happen BEFORE the existing-book check so the error message is
 	// archive-specific.
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", bookPath}) }); code == 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", bookPath}) }); code == 0 {
 		t.Fatal("init on archive should fail")
 	}
 }
 
-// captureStdout runs fn with stdout redirected to a temp file, then
-// returns the captured output. Stderr is silenced.
-func captureStdout(t *testing.T, fn func() int) string {
+// captureStdout runs fn and returns what it wrote to its output. Its
+// diagnostics are discarded.
+func captureStdout(t *testing.T, fn func(*env) int) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("pipe: %v", err)
-	}
-	oldOut, oldErr := os.Stdout, os.Stderr
-	null, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	os.Stdout = w
-	os.Stderr = null
-	done := make(chan string, 1)
-	go func() {
-		buf := make([]byte, 0, 4096)
-		tmp := make([]byte, 1024)
-		for {
-			n, err := r.Read(tmp)
-			if n > 0 {
-				buf = append(buf, tmp[:n]...)
-			}
-			if err != nil {
-				break
-			}
-		}
-		done <- string(buf)
-	}()
-	fn()
-	w.Close()
-	os.Stdout = oldOut
-	os.Stderr = oldErr
-	if null != nil {
-		null.Close()
-	}
-	return <-done
+	var out strings.Builder
+	fn(captured(&out, io.Discard))
+	return out.String()
 }
 
 // TestWalkUp_ValidateFromSubdir — running `iris validate` with no path
@@ -192,7 +147,7 @@ func captureStdout(t *testing.T, fn func() int) string {
 func TestWalkUp_ValidateFromSubdir(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book")
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", bookPath}) }); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
 	sub := filepath.Join(bookPath, "journals", "2026", "04")
@@ -210,7 +165,7 @@ func TestWalkUp_ValidateFromSubdir(t *testing.T) {
 	}
 
 	// No args — validate must walk up and succeed.
-	if code := silence(t, func() int { return cmdValidate(nil) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdValidate(e, nil) }); code != 0 {
 		t.Fatalf("validate (no args, from subdir) exit = %d; want 0", code)
 	}
 }
@@ -230,7 +185,7 @@ func TestWalkUp_ValidateOutsideBook(t *testing.T) {
 		t.Fatalf("chdir: %v", err)
 	}
 
-	if code := silence(t, func() int { return cmdValidate(nil) }); code == 0 {
+	if code := silence(t, func(e *env) int { return cmdValidate(e, nil) }); code == 0 {
 		t.Fatalf("validate (no args, outside book) should fail")
 	}
 }
@@ -240,8 +195,8 @@ func TestLanguageVariant(t *testing.T) {
 	tmp := t.TempDir()
 	bookPath := filepath.Join(tmp, "book-en")
 
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--language", "en", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--language", "en", bookPath})
 	}); code != 0 {
 		t.Fatalf("init --language en exit code = %d", code)
 	}
