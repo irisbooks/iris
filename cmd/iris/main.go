@@ -17,6 +17,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/irisbooks/iris/clock"
 )
 
 const (
@@ -69,6 +71,9 @@ func main() {
 }
 
 func realMain(e *env, args []string) int {
+	if err := clock.Check(); err != nil {
+		return failed(e, "iris", usageError{err})
+	}
 	if len(args) == 0 {
 		printUsage(e.Err)
 		return 2
