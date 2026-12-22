@@ -84,49 +84,6 @@ func ParseLocalBookID(s string) (LocalBookID, error) {
 	return LocalBookID(v), err
 }
 
-func ParseSealID(s string) (SealID, error) {
-	v, err := parse(PrefixSeal, s)
-	return SealID(v), err
-}
-
-func ParseAccessHistoryID(s string) (AccessHistoryID, error) {
-	v, err := parse(PrefixAccessHistory, s)
-	return AccessHistoryID(v), err
-}
-
-func ParseFileHistoryID(s string) (FileHistoryID, error) {
-	v, err := parse(PrefixFileHistory, s)
-	return FileHistoryID(v), err
-}
-
-func ParseQuarantineID(s string) (QuarantineID, error) {
-	v, err := parse(PrefixQuarantine, s)
-	return QuarantineID(v), err
-}
-
-func ParsePATID(s string) (PATID, error) {
-	v, err := parse(PrefixPAT, s)
-	return PATID(v), err
-}
-
-// MustParse* panic on error. For tests and known-valid literals.
-
-func MustParseBookID(s string) BookID {
-	v, err := ParseBookID(s)
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
-func MustParseLocalBookID(s string) LocalBookID {
-	v, err := ParseLocalBookID(s)
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
 // IsLocalBookID reports whether s is the on-disk form of a local book id
 // (`lb_<26 lowercase Crockford>`). Pure shape check — does not normalize
 // or alias-fix; mirrors what ParseLocalBookID accepts after a round-trip.
@@ -164,14 +121,6 @@ func hasCrockfordShape(s, prefix string) bool {
 		return false
 	}
 	return true
-}
-
-func MustParseSealID(s string) SealID {
-	v, err := ParseSealID(s)
-	if err != nil {
-		panic(err)
-	}
-	return v
 }
 
 // ---------------------------------------------------------------------------

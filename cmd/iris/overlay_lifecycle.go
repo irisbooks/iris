@@ -18,9 +18,9 @@ func lifecycleBook(root string) lifecycle.Book {
 	return lifecycle.Book{Root: root, PublicKey: overlayReleaseKey, Trust: cliTrust{},
 		Sealed: func(locked bool) map[int]bool {
 			if locked {
-				return closedFYsForLockedBook(root)
+				return edition.closedFYsLocked(root)
 			}
-			return readOnlyClosedFYsForBook(root)
+			return edition.closedFYsReadOnly(root)
 		}}
 }
 

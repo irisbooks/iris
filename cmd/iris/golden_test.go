@@ -84,7 +84,7 @@ func cmdExits(ts *testscript.TestScript, neg bool, args []string) {
 // online edition adds commands the goldens leave out, so the oss edition
 // is the one that checks.
 func TestEveryCommandHasAGolden(t *testing.T) {
-	if edition != "oss" {
+	if edition.name != "oss" {
 		t.Skip("goldens run the commands both editions have; the oss edition checks them")
 	}
 	run := map[string]bool{}

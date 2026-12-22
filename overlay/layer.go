@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 
-	"cel.dev/cel-go/cel"
 	"gopkg.in/yaml.v3"
 )
 
@@ -210,13 +209,6 @@ func layerSHA(fsys fs.FS, dir string) (string, []string, error) {
 	return hex.EncodeToString(h.Sum(nil)), files, nil
 }
 
-// CheckBookLayerFileLimits checks the complete file set before a server admits
-// an individually compiled repair to a layer broken by a pin upgrade.
-func CheckBookLayerFileLimits(fsys fs.FS, dir string) error {
-	_, _, err := layerSHA(fsys, dir)
-	return err
-}
-
 // checkBookExpr applies the static caps to one book-layer expression:
 // length and comprehension nesting (each macro is a loop; three nested
 // over assets × journals × lines is the O(n³) ceiling the runtime cost
@@ -258,11 +250,6 @@ func (o *Overlay) SourceFor(r *Recipe) string {
 		}
 	}
 	return o.ID + "@" + o.Version
-}
-
-// envForTarget is the compiled environment rules of target t compile in.
-func (o *Overlay) envForTarget(env *cel.Env, t Target) (envHandle, error) {
-	return targetEnv(env, t)
 }
 
 // packageFunctionHint points a book layer whose expression calls a

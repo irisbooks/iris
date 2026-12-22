@@ -133,22 +133,14 @@ func installOnPath(e *env, cmd string, dryRun bool, out io.Writer) int {
 	return 0
 }
 
-// The online edition's next steps after onboarding: the cloud, the
-// connector and iris view (cmd_onboard_online.go).
-var onboardCloudSteps, onboardViewStep func(out io.Writer)
-
 func printOnboardNextSteps(out io.Writer, removedMCP bool) {
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, "Done. Next steps:")
 	fmt.Fprintln(out, "  • Open your assistant (Claude Code, Codex, Cursor, Gemini CLI, …) in this")
 	fmt.Fprintln(out, "    book and ask it to get started — it runs iris commands here.")
-	if onboardCloudSteps != nil {
-		onboardCloudSteps(out)
-	}
+	edition.onboardCloudSteps(out)
 	if removedMCP {
 		fmt.Fprintln(out, "  • Restart your assistant if it was running so it drops the removed MCP server.")
 	}
-	if onboardViewStep != nil {
-		onboardViewStep(out)
-	}
+	edition.onboardViewStep(out)
 }

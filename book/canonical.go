@@ -103,15 +103,6 @@ func HashRawFile(path string) (string, error) {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// CanonicalizeReader canonicalizes content read from r.
-func CanonicalizeReader(r io.Reader) ([]byte, error) {
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
-	}
-	return Canonicalize(b), nil
-}
-
 // IsCanonical reports whether content is already in canonical form
 // (byte-identical to Canonicalize(content)).
 func IsCanonical(content []byte) bool {

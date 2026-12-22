@@ -44,13 +44,13 @@ func runVersion(e *env, args []string, withEdition bool) int {
 		return emitJSON(e, struct {
 			Version string `json:"version"`
 			Edition string `json:"edition"`
-		}{version, edition})
+		}{version, edition.name})
 	}
 	if !withEdition {
 		fmt.Fprintf(e.Out, "iris %s\n", version)
 		return 0
 	}
-	fmt.Fprintf(e.Out, "iris %s (%s)\n", version, edition)
+	fmt.Fprintf(e.Out, "iris %s (%s)\n", version, edition.name)
 	return 0
 }
 
@@ -58,9 +58,9 @@ func runVersion(e *env, args []string, withEdition bool) int {
 // first, then each piece of software built into this binary.
 func licenceText() string {
 	text := fmt.Sprintf("iris %s (%s) includes the software below, each under the licence shown.%s%s",
-		version, edition, notices.Rule, notices.Text())
-	if editionNotices != nil {
-		text += notices.Rule[2:] + editionNotices()
+		version, edition.name, notices.Rule, notices.Text())
+	if more := edition.notices(); more != "" {
+		text += notices.Rule[2:] + more
 	}
 	return text
 }

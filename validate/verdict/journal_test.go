@@ -98,17 +98,6 @@ func TestJournalDateInsideFY_BufferAllowsNextYear(t *testing.T) {
 	}
 }
 
-func contains(s, sub string) bool {
-	return s != "" && len(s) >= len(sub) && (func() bool {
-		for i := 0; i+len(sub) <= len(s); i++ {
-			if s[i:i+len(sub)] == sub {
-				return true
-			}
-		}
-		return false
-	})()
-}
-
 func TestFolderMonth(t *testing.T) {
 	cases := []struct {
 		path  string

@@ -140,9 +140,10 @@ func networkObject(obj types.Object) string {
 	return ""
 }
 
-// node is one function, method or package-level variable of the module. A
-// variable that holds a function (an edition's hook) refers to everything
-// assigned to it, and a function that refers to the variable calls it.
+// node is one function, method, package-level variable or field of one of
+// the module. A variable that holds a function, and a field that does in a
+// variable that holds a struct (cmd/iris's edition), is a hook: it refers to
+// everything assigned to it, and a function that refers to it calls it.
 type node struct {
 	pkg     string
 	stdlib  []string        // standard ways out it refers to
@@ -188,8 +189,11 @@ func loadGraph(t *testing.T, root string, buildFlags []string) *graph {
 					}
 					for _, spec := range decl.Specs {
 						vs := spec.(*ast.ValueSpec)
-						for _, value := range vs.Values {
+						for i, value := range vs.Values {
 							collect(nodes, pkg, relPkg(pkg.PkgPath)+"."+vs.Names[0].Name, value)
+							if len(vs.Names) == len(vs.Values) {
+								collectFields(nodes, pkg, pkg.TypesInfo.Defs[vs.Names[i]], value)
+							}
 						}
 					}
 				}
@@ -316,7 +320,7 @@ func collect(nodes map[string]*node, pkg *packages.Package, name string, body as
 }
 
 // collectHooks gives each hook assigned in body what is assigned to it:
-// edition_online.go's init sets yearendCloudCopy = yearendCloud.
+// edition_online.go's init sets edition = editionHooks{…}.
 func collectHooks(nodes map[string]*node, pkg *packages.Package, body ast.Node) {
 	ast.Inspect(body, func(x ast.Node) bool {
 		assign, ok := x.(*ast.AssignStmt)
@@ -329,6 +333,10 @@ func collectHooks(nodes map[string]*node, pkg *packages.Package, body ast.Node) 
 			case *ast.Ident:
 				id = lhs
 			case *ast.SelectorExpr:
+				if name := fieldHookName(pkg, lhs); name != "" {
+					collect(nodes, pkg, name, assign.Rhs[i])
+					continue
+				}
 				id = lhs.Sel
 			}
 			if id == nil {
@@ -337,28 +345,97 @@ func collectHooks(nodes map[string]*node, pkg *packages.Package, body ast.Node) 
 			if name := hookName(pkg.TypesInfo.Uses[id]); name != "" {
 				collect(nodes, pkg, name, assign.Rhs[i])
 			}
+			collectFields(nodes, pkg, pkg.TypesInfo.Uses[id], assign.Rhs[i])
 		}
 		return true
 	})
 }
 
+// collectFields gives each hook of the struct variable obj what value sets it
+// to. A value that isn't a literal naming its fields could set any of them to
+// anything it refers to.
+func collectFields(nodes map[string]*node, pkg *packages.Package, obj types.Object, value ast.Expr) {
+	if !isPackageVar(obj) {
+		return
+	}
+	fields, ok := obj.Type().Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	name := relPkg(obj.Pkg().Path()) + "." + obj.Name() + "."
+	set := map[string]ast.Expr{}
+	if lit, ok := ast.Unparen(value).(*ast.CompositeLit); ok {
+		for _, elt := range lit.Elts {
+			if kv, ok := elt.(*ast.KeyValueExpr); ok {
+				set[kv.Key.(*ast.Ident).Name] = kv.Value
+				continue
+			}
+			set = nil
+			break
+		}
+	} else {
+		set = nil
+	}
+	for field := range fields.Fields() {
+		switch v, named := set[field.Name()]; {
+		case !isFunc(field.Type()):
+		case set == nil:
+			collect(nodes, pkg, name+field.Name(), value)
+		case named:
+			collect(nodes, pkg, name+field.Name(), v)
+		}
+	}
+}
+
+// fieldHookName is package.Variable.Field for a function-valued field read
+// from or set in a package-level struct variable of the module, or "".
+func fieldHookName(pkg *packages.Package, sel *ast.SelectorExpr) string {
+	field, ok := pkg.TypesInfo.Uses[sel.Sel].(*types.Var)
+	if !ok || !field.IsField() || !isFunc(field.Type()) {
+		return ""
+	}
+	var obj types.Object
+	switch x := ast.Unparen(sel.X).(type) {
+	case *ast.Ident:
+		obj = pkg.TypesInfo.Uses[x]
+	case *ast.SelectorExpr:
+		obj = pkg.TypesInfo.Uses[x.Sel]
+	}
+	if !isPackageVar(obj) {
+		return ""
+	}
+	return relPkg(obj.Pkg().Path()) + "." + obj.Name() + "." + field.Name()
+}
+
+func isFunc(t types.Type) bool {
+	_, ok := t.Underlying().(*types.Signature)
+	return ok
+}
+
+// isPackageVar is whether obj is a package-level variable of the module.
+func isPackageVar(obj types.Object) bool {
+	v, ok := obj.(*types.Var)
+	return ok && inModule(v.Pkg()) && v.Parent() == v.Pkg().Scope()
+}
+
 // hookName is package.Variable for a package-level variable of the module
 // that holds a function, or "".
 func hookName(obj types.Object) string {
-	v, ok := obj.(*types.Var)
-	if !ok || !inModule(v.Pkg()) || v.Parent() != v.Pkg().Scope() {
+	if !isPackageVar(obj) || !isFunc(obj.Type()) {
 		return ""
 	}
-	if _, isFunc := v.Type().Underlying().(*types.Signature); !isFunc {
-		return ""
-	}
-	return relPkg(v.Pkg().Path()) + "." + v.Name()
+	return relPkg(obj.Pkg().Path()) + "." + obj.Name()
 }
 
 // refer adds what body refers to: the ways out, the module functions and
 // the hooks.
 func (n *node) refer(pkg *packages.Package, body ast.Node) {
 	ast.Inspect(body, func(x ast.Node) bool {
+		if sel, ok := x.(*ast.SelectorExpr); ok {
+			if hook := fieldHookName(pkg, sel); hook != "" {
+				n.callees[hook] = true
+			}
+		}
 		id, ok := x.(*ast.Ident)
 		if !ok {
 			return true

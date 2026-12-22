@@ -94,9 +94,6 @@ var primitives = []Primitive{
 	},
 }
 
-// Primitives lists the calculators, in a stable order.
-func Primitives() []Primitive { return primitives }
-
 // PrimitiveByName looks one up.
 func PrimitiveByName(name string) (Primitive, bool) {
 	for _, p := range primitives {

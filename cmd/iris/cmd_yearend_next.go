@@ -70,7 +70,7 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, char
 	p, err := nextbook.New(nextbook.Request{
 		Source: bookAbs, Target: o.to, Config: cfg, Chart: chart, Journals: journals, Assets: assets,
 		FiscalYear: fy, Opening: entry, HasOpening: hasEntry, CarryNotes: o.carryNotes, CarryRaw: o.carryRaw,
-		Host: nextbook.Host{PolicyOpenings: policyOpenings, Sealed: closedFYsForBook, CopyTrust: copyOverlayTrust},
+		Host: nextbook.Host{PolicyOpenings: policyOpenings, Sealed: edition.closedFYs, CopyTrust: copyOverlayTrust},
 	})
 	if err != nil {
 		return nil, err
@@ -78,10 +78,10 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, char
 
 	// Settle the cloud question before touching anything, so a refusal
 	// or a "no" leaves both folders as they were.
-	cloud := isLinkedID(cfg.BookID) && !o.local && yearendCloudCopy != nil
+	cloud := isLinkedID(cfg.BookID) && !o.local && edition.cloud
 	createCloud := cloud && (p.Fresh || !isLinkedID(p.Next.BookID))
 	if cloud && !createCloud && !o.offline {
-		if err := yearendVerifyCloud(p.Next.BookID, p.Next); err != nil {
+		if err := edition.verifyNextCloudBook(p.Next.BookID, p.Next); err != nil {
 			return nil, &yearendRefusal{Reason: err.Error()}
 		}
 	}
@@ -186,14 +186,14 @@ func yearendNextBook(e *env, bookPath string, cfg book.Config, journals []book.J
 	if !p.cloud {
 		fmt.Fprintf(e.Out, "\nNext: work in %s from now on. Seal FY %d in this book when its filing is done.\n", p.Target, fy)
 		switch {
-		case isLinkedID(cfg.BookID) && yearendCloudCopy == nil:
+		case isLinkedID(cfg.BookID) && !edition.cloud:
 			fmt.Fprintln(e.Out, "Cloud skipped: the online edition of iris creates and syncs the cloud book.")
 		case isLinkedID(cfg.BookID):
 			fmt.Fprintln(e.Out, "Cloud skipped (--local): re-run without --local to create and sync the cloud book.")
 		}
 		return 0
 	}
-	return yearendCloudCopy(e, p.Source, p.Target, cfg, fy, p.createCloud)
+	return edition.syncNextBook(e, p.Source, p.Target, cfg, fy, p.createCloud)
 }
 
 // printNextBook says what the run did to the two books.

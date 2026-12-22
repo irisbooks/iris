@@ -86,14 +86,8 @@ func (l Layout) Journals() string { return l.Abs(DirJournals) }
 // Assets returns the path to the assets directory.
 func (l Layout) Assets() string { return l.Abs(DirAssets) }
 
-// Seals returns the path to the seals directory.
-func (l Layout) Seals() string { return l.Abs(DirSeals) }
-
 // Notes returns the path to the notes directory.
 func (l Layout) Notes() string { return l.Abs(DirNotes) }
-
-// Compiled returns the path to the compiled directory.
-func (l Layout) Compiled() string { return l.Abs(DirCompiled) }
 
 // Filings returns the absolute path to filings/ (recorded return
 // artifacts — see Filing). Created on demand, like .iris/.
@@ -104,9 +98,6 @@ func (l Layout) BookFile() string { return l.Abs(FileBook) }
 
 // ChartFile returns the path to config/chart-of-accounts.yaml.
 func (l Layout) ChartFile() string { return l.Abs(FileChart) }
-
-// RulesFile returns the path to config/rules.yaml.
-func (l Layout) RulesFile() string { return l.Abs(FileRules) }
 
 // SyncRoots returns where every syncable file lives: the root AGENTS.md
 // (a file) and the subtrees IsSyncable admits files from. IsSyncable

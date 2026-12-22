@@ -189,8 +189,8 @@ func TestHelpDescribesThisEdition(t *testing.T) {
 			t.Fatalf("%s --help: exit=%d\n%s", command, code, out)
 		}
 		online := strings.Contains(out, "cloud") || strings.Contains(out, "sign-in") || strings.Contains(out, "iris view")
-		if online != (edition == "online") {
-			t.Errorf("the %s edition's %s --help:\n%s", edition, command, out)
+		if online != (edition.name == "online") {
+			t.Errorf("the %s edition's %s --help:\n%s", edition.name, command, out)
 		}
 	}
 }
@@ -270,11 +270,11 @@ func TestVersionFlag(t *testing.T) {
 			Version string `json:"version"`
 			Edition string `json:"edition"`
 		}
-		if code != 0 || stderr != "" || jsonv2.Unmarshal([]byte(out), &got) != nil || got.Version != version || got.Edition != edition {
+		if code != 0 || stderr != "" || jsonv2.Unmarshal([]byte(out), &got) != nil || got.Version != version || got.Edition != edition.name {
 			t.Fatalf("%v: exit=%d out=%q stderr=%q", args, code, out, stderr)
 		}
 	}
-	if out, stderr, code := captureCLI(t, []string{"--version"}); code != 0 || stderr != "" || out != "iris "+version+" ("+edition+")\n" {
+	if out, stderr, code := captureCLI(t, []string{"--version"}); code != 0 || stderr != "" || out != "iris "+version+" ("+edition.name+")\n" {
 		t.Fatalf("--version: exit=%d out=%q stderr=%q", code, out, stderr)
 	}
 	for _, args := range [][]string{{"--version", "--zz"}, {"--version", "extra"}} {
@@ -292,15 +292,15 @@ func TestVersionLicences(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("--licenses: exit=%d stderr=%q", code, stderr)
 	}
-	header := "iris " + version + " (" + edition + ") includes the software below, each under the licence shown.\n"
+	header := "iris " + version + " (" + edition.name + ") includes the software below, each under the licence shown.\n"
 	for _, want := range []string{"\niris (https://github.com/irisbooks/iris)\n\n", "Apache License", "\nGo (https://go.dev)\n", "\ncel.dev/cel-go\n"} {
 		if !strings.HasPrefix(out, header) || !strings.Contains(out, want) {
 			t.Errorf("--licenses lacks %q:\n%.300s", want, out)
 		}
 	}
 	for _, online := range []string{"\ngithub.com/sergi/go-diff\n", "\nThe iris view page"} {
-		if strings.Contains(out, online) != (edition == "online") {
-			t.Errorf("%s edition: %q present = %v", edition, online, !(edition == "online"))
+		if strings.Contains(out, online) != (edition.name == "online") {
+			t.Errorf("%s edition: %q present = %v", edition.name, online, !(edition.name == "online"))
 		}
 	}
 	if out, stderr, code := captureCLI(t, []string{"--version", "--licenses", "--json"}); code != 2 || out != "" || !strings.Contains(stderr, "leave out --json") {

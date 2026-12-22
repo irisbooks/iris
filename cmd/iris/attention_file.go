@@ -64,18 +64,6 @@ func readAttentionFile(bookRoot string) ([]attentionRecord, error) {
 	return f.Records, nil
 }
 
-// attentionRecordCount returns how many records are in attention.json.
-// Used by `iris validate`'s footer; silently returns 0 on any read /
-// parse error so a corrupt or missing file doesn't pollute validate's
-// otherwise-pure exit semantics.
-func attentionRecordCount(bookRoot string) int {
-	rs, err := readAttentionFile(bookRoot)
-	if err != nil {
-		return 0
-	}
-	return len(rs)
-}
-
 // ruleSuffix names the overlay rule behind an issue, when there is one.
 func ruleSuffix(rule string) string {
 	if rule == "" {
