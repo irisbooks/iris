@@ -15,12 +15,19 @@ import (
 // frontmatterDelim is the fenced delimiter for YAML frontmatter blocks.
 const frontmatterDelim = "---"
 
+// utf8BOM is the byte order mark Notepad and other Windows editors put at
+// the start of a UTF-8 file.
+var utf8BOM = []byte("\xef\xbb\xbf")
+
 // SplitFrontmatter splits a markdown+frontmatter file into (frontmatter YAML, body).
 // Expects a leading "---\n" delimiter, a closing "---\n" delimiter, and
-// everything after as body.
+// everything after as body. A byte order mark before the first delimiter is
+// skipped, as the YAML reader skips one at the start of a config file; the
+// file's hash still covers it.
 //
 // Operates on canonicalized content — use Canonicalize first.
 func SplitFrontmatter(content []byte) (frontmatter []byte, body []byte, err error) {
+	content = bytes.TrimPrefix(content, utf8BOM)
 	if !bytes.HasPrefix(content, []byte(frontmatterDelim+"\n")) {
 		return nil, nil, ErrMissingFrontmatter
 	}
