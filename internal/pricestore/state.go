@@ -1,6 +1,7 @@
 package pricestore
 
 import (
+	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/internal/atomicfile"
+	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -46,9 +48,15 @@ func (s *Store) saveState(state SyncState) error {
 	return atomicfile.WriteMode(filepath.Join(s.path, "sync-state.json"), b, 0o600)
 }
 func (s *Store) State() (SyncState, error) {
-	var state SyncState
-	err := s.locked(func() error { var err error; state, err = s.readState(); return err })
-	return state, err
+	unlock, err := filelock.RLock(context.Background(), s.path+".lock")
+	if errors.Is(err, os.ErrNotExist) {
+		return s.readState()
+	}
+	if err != nil {
+		return SyncState{}, err
+	}
+	defer unlock()
+	return s.readState()
 }
 func (s *Store) Bind(endpoint, user string) error {
 	return s.locked(func() error {

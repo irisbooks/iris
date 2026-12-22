@@ -20,7 +20,7 @@ func (d Dataset) StatementAt(at time.Time) networth.Statement {
 		}
 		date, _ := time.Parse("2006-01-02", p.Date)
 		if prior, ok := prices[p.Unit]; !ok || date.After(prior.PriceDate) {
-			prices[p.Unit] = networth.Price{Unit: p.Unit, ValueMicro: p.ValueMicro, PriceDate: date, Source: p.Source}
+			prices[p.Unit] = networth.Price{Unit: p.Unit, Price: p.Price, PriceDate: date, Source: p.Source}
 		}
 	}
 	type key struct{ book, account, unit string }

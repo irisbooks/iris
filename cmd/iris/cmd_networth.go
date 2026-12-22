@@ -247,7 +247,7 @@ func localAnalytics(books []localWorthBook, observations []pricestore.Observatio
 		in.Books = append(in.Books, analytics.Book{Config: c, Chart: b.chart, Journals: b.journals, Assets: b.assets})
 	}
 	for _, p := range observations {
-		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, ValueMicro: p.ValueMicro, Source: p.Source})
+		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, Price: p.Price, Source: p.Source})
 	}
 	// One book that can't be read is listed as not counted; the others still are.
 	return analytics.CompileAvailable(in)

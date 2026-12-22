@@ -21,6 +21,7 @@ func TestSchemaTablesDescribesEveryExportedTable(t *testing.T) {
 			t.Fatalf("%s is exported but not described: %+v", exported.Name, tables)
 		}
 		for _, column := range columns {
+			column = strings.ReplaceAll(column, "DECIMAL(38, 18)", "DECIMAL")
 			if len(strings.Fields(column)) != 2 || strings.ContainsAny(column, "();") || strings.Contains(column, "PRIMARY") {
 				t.Errorf("%s: malformed column %q", exported.Name, column)
 			}
@@ -29,7 +30,7 @@ func TestSchemaTablesDescribesEveryExportedTable(t *testing.T) {
 	if len(tables) != len(all.Tables()) {
 		t.Fatalf("described %d tables, the file has %d", len(tables), len(all.Tables()))
 	}
-	if !slices.Contains(byName["position_states"], "acquisition_cost BIGINT") || !slices.Contains(byName["record_fields"], "value_text JSON") {
+	if !slices.Contains(byName["position_states"], "acquisition_cost BIGINT") || !slices.Contains(byName["record_fields"], "value_text JSON") || !slices.Contains(byName["prices"], "price DECIMAL(38, 18)") {
 		t.Fatalf("columns: %+v", byName)
 	}
 }

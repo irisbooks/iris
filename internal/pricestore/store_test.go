@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/irisbooks/iris/money"
 )
 
 func tstore(t *testing.T) *Store {
@@ -25,7 +27,7 @@ func TestLoadMissingLogIsEmpty(t *testing.T) {
 
 func TestAppendDefaultsAndRoundTrip(t *testing.T) {
 	s := tstore(t)
-	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", ValueMicro: 9_850_000_000_000, Source: "coingecko"}); err != nil {
+	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(9_850_000_000_000, 6), Source: "coingecko"}); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
 	got, err := s.Load()
@@ -42,8 +44,8 @@ func TestAppendDefaultsAndRoundTrip(t *testing.T) {
 	if o.RecordedAt.IsZero() {
 		t.Errorf("RecordedAt should default to now, got zero")
 	}
-	if o.ValueMicro != 9_850_000_000_000 {
-		t.Errorf("ValueMicro = %d", o.ValueMicro)
+	if o.Price != money.NewDecimal(9_850_000_000_000, 6) {
+		t.Errorf("Price = %s", o.Price)
 	}
 }
 
@@ -57,26 +59,26 @@ func TestAppendRejectsIncomplete(t *testing.T) {
 func TestFoldLatestWins(t *testing.T) {
 	base := time.Date(2026, 6, 7, 0, 0, 0, 0, time.UTC)
 	obs := []Observation{
-		{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", ValueMicro: 100, RecordedAt: base},
-		{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", ValueMicro: 200, RecordedAt: base.Add(time.Hour)},
-		{Unit: "ETH", Currency: "JPY", Date: "2026-06-07", ValueMicro: 50, RecordedAt: base},
+		{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(100, 6), RecordedAt: base},
+		{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(200, 6), RecordedAt: base.Add(time.Hour)},
+		{Unit: "ETH", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(50, 6), RecordedAt: base},
 	}
 	folded := Fold(obs)
 	if len(folded) != 2 {
 		t.Fatalf("want 2 cells, got %d", len(folded))
 	}
 	btc := folded["BTC\x00JPY\x002026-06-07"]
-	if btc.ValueMicro != 200 {
-		t.Errorf("BTC latest = %d, want 200", btc.ValueMicro)
+	if btc.Price != money.NewDecimal(200, 6) {
+		t.Errorf("BTC latest = %s, want 0.0002", btc.Price)
 	}
 }
 
 func TestFoldDistinguishesCurrencyAndDate(t *testing.T) {
 	base := time.Date(2026, 6, 7, 0, 0, 0, 0, time.UTC)
 	obs := []Observation{
-		{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", ValueMicro: 1, RecordedAt: base},
-		{Unit: "BTC", Currency: "USD", Date: "2026-06-07", ValueMicro: 2, RecordedAt: base},
-		{Unit: "BTC", Currency: "JPY", Date: "2026-06-06", ValueMicro: 3, RecordedAt: base},
+		{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(1, 6), RecordedAt: base},
+		{Unit: "BTC", Currency: "USD", Date: "2026-06-07", Price: money.NewDecimal(2, 6), RecordedAt: base},
+		{Unit: "BTC", Currency: "JPY", Date: "2026-06-06", Price: money.NewDecimal(3, 6), RecordedAt: base},
 	}
 	if got := len(Fold(obs)); got != 3 {
 		t.Fatalf("want 3 distinct cells, got %d", got)
@@ -86,8 +88,8 @@ func TestFoldDistinguishesCurrencyAndDate(t *testing.T) {
 func TestLatestSorted(t *testing.T) {
 	s := tstore(t)
 	base := time.Date(2026, 6, 7, 0, 0, 0, 0, time.UTC)
-	_ = s.Append(Observation{Unit: "ETH", Currency: "JPY", Date: "2026-06-07", ValueMicro: 1, RecordedAt: base})
-	_ = s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", ValueMicro: 2, RecordedAt: base})
+	_ = s.Append(Observation{Unit: "ETH", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(1, 6), RecordedAt: base})
+	_ = s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(2, 6), RecordedAt: base})
 	got, err := s.Latest()
 	if err != nil {
 		t.Fatalf("Latest: %v", err)
@@ -99,7 +101,7 @@ func TestLatestSorted(t *testing.T) {
 
 func TestLoadRejectsMalformedLine(t *testing.T) {
 	s := tstore(t)
-	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", ValueMicro: 1}); err != nil {
+	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(1, 6)}); err != nil {
 		t.Fatal(err)
 	}
 	// Corrupt the log with a non-JSON line.
@@ -116,7 +118,7 @@ func TestLoadRejectsMalformedLine(t *testing.T) {
 
 func TestYearReadSkipsOtherYearAndConcurrentCapturesPersist(t *testing.T) {
 	s := tstore(t)
-	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2024-12-31", ValueMicro: 100}); err != nil {
+	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2024-12-31", Price: money.NewDecimal(100, 6)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(s.path, "2025.jsonl"), []byte("corrupt\n"), 0600); err != nil {
@@ -132,7 +134,7 @@ func TestYearReadSkipsOtherYearAndConcurrentCapturesPersist(t *testing.T) {
 	results := make(chan error, 12)
 	for range 12 {
 		go func() {
-			results <- s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-10-07", ValueMicro: 120})
+			results <- s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-10-07", Price: money.NewDecimal(120, 6)})
 		}()
 	}
 	for range 12 {

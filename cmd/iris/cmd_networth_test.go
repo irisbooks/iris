@@ -9,6 +9,7 @@ import (
 	"github.com/irisbooks/iris/accounting/networth"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/internal/pricestore"
+	"github.com/irisbooks/iris/money"
 )
 
 func TestLocalNetworth_PricesDraftsAndDuplicateIdentity(t *testing.T) {
@@ -22,7 +23,7 @@ func TestLocalNetworth_PricesDraftsAndDuplicateIdentity(t *testing.T) {
 	future.Date = book.NewDate(2026, 5, 1)
 	future.FilePath = "journals/future.md"
 	books := []localWorthBook{{path: root, cfg: cfg, chart: chart, journals: []book.Journal{posted, draft, future}, units: book.Units{Units: []book.UnitDef{{Symbol: "BTC", Scale: 8}}}}}
-	prices := []pricestore.Observation{{Unit: "BTC", Currency: "JPY", Date: "2026-04-01", ValueMicro: 300000000}, {Unit: "BTC", Currency: "JPY", Date: "2026-05-01", ValueMicro: 900000000}}
+	prices := []pricestore.Observation{{Unit: "BTC", Currency: "JPY", Date: "2026-04-01", Price: money.NewDecimal(300000000, 6)}, {Unit: "BTC", Currency: "JPY", Date: "2026-05-01", Price: money.NewDecimal(900000000, 6)}}
 	at := time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC)
 	if got := localWorthForTest(books, prices, "JPY", 0, at); got.Total != 900 {
 		t.Fatalf("wanted bank 1000 + BTC 300 - loan 400 = 900, got %+v", got)
@@ -48,17 +49,17 @@ func TestLocalNetworth_ConflictedPriceUsesConfirmedFactAndAnnotatesPositions(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := pricestore.Observation{Unit: "BTC", Currency: "JPY", Date: "2025-12-31", ValueMicro: 100000000, Source: "manual", Origin: pricestore.OriginServer, Revision: 42}
+	server := pricestore.Observation{Unit: "BTC", Currency: "JPY", Date: "2025-12-31", Price: money.NewDecimal(100000000, 6), Source: "manual", Origin: pricestore.OriginServer, Revision: 42}
 	if err := store.Append(server); err != nil {
 		t.Fatal(err)
 	}
 	local := server
 	local.Origin = pricestore.OriginLocal
-	local.ValueMicro = 120000000
+	local.Price = money.NewDecimal(120000000, 6)
 	if err := store.Append(local); err != nil {
 		t.Fatal(err)
 	}
-	server.ValueMicro, server.Revision = 110000000, 43
+	server.Price, server.Revision = money.NewDecimal(110, 0), 43
 	if err := store.Apply([]pricestore.Observation{server}, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +76,11 @@ func TestLocalNetworth_ConflictedPriceUsesConfirmedFactAndAnnotatesPositions(t *
 		t.Fatalf("expected accepted BTC 110 + cash 200 across year boundary: %+v", statement)
 	}
 	hints := affectedPriceConflicts(statement, obs, conflicts)
-	if len(hints) != 1 || len(hints[0].Positions) != 1 || hints[0].Positions[0].Unit != "BTC" || hints[0].Local.ValueMicro != 120000000 {
+	if len(hints) != 1 || len(hints[0].Positions) != 1 || hints[0].Positions[0].Unit != "BTC" || hints[0].Local.Price != money.NewDecimal(120000000, 6) {
 		t.Fatal(hints)
 	}
 	// A more recent clean observation makes the old conflict irrelevant to this report.
-	obs = append(obs, pricestore.Observation{Unit: "BTC", Currency: "JPY", Date: "2026-01-02", ValueMicro: 130000000})
+	obs = append(obs, pricestore.Observation{Unit: "BTC", Currency: "JPY", Date: "2026-01-02", Price: money.NewDecimal(130000000, 6)})
 	statement = localWorthForTest(books, obs, "JPY", 0, statement.AsOf)
 	if statement.Total != 330 || len(affectedPriceConflicts(statement, obs, conflicts)) != 0 {
 		t.Fatal("unrelated historical conflict flagged", statement)

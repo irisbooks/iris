@@ -3,10 +3,12 @@ package networth
 import (
 	"testing"
 	"time"
+
+	"github.com/irisbooks/iris/money"
 )
 
 func price(unit string, valueMicro int64) Price {
-	return Price{Unit: unit, ValueMicro: valueMicro, PriceDate: time.Date(2026, 5, 31, 0, 0, 0, 0, time.UTC), Source: "test"}
+	return Price{Unit: unit, Price: money.NewDecimal(valueMicro, 6), PriceDate: time.Date(2026, 5, 31, 0, 0, 0, 0, time.UTC), Source: "test"}
 }
 
 func TestValue_jpyBase(t *testing.T) {
@@ -196,7 +198,7 @@ func TestValue_negativeRounding(t *testing.T) {
 }
 
 func TestValue_largeNoOverflow(t *testing.T) {
-	// quantity×valueMicro×10^scale overflows int64; big.Int must carry it.
+	// quantity×price×10^scale overflows int64; big.Int must carry it.
 	st := Value(
 		[]Position{{Unit: "BTC", Quantity: 100_000_000_000_000, UnitScale: 8}},
 		map[string]Price{"BTC": price("BTC", 10_000_000*1_000_000)},
@@ -271,8 +273,7 @@ func TestAggregate_empty(t *testing.T) {
 // rate, and the "no usable rate" miss that returns ok=false so a caller drops
 // the amount rather than under-counting it.
 func TestConvertCurrency(t *testing.T) {
-	const usdJPY = 150_000000 // 1 USD = 150 JPY, ×10^6 (PriceScaleDigits)
-	rates := map[string]int64{"USD": usdJPY}
+	rates := map[string]money.Decimal{"USD": money.NewDecimal(150, 0)}
 
 	cases := []struct {
 		name      string
@@ -281,7 +282,7 @@ func TestConvertCurrency(t *testing.T) {
 		fromScale int
 		toCur     string
 		toScale   int
-		rates     map[string]int64
+		rates     map[string]money.Decimal
 		want      int64
 		wantOK    bool
 	}{

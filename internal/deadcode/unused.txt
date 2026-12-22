@@ -31,12 +31,9 @@ cmd/iris.cloudBookFlag
 cmd/iris.refuseIfArchiveCWD
 cmd/iris.resolveConflictFiles
 internal/pricestore.Store.Bind
-internal/pricestore.Store.Conflicts
 internal/pricestore.Store.LockSync
-internal/pricestore.Store.Pending
 internal/pricestore.Store.Resolve
 internal/pricestore.Store.ResolveAll
-internal/pricestore.Store.State
 internal/pricestore.Store.syncEdits
 
 # The online edition's tests.

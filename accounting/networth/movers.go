@@ -67,15 +67,15 @@ type moverKey struct{ account, unit string }
 
 // moverPos is the per-key sum of a statement's counted positions.
 type moverPos struct {
-	value      int64
-	quantity   int64
-	scale      int
-	valueMicro int64 // the unit's price when every counted part was priced, else 0
+	value    int64
+	quantity int64
+	scale    int
+	price    money.Decimal // the unit's price when every counted part was priced, else 0
 }
 
 // sumByKey sums a statement's counted positions per (account, unit) across
 // books. The price is per unit (prices are per user, not per book), so a
-// key's price-basis parts share one ValueMicro; a key that mixes bases has
+// key's price-basis parts share one Price; a key that mixes bases has
 // no single price and its change is attributed to the flow. Quantities of
 // the same unit recorded at different scales in two books are brought to
 // the larger scale before they add.
@@ -88,12 +88,12 @@ func sumByKey(st Statement) map[moverKey]moverPos {
 		}
 		k := moverKey{vp.Account, vp.Unit}
 		cur, seen := out[k]
-		micro := int64(0)
+		var price money.Decimal
 		if vp.Basis == BasisPrice {
-			micro = vp.ValueMicro
+			price = vp.Price
 		}
 		if !seen {
-			out[k] = moverPos{value: vp.Value, quantity: vp.Quantity, scale: vp.UnitScale, valueMicro: micro}
+			out[k] = moverPos{value: vp.Value, quantity: vp.Quantity, scale: vp.UnitScale, price: price}
 			continue
 		}
 		cur.value += vp.Value
@@ -109,14 +109,14 @@ func sumByKey(st Statement) map[moverKey]moverPos {
 		var tooMany error
 		cur.quantity, tooMany = money.Add(cur.quantity, q)
 		// A quantity too large to hold can't split the change by price.
-		if micro != cur.valueMicro || err != nil || tooMany != nil {
+		if price != cur.price || err != nil || tooMany != nil {
 			mixed[k] = true
 		}
 		out[k] = cur
 	}
 	for k := range mixed {
 		p := out[k]
-		p.valueMicro = 0
+		p.price = money.Decimal{}
 		out[k] = p
 	}
 	return out
@@ -133,11 +133,11 @@ func sameQuantity(a, b moverPos) bool {
 // quantityEffect is the change in quantity from prev to curr, valued at the
 // old price.
 func quantityEffect(curr, prev moverPos, currencyScale int) (int64, error) {
-	now, err := valueMinor(curr.quantity, curr.scale, prev.valueMicro, currencyScale)
+	now, err := prev.price.Value(curr.quantity, curr.scale, currencyScale)
 	if err != nil {
 		return 0, err
 	}
-	before, err := valueMinor(prev.quantity, prev.scale, prev.valueMicro, currencyScale)
+	before, err := prev.price.Value(prev.quantity, prev.scale, currencyScale)
 	if err != nil {
 		return 0, err
 	}
@@ -199,7 +199,7 @@ func Movers(curr, prev Statement) MoversResult {
 		case !hasC:
 			m.QuantityEffect = delta
 			m.Kind = MoverClosed
-		case pv.valueMicro == 0 || cv.valueMicro == 0:
+		case pv.price.IsZero() || cv.price.IsZero():
 			// Book value, or no price on one side: no price to split by.
 			m.QuantityEffect = delta
 			m.Kind = MoverFlow

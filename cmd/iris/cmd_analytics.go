@@ -99,7 +99,7 @@ func cmdAnalyticsExport(e *env, args []string) int {
 		return fail(fmt.Errorf("settle the price conflicts in iris view (Settings → Price history) before exporting analytics"))
 	}
 	for _, p := range prices {
-		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, ValueMicro: p.ValueMicro, Source: p.Source})
+		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, Price: p.Price, Source: p.Source})
 	}
 	data, err := analytics.Compile(in)
 	if err != nil {
