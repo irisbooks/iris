@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"bytes"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +15,7 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
 )
@@ -766,20 +766,5 @@ func ReplaceFile(root, rel string, before, after []byte) error {
 	if !bytes.Equal(current, before) {
 		return fmt.Errorf("selection file %s changed before write; preview again", rel)
 	}
-	tmp := ".selection-" + rand.Text()
-	f, err = config.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	defer config.Remove(tmp)
-	if _, err = f.Write(after); err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return config.Rename(tmp, name)
+	return atomicfile.WriteIn(config, name, after)
 }

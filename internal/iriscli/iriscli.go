@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
 // Status describes the current installed state of the bundled CLI.
@@ -168,7 +170,7 @@ func Install(b Bundle) (Status, error) {
 		return Status{}, fmt.Errorf("compare existing binary: %w", err)
 	}
 	if !already {
-		if err := writeAtomic(binPath, b.Bytes, 0o755); err != nil {
+		if err := atomicfile.WriteMode(binPath, b.Bytes, 0o755); err != nil {
 			return Status{}, fmt.Errorf("write binary: %w", err)
 		}
 	}
@@ -228,33 +230,4 @@ func sameContents(path string, want []byte) (bool, error) {
 	wantSum := sha256.Sum256(want)
 	curSum := sha256.Sum256(cur)
 	return hex.EncodeToString(curSum[:]) == hex.EncodeToString(wantSum[:]), nil
-}
-
-// writeAtomic writes data to path via a same-directory temp + rename.
-// On the rare crash mid-write, the install dir keeps the previous
-// binary intact rather than ending up with a half-written executable
-// that the OS happily tries to load and explodes on.
-func writeAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".iris-bin-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() {
-		// best-effort; if the rename succeeds the temp file is gone.
-		_ = os.Remove(tmpName)
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
 }

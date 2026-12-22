@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/internal/filelock"
 )
 
@@ -99,23 +100,7 @@ func (t TrustFile) Forget(root, sha string) error {
 			keep.WriteString(line + "\n")
 		}
 	}
-	f, err := os.CreateTemp(filepath.Dir(t.Path), ".trust-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.WriteString(keep.String()); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Chmod(0o600); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), t.Path)
+	return atomicfile.WriteMode(t.Path, []byte(keep.String()), 0o600)
 }
 
 // lock holds the store against other iris processes.

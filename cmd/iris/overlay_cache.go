@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/internal/neterr"
 	"github.com/irisbooks/iris/overlay"
 )
@@ -171,38 +172,14 @@ func fetchOverlay(pin string) (*overlay.Overlay, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
 	// Signature last: a cache entry counts only once both halves are down.
-	if err := writeFileAtomic(filepath.Join(dir, name), tarGz); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, name), tarGz, 0o644); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, name+".minisig"), sig); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, name+".minisig"), sig, 0o644); err != nil {
 		return nil, err
 	}
 	return o, nil
-}
-
-func writeFileAtomic(path string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".overlay-write-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Chmod(0o644); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
 
 // The releases API returns at most 100 per page, newest first; a package

@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -130,33 +131,10 @@ func RemoveFromFile(configPath, serversKey, name string) (removed bool, err erro
 		return false, fmt.Errorf("encode config: %w", err)
 	}
 	out = append(out, '\n')
-	if err := writeAtomic(configPath, out); err != nil {
+	if err := atomicfile.Write(configPath, out, 0o600); err != nil {
 		return false, err
 	}
 	return true, nil
-}
-
-// writeAtomic writes data to path via a same-dir temp + rename, creating
-// parent directories as needed.
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("mkdir %s: %w", dir, err)
-	}
-	tmp, err := os.CreateTemp(dir, ".mcp-config-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
 }
 
 // codexBin resolves the Codex CLI binary. An IRISBOOKS_CODEX_BIN override
