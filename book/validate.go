@@ -129,6 +129,17 @@ func NewIssue(severity, filePath string, code MsgCode, args map[string]any) Issu
 	}
 }
 
+// bookRel is path relative to root, slash-separated on every system: an
+// issue names its file the way the book's own references do. It is "" when
+// path isn't under root.
+func bookRel(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return ""
+	}
+	return filepath.ToSlash(rel)
+}
+
 // stripAbsPathPrefix removes "<absPath>: " from the front of err if
 // present. ParseJournalBytes / ParseAssetFile etc. prepend the file's
 // absolute path to their errors; when the surrounding report Issue
@@ -233,7 +244,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 				return nil
 			}
 			rep.JournalCount++
-			rel, _ := filepath.Rel(root, path)
+			rel := bookRel(root, path)
 			relFromJournals, _ := filepath.Rel(journalsDir, path)
 			if strings.ContainsRune(relFromJournals, os.PathSeparator) {
 				nestedJournals++
@@ -277,11 +288,8 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			if v.journalValidator != nil {
 				// Pass the book-relative path (slash-separated) so
 				// path-aware checks (PATH_DATE_MISMATCH, raw-attachment
-				// existence) can use it. We use filepath.ToSlash on `rel`
-				// because filepath.Rel returns OS-native separators but
-				// every server-side invariant expects forward slashes.
-				relSlash := filepath.ToSlash(rel)
-				for _, issue := range v.journalValidator(j, relSlash) {
+				// existence) can use it.
+				for _, issue := range v.journalValidator(j, rel) {
 					// Journal validator returns fully-formed Issues so
 					// locale is preserved end-to-end. Prefix the field (if
 					// set) into the rendered Message/Code args for context.
@@ -332,7 +340,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 				return nil
 			}
 			rep.AssetCount++
-			rel, _ := filepath.Rel(root, path)
+			rel := bookRel(root, path)
 			if err != nil {
 				rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgAssetParseError,
 					map[string]any{"err": stripAbsPathPrefix(err.Error(), path)}))
@@ -346,7 +354,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 					if issue.FilePath == "" {
 						issue.FilePath = rel
 					} else if r, relErr := filepath.Rel(root, issue.FilePath); relErr == nil {
-						issue.FilePath = r
+						issue.FilePath = filepath.ToSlash(r)
 					}
 					rep.Issues = append(rep.Issues, issue)
 				}
@@ -362,7 +370,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 				if issue.FilePath != "" {
 					rel, relErr := filepath.Rel(root, issue.FilePath)
 					if relErr == nil {
-						issue.FilePath = rel
+						issue.FilePath = filepath.ToSlash(rel)
 					}
 				}
 				rep.Issues = append(rep.Issues, issue)
@@ -379,7 +387,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 				return nil
 			}
 			rep.FilingCount++
-			rel, _ := filepath.Rel(root, path)
+			rel := bookRel(root, path)
 			f, perr := ParseFilingFile(path)
 			if perr != nil {
 				rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgFilingParseError,
