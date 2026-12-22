@@ -182,8 +182,7 @@ accounts:
 // Unknown config/* files now pass through as opaque bytes — the user
 // may be using config/ for their own automation. Only near-typos of the
 // canonical names (book.yaml, chart-of-accounts.yaml, rules.yaml) emit a
-// UNKNOWN_CONFIG_TYPO warning. See
-// architecture/2026-05-06-conventions-over-validators.md.
+// UNKNOWN_CONFIG_TYPO warning.
 func TestValidateConfig_UnknownFile_AcceptsAsOpaque(t *testing.T) {
 	pp, err := ValidatePath("config/randomthing.yaml", []byte("x: 1"), "", 0)
 	if err != nil {

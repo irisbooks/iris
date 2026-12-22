@@ -517,9 +517,8 @@ func assetBlockers(bookPath string, cfg book.Config, assets []book.Asset, lang s
 // buildDepreciationJournal constructs the draft-status journal for
 // one asset's depreciation over one period (a month or a fiscal year —
 // cadence names the period kind in the body, label names the period).
-// The body wikilinks back to the asset file so future Cross References
-// (slice 4) can build the asset→journal index without any frontmatter
-// schema change.
+// The body wikilinks back to the asset file, which ties the entry to its
+// asset without a frontmatter field.
 func buildDepreciationJournal(a book.Asset, basename string, amount int64, date book.Date, label, cadence string) book.Journal {
 	return book.Journal{
 		SchemaVersion: 1,

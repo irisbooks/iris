@@ -9,10 +9,7 @@ import (
 
 // This file holds the pure, in-memory financial-statement builders that
 // operate directly on a parsed []book.Journal plus an optional chart-type
-// map. They are the file-mode counterparts to the SQLite-backed report
-// methods in internal/index — same classification rules (via Classify +
-// NativeSign), same posted-only inclusion — so `iris report` (offline,
-// no index) and the desktop/web (indexed) agree on every number.
+// map. Classify and NativeSign type and sign every account.
 //
 // Inclusion follows includeInReports (posted only); see engine.go.
 

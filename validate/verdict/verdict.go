@@ -1,15 +1,11 @@
-// Package verdict holds the pure, offline half of write-path validation
-// (architecture/2026-05-01-server-validation-hardening.md): the decision
+// Package verdict holds the pure, offline half of write-path validation: the decision
 // functions that compute a pass/fail from a parsed payload alone, plus the
 // Violation type they produce and the offline driver `iris validate` runs.
 //
-// It has NO dependency on DSQL — that is the whole point. The stateful,
-// DB-backed half (the Check registry and the queries that read prior server
-// state) lives in internal/validate/invariants, which imports THIS package
-// for Violation + the shared verdict helpers. Keeping the pure decisions here
-// lets the offline CLI surface (`iris validate`) reuse the exact server-side
-// reject logic without linking the generated sqlc/DSQL code — which is also
-// what keeps the open-source CLI's dependency closure free of server schema.
+// It must not depend on a database. The server's checks that read earlier
+// state are built on this package's Violation and verdicts, so `iris
+// validate` refuses offline exactly what the server would refuse from the
+// payload alone.
 package verdict
 
 import (

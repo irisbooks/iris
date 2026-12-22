@@ -22,7 +22,7 @@ import (
 // command: it parses the journals fresh (no index, no server) and
 // classifies accounts via the chart-of-accounts when present, falling
 // back to the path-prefix heuristic. Numbers match the indexed web
-// reports because both sides share internal/accounting's builders +
+// reports because both sides share accounting's builders +
 // classifier.
 //
 // Statements print as text by default and as JSON with --json: the same

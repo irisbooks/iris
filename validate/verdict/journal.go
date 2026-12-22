@@ -66,8 +66,7 @@ func OfflineJournalChecks(
 	}
 
 	// PATH_DATE_MISMATCH (warning) — the dated folder vs the date in the
-	// file. Reuses the live invariant's verdict but downgrades to warning per
-	// architecture/2026-05-06-conventions-over-validators.md.
+	// file. The date in the file decides, so a mismatch is only a warning.
 	if v := JournalFolderVerdict(payload); v != nil {
 		var violation *Violation
 		if errors.As(v, &violation) {

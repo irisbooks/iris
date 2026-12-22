@@ -79,8 +79,8 @@ lines:
 
 // Parsing a USD journal at scale=2 must convert decimal amounts into
 // int64 minor units, and integer amounts into whole-dollar minor units.
-// The on-disk decimal form is the canonical write shape (Slice 1
-// rationale: humans see $12.34, not 1234).
+// The on-disk decimal form is the canonical write shape: humans see
+// $12.34, not 1234.
 func TestParseJournalBytes_USDDecimalAmounts(t *testing.T) {
 	content := `---
 schema_version: 1

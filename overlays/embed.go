@@ -29,7 +29,7 @@ var Lock string
 // Catalog is the published package index as of this build (catalog.json, its
 // signature in CatalogSig): every released package version, including the ones
 // this binary doesn't carry and the ones not vendored here. overlay.EmbeddedCatalog
-// verifies it. Vendored by scripts/overlays-sync.sh from the newest
+// verifies it. Vendored from the newest
 // irisbooks/overlays release, and pushed to main after each publication; tests
 // read testdata/catalog.json instead (TestIndex).
 //

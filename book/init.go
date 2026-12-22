@@ -28,7 +28,7 @@ type InitOptions struct {
 	Currency         string         // ISO 4217 (default: region primary)
 	Scale            int            // minor-unit exponent; default: DefaultScale(Currency)
 	ChartVariant     string         // "general" | "it" | "food" (default: "general")
-	Preset           string         // creation intent, resolved by iris/creation; no runtime inheritance
+	Preset           string         // creation intent, resolved by the creation package; no runtime inheritance
 	Extra            map[string]any // ordinary config extension data supplied by the creation planner
 	// Overlay is one exact function pin to record in book.yaml. Creation
 	// presets supply their complete selection through Overlays instead.
@@ -47,9 +47,8 @@ type InitOptions struct {
 // resolved Config (after defaulting) so callers can surface it back to
 // the user. It refuses to run if Path is already a book.
 //
-// This is the single authoritative init implementation — the iris CLI and
-// the desktop first-run wizard both call it; resolving defaulting rules in
-// one place keeps the two surfaces from drifting apart.
+// Every way of creating a book goes through it, so the defaults are
+// decided in one place.
 // seedUnits picks the unit table to write into a new book.yaml: the
 // caller's table when given, else the region's starter table (empty today;
 // a book adds units to book.yaml as it needs them).

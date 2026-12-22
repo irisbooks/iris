@@ -54,7 +54,7 @@ func WithJournalValidator(fn func(j Journal, rel string) []Issue) ValidatorOptio
 
 // WithAssetValidator installs a custom asset validation function — runs
 // against each parsed Asset, returns Issues. Callers wire structural
-// (validate.validateAsset) + region-overlay (iris/overlay) checks here;
+// (validate.validateAsset) + region-overlay (package overlay) checks here;
 // the book package itself stays free of region-aware code.
 func WithAssetValidator(fn func(Asset) []Issue) ValidatorOption {
 	return func(v *validator) { v.assetValidator = fn }
@@ -243,7 +243,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	// cross-asset validators. Structural rules (required fields,
 	// method enum) live in validate.validateAsset; region-specific
 	// rules (JP regime checks, ¥3M cap) live in the book's region
-	// overlay (iris/overlay). Callers wire both via the validator
+	// overlay (package overlay). Callers wire both via the validator
 	// options.
 	var allAssets []Asset
 	for _, record := range snapshot.Records(DirAssets) {

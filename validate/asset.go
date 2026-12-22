@@ -133,7 +133,7 @@ func StructuralAssetIssues(a book.Asset, scale int) []Issue {
 	if src := a.ScheduleSource; src != nil {
 		// Provenance is only meaningful with a table to replay, and only
 		// complete when it names what to replay. The replay itself runs
-		// in the region overlay (iris/overlay), which is where the recipe
+		// in the region overlay (package overlay), which is where the recipe
 		// lives; here the shape is what can be checked without it.
 		if len(a.Schedule) == 0 {
 			issues = append(issues, MsgError("frontmatter.schedule_source", "PARSE_ERROR",

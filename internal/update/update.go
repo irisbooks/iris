@@ -29,7 +29,7 @@ import (
 const (
 	DefaultBaseURL = "https://irisbooks.io/dl"
 	// DefaultFallbackURL keeps every release. The CDN behind DefaultBaseURL
-	// keeps only the newest (scripts/prod-downloads.sh).
+	// keeps only the newest.
 	DefaultFallbackURL = "https://github.com/irisbooks/iris/releases"
 )
 

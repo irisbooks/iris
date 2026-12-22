@@ -70,7 +70,7 @@ func TestInstallExtractsBinaryAndAddsPath(t *testing.T) {
 
 // TestInstallIsIdempotent — re-running Install with the same bundle
 // must not duplicate marker blocks or rewrite the binary on disk.
-// This matters because the desktop runs Install on every launch.
+// `iris onboard` can be run again at any time.
 func TestInstallIsIdempotent(t *testing.T) {
 	_, home := withTempInstall(t)
 	bundle := Bundle{Bytes: []byte("FAKE")}
@@ -101,7 +101,7 @@ func TestInstallIsIdempotent(t *testing.T) {
 
 // TestInstallReplacesMarkerBlockOnDirChange — when the install dir
 // changes between runs (e.g. user moved their Library folder, or a
-// new desktop release relocated the install root), the marker block
+// newer iris relocated the install root), the marker block
 // is rewritten in place rather than concatenated.
 func TestInstallReplacesMarkerBlockOnDirChange(t *testing.T) {
 	_, home := withTempInstall(t)
@@ -202,9 +202,8 @@ func TestUninstallIdempotent(t *testing.T) {
 	}
 }
 
-// TestCurrentStatusReportsVersionDriftWhenBundleChanges — after a
-// desktop upgrade ships a newer iris, CurrentStatus must report
-// VersionMatch=false so the UI can surface "click to upgrade."
+// TestCurrentStatusReportsVersionDriftWhenBundleChanges — when a
+// newer iris asks, CurrentStatus must report VersionMatch=false.
 func TestCurrentStatusReportsVersionDriftWhenBundleChanges(t *testing.T) {
 	withTempInstall(t)
 	if _, err := Install(Bundle{Bytes: []byte("OLD")}); err != nil {
@@ -222,8 +221,7 @@ func TestCurrentStatusReportsVersionDriftWhenBundleChanges(t *testing.T) {
 	}
 }
 
-// TestInstallRejectsEmptyBundle — a desktop binary built without the
-// embed step (Makefile bug, dev shortcut, etc.) must NOT silently drop
+// TestInstallRejectsEmptyBundle — an empty binary must not be written as
 // a zero-byte file that the user later runs and is confused by.
 func TestInstallRejectsEmptyBundle(t *testing.T) {
 	withTempInstall(t)

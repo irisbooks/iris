@@ -85,7 +85,7 @@ func TestValidateRaw_Valid(t *testing.T) {
 
 func TestValidateRaw_Empty(t *testing.T) {
 	// Empty raw files now succeed with an EMPTY_RAW warning rather than a
-	// hard reject — the file syncs and the user can delete it later. See architecture/2026-05-06-conventions-over-validators.md.
+	// hard reject — the file syncs and the user can delete it later.
 	pp, err := ValidatePath("raw/empty.pdf", nil, "application/pdf", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

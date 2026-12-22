@@ -38,7 +38,7 @@ func cmdPrice(e *env, args []string) int {
 var priceSubcommands = []cmd{
 	{name: "add", run: cmdPriceAdd},
 	{name: "list", run: cmdPriceList},
-	{name: "sync"}, // the online edition's: cmd_price_sync.go
+	{name: "sync"}, // the online edition's
 }
 
 // localBookCurrency reads the currency of the book in the current directory,

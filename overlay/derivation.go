@@ -16,8 +16,8 @@ import (
 // Derivations are editing support: when this holds and this field is
 // absent, propose it from this expression. They never reject and never
 // write on their own — `iris validate` reports each proposal as a hint
-// and `iris validate --fix` records it, riding the K-class convention
-// channel (architecture/2026-05-06-conventions-over-validators.md).
+// and `iris validate --fix` records it, so a book follows
+// a convention without being refused for missing it.
 // The first inhabitant is the JP 税抜経理 仮払消費税 amount, so the LLM
 // never computes a per-line tax split by hand.
 //

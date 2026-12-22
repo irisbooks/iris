@@ -8,7 +8,7 @@ import (
 )
 
 // TemplatesFS exposes the embedded template filesystem so callers
-// outside this package (e.g. cmd/iris, cmd/desktop) can read starter
+// outside this package (e.g. cmd/iris) can read starter
 // files without each maintaining its own copy. `all:` ensures dotfiles
 // like .gitignore are included.
 //

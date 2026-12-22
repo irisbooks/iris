@@ -97,8 +97,7 @@ func PackageRegion(id string) string {
 // OverlayURL is the README in the overlays repository for an `overlay:` link
 // target: "" for the repository's own (the catalog), "<id>" for a package,
 // "region/<cc>" for a region guide. Japanese ("ja") reads README.ja.md. The
-// site (astro.config.mjs, src/lib/overlay-docs.mjs) and the docs mirror
-// (scripts/publish-docs.sh) resolve the same targets the same way.
+// documentation site resolves the same targets the same way.
 func OverlayURL(lang, target string) string {
 	readme := "README.md"
 	if lang == "ja" {

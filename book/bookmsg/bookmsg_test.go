@@ -5,10 +5,8 @@ import (
 	"testing"
 )
 
-// TestPostHardeningTemplatesRenderJA locks in that every Code added for
-// the validation-hardening / conventions-over-validators rollout has a JA
-// template (architecture/2026-05-01 + 2026-05-06). Catches the regression
-// where a new code lands with an EN template only and JA users silently
+// TestPostHardeningTemplatesRenderJA checks that these codes have a JA
+// template. Catches the regression where a new code lands with an EN template only and JA users silently
 // fall back to English. Each entry asserts that the JA rendering differs
 // from EN (so an empty JA template would surface) and that representative
 // args interpolate into the JA string.

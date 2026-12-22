@@ -12,8 +12,8 @@ import (
 // manual already follows: core help names no jurisdiction's rules,
 // authorities, forms or tax terms; those come from overlay packages
 // (TestMCPTextIsRegionNeutral holds the online edition's MCP text to it). The terms are the ones
-// `make manual.check` refuses in English text (scripts/manual-check.sh),
-// read from that script so there is one list.
+// the manual's own check refuses in English text, read from its script so
+// there is one list.
 func TestCoreHelpIsRegionNeutral(t *testing.T) {
 	terms := manualCheckRegionTerms(t)
 	isolateCredentials(t)
@@ -38,7 +38,7 @@ func checkRegionNeutral(t *testing.T, terms *regexp.Regexp, where, text string) 
 }
 
 // manualCheckRegionTerms compiles region_terms and region_terms_en from
-// scripts/manual-check.sh, the English-text form of its region check.
+// the manual's check, the English-text form of its region check.
 func manualCheckRegionTerms(t *testing.T) *regexp.Regexp {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "manual-check.sh"))
