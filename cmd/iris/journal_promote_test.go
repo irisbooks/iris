@@ -83,7 +83,7 @@ func postJournalFile(t *testing.T, root, rel string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writePostedJournal(path, rel, source); err != nil {
+	if err := writePostedJournal(root, rel, source); err != nil {
 		t.Fatalf("post %s: %v", rel, err)
 	}
 }
@@ -357,7 +357,7 @@ func TestPostRefusesChangedSource(t *testing.T) {
 	path := filepath.Join(root, rel)
 	changed := strings.Replace(commodityDraft, "12345", "98765", 1)
 	writeJournal(t, path, changed)
-	if err := writePostedJournal(path, rel, []byte(commodityDraft)); err == nil || !strings.Contains(err.Error(), "source changed") {
+	if err := writePostedJournal(root, rel, []byte(commodityDraft)); err == nil || !strings.Contains(err.Error(), "source changed") {
 		t.Fatalf("err=%v", err)
 	}
 	after, _ := os.ReadFile(path)

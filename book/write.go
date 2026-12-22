@@ -10,8 +10,8 @@ import (
 	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
-// WriteJournal writes a journal entry to the given path as markdown + YAML
-// frontmatter in canonical form. Creates parent directories as needed.
+// WriteJournal writes a journal entry to rel in the book at root (WriteRecord)
+// as markdown + YAML frontmatter in canonical form.
 //
 // scale is the book's minor-unit exponent — emitted amounts use exactly
 // `scale` fractional digits (so JPY/scale=0 emits `1234`, USD/scale=2
@@ -29,12 +29,12 @@ import (
 //
 // The written content is guaranteed to be canonical (Canonicalize(content)
 // == content), so subsequent reads hash to the same value.
-func WriteJournal(path string, j Journal, scale int, units Units) error {
+func WriteJournal(root, rel string, j Journal, scale int, units Units) error {
 	content, err := SerializeJournal(j, scale, units)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, content)
+	return WriteRecord(root, rel, content)
 }
 
 // SerializeJournal renders a Journal as canonical markdown + YAML frontmatter
@@ -195,9 +195,10 @@ func marshalYAMLCanonical(v interface{}) ([]byte, error) {
 	return booktext.Canonicalize(buf.Bytes()), nil
 }
 
-// WriteTextFile writes arbitrary text content to path in canonical form.
-func WriteTextFile(path string, content []byte) error {
-	return writeFileAtomic(path, booktext.Canonicalize(content))
+// WriteTextFile writes text to rel in the book at root (WriteRecord) in
+// canonical form.
+func WriteTextFile(root, rel string, content []byte) error {
+	return WriteRecord(root, rel, booktext.Canonicalize(content))
 }
 
 func writeFileAtomic(path string, content []byte) error {

@@ -223,12 +223,16 @@ func New(r Request) (*Plan, error) {
 	}
 
 	r.Source, r.Target = source, target
-	return &Plan{
+	p := &Plan{
 		Request: r, Fresh: fresh, Next: next, OpenStart: openStart,
 		OpeningPath: openingRel, OpeningContent: content, OpeningInventory: openings,
 		JournalsToMove: countDatedFrom(journals, openStart),
 		UnpostedDrafts: yearend.UnpostedDrafts(journals, book.FiscalYearLastDay(fy, startMonth)),
-	}, nil
+	}
+	if err := p.checkFiles(); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 // sameOpenings compares carried openings by value. allocation_policy names

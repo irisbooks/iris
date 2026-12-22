@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -22,11 +20,7 @@ func writeFilingResult(bookPath string, cfg book.Config, rel string, res *overla
 	if err != nil {
 		return "", err
 	}
-	abs := filepath.Join(bookPath, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return "", err
-	}
-	if err := book.WriteFiling(abs, f); err != nil {
+	if err := book.WriteFiling(bookPath, rel, f); err != nil {
 		return "", err
 	}
 	return rel, nil

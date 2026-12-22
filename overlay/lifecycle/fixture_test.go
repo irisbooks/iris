@@ -135,12 +135,8 @@ func writeResult(t *testing.T, b Book, o *overlay.Overlay, rel string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(b.Root, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	f := book.Filing{SchemaVersion: book.SchemaVersion, Filing: result.Recipe.ID, Source: result.Source, Figures: result.Figures, Body: "Recorded.\n"}
-	if err := book.WriteFiling(path, f); err != nil {
+	if err := book.WriteFiling(b.Root, rel, f); err != nil {
 		t.Fatal(err)
 	}
 }

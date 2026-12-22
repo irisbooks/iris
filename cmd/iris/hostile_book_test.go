@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/overlay"
 )
 
 // A book can come from someone else: cloned, unpacked from an archive, or in
@@ -147,4 +148,125 @@ func TestExportWritesWhereThePersonSays(t *testing.T) {
 	if raw, _ := os.ReadFile(victim); string(raw) == "keep" {
 		t.Error("a link outside the book, named by the person, was not followed")
 	}
+}
+
+// tree is every file under root with its content, and every link with its
+// target.
+func tree(t *testing.T, root string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := os.Readlink(p)
+		if err != nil {
+			raw, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			content = string(raw)
+		}
+		b.WriteString(p + "\n" + content + "\n")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+const lateEntry = "---\nschema_version: 1\ndate: 2027-01-05\nstatus: posted\nlines:\n  - account: Assets:Cash\n    debit: 100\n  - account: Income:Sales\n    credit: 100\nattachments:\n  - path: raw/h/r.pdf\n---\n"
+
+// A link out of this year's book is refused before anything is copied; one
+// that stays inside it is copied as the file it names.
+func TestYearendCopiesOnlyTheBooksOwnFiles(t *testing.T) {
+	for _, rel := range []string{"README.md", "config/extra.yaml", book.FileDecisions, "raw/h/r.pdf", "raw/h"} {
+		t.Run(rel, func(t *testing.T) {
+			root, outside, victim := hostileBook(t)
+			plant(t, root, "journals/2027-01/2027-01-05-b.md", lateEntry)
+			target := victim
+			if rel == "raw/h" {
+				plant(t, outside, "r.pdf", "secret")
+				target = outside
+			}
+			plantLink(t, root, rel, target)
+			before := tree(t, root)
+			for _, args := range [][]string{{"yearend", "--dry-run", root}, {"yearend", root}} {
+				if code, _, errs := irisIn(t, args...); code != 1 || !strings.Contains(errs, rel) {
+					t.Errorf("%v: exit %d, %q", args, code, errs)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(filepath.Dir(root), "acme-2027")); !os.IsNotExist(err) {
+				t.Errorf("a next book was begun: %v", err)
+			}
+			if tree(t, root) != before {
+				t.Error("the book changed")
+			}
+		})
+	}
+	root, _, _ := hostileBook(t)
+	plant(t, root, book.FileAgents, "contract")
+	plantLink(t, root, book.FileClaude, book.FileAgents)
+	if code, _, errs := irisIn(t, "yearend", root); code != 0 {
+		t.Fatalf("exit %d, %q", code, errs)
+	}
+	next := filepath.Join(filepath.Dir(root), "acme-2027")
+	if got := readFileText(t, next, book.FileClaude); got != "contract" {
+		t.Errorf("CLAUDE.md in the next book holds %q", got)
+	}
+}
+
+// A next year's book with a linked folder where the run would write is
+// refused before either book changes.
+func TestYearendWritesOnlyInTheNextBook(t *testing.T) {
+	for _, folder := range []string{"journals/2027-01", "raw/h", "raw", "config"} {
+		t.Run(folder, func(t *testing.T) {
+			root, outside, _ := hostileBook(t)
+			if code, _, errs := irisIn(t, "yearend", root); code != 0 {
+				t.Fatalf("exit %d, %q", code, errs)
+			}
+			next := filepath.Join(filepath.Dir(root), "acme-2027")
+			plant(t, root, "journals/2027-01/2027-01-05-b.md", lateEntry)
+			plant(t, root, "raw/h/r.pdf", "receipt")
+			target := outside
+			if folder == "config" {
+				// It must still read as the next year's book.
+				target = filepath.Join(filepath.Dir(root), "config")
+				if err := os.Rename(filepath.Join(next, "config"), target); err != nil {
+					t.Fatal(err)
+				}
+			}
+			plantLink(t, next, folder, target)
+			before := tree(t, filepath.Dir(root))
+			if code, _, errs := irisIn(t, "yearend", root); code != 1 || !strings.Contains(errs, folder+" must be a real folder") {
+				t.Errorf("exit %d, %q", code, errs)
+			}
+			if tree(t, filepath.Dir(root)) != before {
+				t.Error("something changed")
+			}
+			untouched(t, outside)
+		})
+	}
+}
+
+func TestDepreciationIsWrittenInTheBook(t *testing.T) {
+	root, outside, _ := hostileBook(t)
+	plant(t, root, "assets/pc.md", "---\nschema_version: 1\nname: PC\nacquisition_date: 2026-01-10\nacquisition_cost: 240000\nsalvage_value: 0\nuseful_life_months: 48\nmethod: straight_line\nasset_account: Assets:Equipment\naccumulated_depreciation_account: Assets:EquipmentAccumulatedDepreciation\ndepreciation_expense_account: Expenses:Depreciation\n---\n")
+	plantLink(t, root, "journals/2026-03/auto", outside)
+	code, out, errs := irisIn(t, "asset", "depreciate", "--apply", "--month", "2026-03", root)
+	if !strings.Contains(out+errs, "journals/2026-03/auto") {
+		t.Errorf("exit %d, %q, %q", code, out, errs)
+	}
+	untouched(t, outside)
+}
+
+func TestAFilingIsWrittenInTheBook(t *testing.T) {
+	root, outside, _ := hostileBook(t)
+	plantLink(t, root, "filings", outside)
+	res := &overlay.RecipeResult{Recipe: &overlay.Recipe{ID: "x"}}
+	if _, err := writeFilingResult(root, book.Config{}, "filings/a.md", res); err == nil || !strings.Contains(err.Error(), "filings must be a real folder") {
+		t.Errorf("%v", err)
+	}
+	untouched(t, outside)
 }

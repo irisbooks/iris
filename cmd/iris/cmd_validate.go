@@ -607,7 +607,7 @@ func applyProposals(bookPath string, cfg book.Config, proposals []overlay.Propos
 				j.Lines[p.Line].Extra = extra
 				n++
 			}
-			if err := book.WriteJournal(abs, j, cfg.Scale, units); err != nil {
+			if err := book.WriteJournal(bookPath, rel, j, cfg.Scale, units); err != nil {
 				return n, err
 			}
 		case strings.HasPrefix(rel, book.DirAssets+"/"):
@@ -623,7 +623,7 @@ func applyProposals(bookPath string, cfg book.Config, proposals []overlay.Propos
 				a.Extra = extra
 				n++
 			}
-			if err := book.WriteAsset(abs, a, cfg.Scale); err != nil {
+			if err := book.WriteAsset(bookPath, rel, a, cfg.Scale); err != nil {
 				return n, err
 			}
 		}

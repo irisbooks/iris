@@ -9,9 +9,8 @@ import (
 	"github.com/irisbooks/iris/book/booktext"
 )
 
-// WriteAsset writes an asset record to the given path as markdown +
-// YAML frontmatter in canonical form. Creates parent directories as
-// needed.
+// WriteAsset writes an asset record to rel in the book at root (WriteRecord) as
+// markdown + YAML frontmatter in canonical form.
 //
 // scale is the book's minor-unit exponent — emitted amounts use
 // exactly `scale` fractional digits (JPY/scale=0 emits `480000`,
@@ -20,12 +19,12 @@ import (
 // The written content is guaranteed to be canonical
 // (Canonicalize(content) == content), so subsequent reads hash to the
 // same value.
-func WriteAsset(path string, a Asset, scale int) error {
+func WriteAsset(root, rel string, a Asset, scale int) error {
 	content, err := SerializeAsset(a, scale)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, content)
+	return WriteRecord(root, rel, content)
 }
 
 // SerializeAsset renders an Asset as canonical markdown + YAML

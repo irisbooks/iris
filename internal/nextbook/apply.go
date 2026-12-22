@@ -2,9 +2,11 @@ package nextbook
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookedit"
 	"github.com/irisbooks/iris/clock"
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 	"github.com/irisbooks/iris/validate/verdict"
 )
@@ -105,7 +108,7 @@ func (p *Plan) Apply() (Result, error) {
 		if body, err = bookedit.WithOpeningInventory(body, p.OpeningInventory); err != nil {
 			return res, err
 		}
-		if err = writeRecord(target, book.FileBook, body); err != nil {
+		if err = book.WriteRecord(target, book.FileBook, body); err != nil {
 			return res, err
 		}
 	}
@@ -130,7 +133,7 @@ func (p *Plan) Apply() (Result, error) {
 		prior := accounting.PriorYearFromJournals(p.Journals, accounts, fy, start, end.AddDate(0, 0, -1))
 		body, err := book.MarshalPriorYear(prior, cfg.Scale)
 		if err == nil {
-			err = writeRecord(target, book.FilePriorYear, body)
+			err = book.WriteRecord(target, book.FilePriorYear, body)
 		}
 		if err != nil {
 			return res, fmt.Errorf("write %s: %w", book.FilePriorYear, err)
@@ -155,7 +158,7 @@ func (p *Plan) writeOpening() (OpeningOutcome, error) {
 	if p.Host.Sealed(p.Target)[p.FiscalYear+1] {
 		return OpeningNone, &Refusal{Reason: sealedOpeningRefusal(exists, p.OpeningPath, p.FiscalYear)}
 	}
-	if err := writeRecord(p.Target, p.OpeningPath, p.OpeningContent); err != nil {
+	if err := book.WriteRecord(p.Target, p.OpeningPath, p.OpeningContent); err != nil {
 		return OpeningNone, fmt.Errorf("write %s: %w", p.OpeningPath, err)
 	}
 	if exists {
@@ -184,15 +187,14 @@ func (p *Plan) scaffold() error {
 	if err != nil {
 		return err
 	}
-	if err := writeRecord(target, book.FileBook, config); err != nil {
+	if err := book.WriteRecord(target, book.FileBook, config); err != nil {
 		return err
 	}
-	if err := copyTree(source, target, book.DirConfig, func(rel string) bool {
-		return rel != book.FileBook && rel != book.FileBalanceAssertions && rel != book.FilePriorYear
-	}); err != nil {
+	carried, err := p.carriedFiles()
+	if err != nil {
 		return err
 	}
-	for _, rel := range carriedRootFiles {
+	for _, rel := range carried {
 		if err := copyIfExists(source, target, rel); err != nil {
 			return err
 		}
@@ -201,22 +203,6 @@ func (p *Plan) scaffold() error {
 	// user trusted for the current folder are trusted for the next one.
 	if err := p.Host.CopyTrust(source, target); err != nil {
 		return err
-	}
-	if p.CarryNotes {
-		if err := copyTree(source, target, book.DirNotes, nil); err != nil {
-			return err
-		}
-	} else {
-		for _, rel := range carriedNotes {
-			if err := copyIfExists(source, target, rel); err != nil {
-				return err
-			}
-		}
-	}
-	if p.CarryRaw {
-		if err := copyTree(source, target, book.DirRaw, nil); err != nil {
-			return err
-		}
 	}
 	_, err = book.InstallGuides(target, p.Config.Language)
 	return err
@@ -251,23 +237,21 @@ func (p *Plan) moveJournals() ([]Entry, error) {
 			out = append(out, Entry{From: rel, Outcome: EntryRemoved})
 			continue
 		}
-		body, err := os.ReadFile(src)
+		body, err := readSource(p.Source, rel)
 		if err != nil {
 			return out, err
 		}
-		destRel := book.CanonicalJournalDir(j.Date.Time) + "/" + journalTail(rel)
+		destRel := movedPath(j)
 		if existing, err := os.ReadFile(filepath.Join(p.Target, filepath.FromSlash(destRel))); err == nil && !bytes.Equal(existing, body) {
 			out = append(out, Entry{From: rel, To: destRel, Outcome: EntryKept})
 			continue
 		}
-		for _, a := range j.Attachments {
-			if strings.HasPrefix(a.Path, book.DirRaw+"/") {
-				if err := copyAttachment(p.Source, p.Target, a.Path); err != nil {
-					return out, err
-				}
+		for _, cited := range citedRaw(j) {
+			if err := copyAttachment(p.Source, p.Target, cited); err != nil {
+				return out, err
 			}
 		}
-		if err := writeRecord(p.Target, destRel, body); err != nil {
+		if err := book.WriteRecord(p.Target, destRel, body); err != nil {
 			return out, err
 		}
 		if err := remove(src); err != nil {
@@ -276,6 +260,22 @@ func (p *Plan) moveJournals() ([]Entry, error) {
 		out = append(out, Entry{From: rel, To: destRel, Outcome: EntryMoved})
 	}
 	return out, nil
+}
+
+// movedPath is where a journal dated in the new year goes in the next book.
+func movedPath(j *book.Journal) string {
+	return book.CanonicalJournalDir(j.Date.Time) + "/" + journalTail(j.FilePath)
+}
+
+// citedRaw are the raw/ files a journal cites. "raw/../x" is not one.
+func citedRaw(j *book.Journal) []string {
+	var out []string
+	for _, a := range j.Attachments {
+		if rel := path.Clean(a.Path); strings.HasPrefix(rel, book.DirRaw+"/") {
+			out = append(out, rel)
+		}
+	}
+	return out
 }
 
 // journalTail is a journal's path below its journals/YYYY-MM/ folder,
@@ -304,11 +304,11 @@ func (p *Plan) carryAssets() (int, error) {
 		if fileExists(filepath.Join(p.Target, rel)) {
 			continue
 		}
-		body, err := os.ReadFile(a.FilePath)
+		body, err := readSource(p.Source, filepath.ToSlash(rel))
 		if err != nil {
 			return n, err
 		}
-		if err := writeRecord(p.Target, filepath.ToSlash(rel), dropFrontmatterKey(body, "acquisition_journal")); err != nil {
+		if err := book.WriteRecord(p.Target, filepath.ToSlash(rel), dropFrontmatterKey(body, "acquisition_journal")); err != nil {
 			return n, err
 		}
 		n++
@@ -337,23 +337,23 @@ func dropFrontmatterKey(body []byte, key string) []byte {
 	return body
 }
 
-// writeRecord writes one of the next book's records durably: a moved entry
-// is removed from this book right after.
-func writeRecord(root, rel string, body []byte) error {
-	abs := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return err
-	}
-	return book.WriteFileAtomic(abs, body)
-}
-
-// copyBody writes a copy of a file this book keeps.
+// copyBody writes a copy of a file this book keeps, which the next book
+// doesn't have. Like book.WriteRecord it goes through no link.
 func copyBody(root, rel string, body []byte) error {
-	abs := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+	dir, name, err := atomicfile.OpenParent(root, rel, true)
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(abs, body, 0o644)
+	defer dir.Close()
+	f, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(body)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 func fileExists(p string) bool {
@@ -361,16 +361,36 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
+// readSource reads a file of this year's book. The book may be someone
+// else's, and what is read goes into the next one, so a link that leaves the
+// book is refused; one to another of its files is read.
+func readSource(root, rel string) ([]byte, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	name := filepath.FromSlash(rel)
+	info, err := dir.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", rel)
+	}
+	return dir.ReadFile(name)
+}
+
 func copyIfExists(srcRoot, dstRoot, rel string) error {
-	body, err := os.ReadFile(filepath.Join(srcRoot, filepath.FromSlash(rel)))
-	if os.IsNotExist(err) {
+	if fileExists(filepath.Join(dstRoot, filepath.FromSlash(rel))) {
+		return nil
+	}
+	body, err := readSource(srcRoot, rel)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
-	}
-	if fileExists(filepath.Join(dstRoot, filepath.FromSlash(rel))) {
-		return nil
 	}
 	return copyBody(dstRoot, rel, body)
 }
@@ -381,8 +401,8 @@ func copyIfExists(srcRoot, dstRoot, rel string) error {
 // decomposed. A missing file is skipped, as copyIfExists skips it.
 func copyAttachment(srcRoot, dstRoot, rel string) error {
 	for _, spelling := range book.PathSpellings(rel) {
-		body, err := os.ReadFile(filepath.Join(srcRoot, filepath.FromSlash(spelling)))
-		if os.IsNotExist(err) {
+		body, err := readSource(srcRoot, spelling)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
@@ -394,30 +414,6 @@ func copyAttachment(srcRoot, dstRoot, rel string) error {
 		return copyBody(dstRoot, rel, body)
 	}
 	return nil
-}
-
-// copyTree copies the files under dir (book-relative) for which keep
-// returns true (every file when keep is nil), skipping files the
-// destination already has.
-func copyTree(srcRoot, dstRoot, dir string, keep func(rel string) bool) error {
-	base := filepath.Join(srcRoot, filepath.FromSlash(dir))
-	return filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, err := filepath.Rel(srcRoot, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if keep != nil && !keep(rel) {
-			return nil
-		}
-		return copyIfExists(srcRoot, dstRoot, rel)
-	})
 }
 
 // pruneEmptyDirs removes dir and its empty parents up to (not including)

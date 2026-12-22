@@ -572,5 +572,5 @@ func applyAutocomplete(root, rel, view string, expected autocompletePreview) err
 			return fmt.Errorf("autocomplete inputs changed while retaining sources; preview again")
 		}
 	}
-	return book.WriteTextFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(checked.Proposal))
+	return book.WriteTextFile(root, rel, []byte(checked.Proposal))
 }

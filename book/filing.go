@@ -90,11 +90,11 @@ func SerializeFiling(f Filing) ([]byte, error) {
 	return booktext.Canonicalize(buf.Bytes()), nil
 }
 
-// WriteFiling writes a filing atomically.
-func WriteFiling(path string, f Filing) error {
+// WriteFiling writes a filing to rel in the book at root (WriteRecord).
+func WriteFiling(root, rel string, f Filing) error {
 	content, err := SerializeFiling(f)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, content)
+	return WriteRecord(root, rel, content)
 }

@@ -251,7 +251,7 @@ func (r *assetDepreciationResult) propose(bookPath string, cfg book.Config, a bo
 	formatted := book.FormatDecimalAmount(amount, cfg.Scale)
 	verb := "would write"
 	if r.Applied {
-		if err := book.WriteJournal(filepath.Join(bookPath, relPath), j, cfg.Scale, book.Units{}); err != nil {
+		if err := book.WriteJournal(bookPath, filepath.ToSlash(relPath), j, cfg.Scale, book.Units{}); err != nil {
 			fmt.Fprintf(errOut, "  %s: write: %v\n", relPath, err)
 			r.fail(bookPath, a, fmt.Errorf("write %s: %w", filepath.ToSlash(relPath), err))
 			return

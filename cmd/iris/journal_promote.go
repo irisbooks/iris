@@ -87,7 +87,7 @@ func promoteJournal(bookRoot, rel, reviewed string, parse journalVariants, close
 	if refusal := chartRefusal(bookRoot, variants, strict); refusal != nil {
 		return false, &promoteFailure{kind: promoteRefused, message: refusal.Localize(lang), err: refusal}
 	}
-	if err := writePostedJournal(abs, rel, source); err != nil {
+	if err := writePostedJournal(bookRoot, rel, source); err != nil {
 		return false, &promoteFailure{kind: promoteUnwritten, message: fmt.Sprintf("write: %v", err), err: err}
 	}
 	return true, nil
@@ -138,7 +138,7 @@ var errPostSourceChanged = errors.New("source changed while posting; retry with 
 
 // Posting changes lifecycle only. Keep the source document rather than
 // serializing its typed projection, which drops unknown fields and comments.
-func writePostedJournal(path, rel string, source []byte) error {
+func writePostedJournal(bookRoot, rel string, source []byte) error {
 	doc, err := booktext.ParseDocument(rel, source)
 	if err != nil {
 		return err
@@ -148,14 +148,14 @@ func writePostedJournal(path, rel string, source []byte) error {
 		return err
 	}
 	content := updated.Bytes()
-	current, err := os.ReadFile(path)
+	current, err := os.ReadFile(filepath.Join(bookRoot, filepath.FromSlash(rel)))
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(current, source) {
 		return errPostSourceChanged
 	}
-	return book.WriteTextFile(path, content)
+	return book.WriteTextFile(bookRoot, rel, content)
 }
 
 // listDraftJournals walks journals/ and returns the book-relative

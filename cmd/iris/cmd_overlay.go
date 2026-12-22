@@ -394,7 +394,7 @@ func recordRecipeResult(bookPath string, cfg book.Config, rel string, res *overl
 		a.Schedule = res.Rows
 		src := res.Source
 		a.ScheduleSource = &src
-		if err := book.WriteAsset(abs, a, cfg.Scale); err != nil {
+		if err := book.WriteAsset(bookPath, rel, a, cfg.Scale); err != nil {
 			return "", err
 		}
 		return rel, nil
