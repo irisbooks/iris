@@ -89,7 +89,7 @@ func upgradeReviewBook(t *testing.T, local, plural bool) (string, *overlaytest.K
 	if local {
 		mustMkdir(t, filepath.Join(root, book.DirOverlays, "recipes"))
 		mustWrite(t, filepath.Join(root, selectionManifest), "id: owner\nextends: review@1 # Original parent\n")
-		mustWrite(t, filepath.Join(root, book.DirOverlays, "recipes", "sum.yaml"), "id: sum\noutput: figures\ndescription: {en: Explicit synthetic upgrade fixture.}\nparams:\n- {name: amount, type: int}\n- {name: from, type: string}\n- {name: to, type: string}\nresult: \"{'confirmed': review.transform(amount) * 2}\"\n")
+		mustWrite(t, filepath.Join(root, book.DirOverlays, "recipes", "sum.yaml"), "id: review.sum\noutput: figures\ndescription: {en: Explicit synthetic upgrade fixture.}\nparams:\n- {name: amount, type: int}\n- {name: from, type: string}\n- {name: to, type: string}\nresult: \"{'confirmed': review.transform(amount) * 2}\"\n")
 		merged, err := overlay.LoadBookLayer(os.DirFS(root), book.DirOverlays, parent)
 		if err != nil {
 			t.Fatal(err)

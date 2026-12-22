@@ -21,8 +21,10 @@ import (
 // sealed, git-tracked, and possibly written by the user's LLM. It
 // `extends` the published overlay the book pins and carries only
 // additions and overrides: its rules, recipes and derivations are
-// evaluated alongside the published ones (an id that matches a
-// published item replaces it). Its expressions call its own functions
+// evaluated alongside the published ones. A rule or derivation whose id
+// matches a published one replaces it; a recipe replaces a package's only
+// by naming it in full (`jp-tax-filing.shouhizei-general`), and the book's
+// own recipe `id: x` is `book.x`. Its expressions call its own functions
 // by name, and every selected package's functions by the package's
 // namespace (FunctionNamespace): `jp_rsu.regime(asset)`. Which other
 // packages are selected, or which of them the composition is based on,
