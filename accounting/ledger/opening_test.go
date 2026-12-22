@@ -145,21 +145,16 @@ func TestOmittedMethodKeepsTheOpeningMethod(t *testing.T) {
 
 func TestOpeningStateRefusesWhatItCannotReplay(t *testing.T) {
 	for _, tc := range []struct{ name, policy, opening, want string }{
-		{"no entry", gainPolicy, "", "needs an opening_inventory entry"},
+		{"no entry", gainPolicy, "", "has no acquisition cost"},
 		{"quantity", gainPolicy, strings.Replace(fifoOpening, "quantity: 15", "quantity: 16", 1), "quantity differs"},
 		{"unknown cost", gainPolicy, `opening_inventory:
   - {account: Assets:Investments, unit: FUND-A, method: fifo, quantity: 15, carrying_value_minor: 170000, acquisition_cost_minor: null}
-`, "unknown acquisition cost"},
-		{"carrying", gainPolicy, strings.Replace(fifoOpening, "carrying_value_minor: 170000", "carrying_value_minor: 180000", 1), "carrying_value_minor"},
-		{"revalued", gainPolicy, `opening_inventory:
-  - {account: Assets:Investments, unit: FUND-A, method: fifo, quantity: 15, acquisition_cost_minor: 150000}
-`, "revalued"},
-		{"other method", "inventory: {params: {method: moving-average, gain_account: Income:Gain}}\n", fifoOpening, "carried forward under fifo, but moving-average"},
+`, "has no acquisition cost"},
 		{"lots", gainPolicy, strings.Replace(fifoOpening, "cost_minor: 120000", "cost_minor: 110000", 1), "do not add up"},
 		{"lot date", gainPolicy, strings.Replace(fifoOpening, "2025-06-01", "2026-02-01", 1), "on or before the opening"},
-		{"specific", "inventory: {params: {method: specific, gain_account: Income:Gain}}\n", `opening_inventory:
-  - {account: Assets:Investments, unit: FUND-A, quantity: 15, acquisition_cost_minor: 170000}
-`, "needs opening_inventory lots"},
+		{"specific", gainPolicy, `opening_inventory:
+  - {account: Assets:Investments, unit: FUND-A, method: specific, quantity: 15, acquisition_cost_minor: 170000}
+`, "needs lots"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Build(rolledOverInput(t, tc.policy, tc.opening), Selection{Mode: accounting.Comparison})
@@ -170,7 +165,41 @@ func TestOpeningStateRefusesWhatItCannotReplay(t *testing.T) {
 	}
 }
 
-func TestOpeningHoldingsRefuseASecondOpeningJournal(t *testing.T) {
+// An opening the selected method can't take as it is still calculates, from
+// its acquisition cost: a revalued amount is not what the units cost, and
+// another method's opening is one pool or lot at its total cost.
+func TestOpeningEstimatesFromAcquisitionCost(t *testing.T) {
+	revalued := strings.NewReplacer("170000", "150000", "cost_minor: 50000", "cost_minor: 30000").Replace(fifoOpening)
+	revalued = strings.Replace(revalued, "carrying_value_minor: 150000", "carrying_value_minor: 170000", 1)
+	pool := `opening_inventory:
+  - {account: Assets:Investments, unit: FUND-A, method: moving-average, quantity: 15, acquisition_cost_minor: 170000}
+`
+	for _, tc := range []struct {
+		name, method, opening string
+		cost                  int64
+	}{
+		{"revalued", "", revalued, 30000 + 36000},
+		{"lots under moving average", "method: moving-average, ", fifoOpening, 96000},
+		{"pool under fifo", "method: fifo, ", pool, 90666},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := Build(rolledOverInput(t, "inventory: {params: {"+tc.method+"gain_account: Income:Gain}}\n", tc.opening), Selection{Mode: accounting.Comparison})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := r.Inventory["Assets:Investments"]["FUND-A"].Disposals[0].Cost; got != tc.cost {
+				t.Fatalf("cost %d, want %d", got, tc.cost)
+			}
+			if !accounting.TrialBalanceReport(r.Journals, nil, r.Horizon, r.Mode).Balanced {
+				t.Fatal("the comparison does not balance")
+			}
+		})
+	}
+}
+
+// Two opening journals may carry one holding when opening_inventory accounts
+// for both.
+func TestOpeningJournalsAddUp(t *testing.T) {
 	in := rolledOverInput(t, gainPolicy, fifoOpening)
 	d, err := book.ParseDocument("journals/2026-01/0001-more.md", []byte(fmt.Sprintf(`---
 schema_version: 1
@@ -186,7 +215,13 @@ lines:
 		t.Fatal(err)
 	}
 	in.Journals = append(in.Journals, d)
-	if _, err := Build(in, Selection{Mode: accounting.Comparison}); err == nil || !strings.Contains(err.Error(), "also carried in") {
-		t.Fatalf("second opening journal: %v", err)
+	if _, err := Build(in, Selection{Mode: accounting.Comparison}); err == nil || !strings.Contains(err.Error(), "quantity differs") {
+		t.Fatalf("a second opening journal opening_inventory leaves out: %v", err)
+	}
+	both := strings.NewReplacer("quantity: 15", "quantity: 16", "170000", "171000", "quantity: 10, cost_minor: 120000", "quantity: 11, cost_minor: 121000").Replace(fifoOpening)
+	in.Config = rolledOverInput(t, gainPolicy, both).Config
+	r, err := Build(in, Selection{Mode: accounting.Comparison})
+	if err != nil || r.Inventory["Assets:Investments"]["FUND-A"].State.Lots[0].Quantity != 8 {
+		t.Fatalf("both openings: %+v %v", r.Inventory, err)
 	}
 }

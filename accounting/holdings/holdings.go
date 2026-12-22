@@ -6,13 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/inventory"
+	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
 )
@@ -117,13 +117,6 @@ type Statement struct {
 	Openings     []book.InventoryOpening
 }
 
-func safeAdd(a, b int64) (int64, error) {
-	if b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b {
-		return 0, fmt.Errorf("accounting amount overflow")
-	}
-	return a + b, nil
-}
-
 func power(scale int) (int64, error) {
 	if scale < 0 || scale > 8 {
 		return 0, fmt.Errorf("unsupported amount/unit precision %d", scale)
@@ -149,6 +142,9 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 	}
 	byUnit := map[string][]inventory.Movement{}
 	openings := map[string][]inventory.Holding{}
+	// A revalued holding carries another amount than it cost, so its unit's
+	// remaining acquisition cost is followed separately.
+	acquired, revalued := map[string][]inventory.Holding{}, map[string]bool{}
 	seenOpen := map[string]bool{}
 	for _, o := range cfg.OpeningInventory {
 		if !p.Matches(book.JournalLine{Account: o.Account, Unit: o.Unit}) {
@@ -157,9 +153,6 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 		key := o.Account + "\x00" + o.Unit
 		if seenOpen[key] || o.AcquisitionCostMinor == nil || o.CarryingValueMinor == nil {
 			return out, fmt.Errorf("missing or duplicate documented inventory opening %s/%s", o.Account, o.Unit)
-		}
-		if *o.AcquisitionCostMinor != *o.CarryingValueMinor {
-			return out, fmt.Errorf("%s/%s: revalued carrying openings require a separate supported treatment", o.Account, o.Unit)
 		}
 		seenOpen[key] = true
 		basis := o.AllocationCostMinor
@@ -172,18 +165,13 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 			return out, fmt.Errorf("opening allocation policy differs from %s: %s/%s was calculated by %s, which is not a release of this policy retained in this Book", p.ID, o.Account, o.Unit, o.AllocationPolicy)
 		}
 		openings[o.Unit] = append(openings[o.Unit], inventory.Holding{Account: o.Account, Quantity: o.Quantity, Basis: *basis, Carrying: *o.CarryingValueMinor})
+		acquired[o.Unit] = append(acquired[o.Unit], inventory.Holding{Account: o.Account, Quantity: o.Quantity, Basis: *o.AcquisitionCostMinor, Carrying: *o.CarryingValueMinor})
+		revalued[o.Unit] = revalued[o.Unit] || *o.AcquisitionCostMinor != *o.CarryingValueMinor
 	}
-	ordered := append([]book.Journal(nil), journals...)
-	sort.Slice(ordered, func(i, j int) bool {
-		if !ordered[i].Date.Equal(ordered[j].Date.Time) {
-			return ordered[i].Date.Before(ordered[j].Date.Time)
-		}
-		return ordered[i].FilePath < ordered[j].FilePath
-	})
+	ordered := positions.Ordered(journals)
 	byPath := map[string]book.Journal{}
 	var inputs []book.Journal
 	sequence := 0
-	openingLines := map[string]inventory.Holding{}
 	for _, j := range ordered {
 		if j.Status != book.StatusPosted || j.Date.After(to) {
 			continue
@@ -208,22 +196,9 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 			}
 			relevant = true
 			if j.HasTag(book.TagOpeningBalance) {
-				key := l.Account + "\x00" + l.Unit
-				if !seenOpen[key] {
+				if !seenOpen[l.Account+"\x00"+l.Unit] {
 					return out, fmt.Errorf("%s: opening holding has no documented basis", j.FilePath)
 				}
-				h := openingLines[key]
-				if l.Side != book.SideDebit {
-					return out, fmt.Errorf("opening holding must be a debit")
-				}
-				var err error
-				if h.Quantity, err = safeAdd(h.Quantity, l.Quantity); err != nil {
-					return out, err
-				}
-				if h.Carrying, err = safeAdd(h.Carrying, l.Debit); err != nil {
-					return out, err
-				}
-				openingLines[key] = h
 				continue
 			}
 			_, ok := cfg.UnitTable().Lookup(l.Unit)
@@ -231,7 +206,7 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 				return out, fmt.Errorf("%s: unsupported inventory unit precision", j.FilePath)
 			}
 			sequence++
-			m := inventory.Movement{Source: fmt.Sprintf("%s#line/%d", j.FilePath, i), Account: l.Account, Date: j.Date.Time, Sequence: sequence, Acquire: l.Side == book.SideDebit, Quantity: l.Quantity, Amount: l.Credit}
+			m := inventory.Movement{Source: positions.Source(j.FilePath, i), Account: l.Account, Date: j.Date.Time, Sequence: sequence, Acquire: positions.Acquires(l), Quantity: l.Quantity, Amount: l.Credit}
 			if m.Acquire {
 				m.Amount = l.Debit
 			}
@@ -254,13 +229,27 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 			inputs = append(inputs, j)
 		}
 	}
+	carried, err := positions.CarriedIn(cfg, inputs, func(k positions.Key) bool {
+		return p.Matches(book.JournalLine{Account: k.Account, Unit: k.Unit})
+	})
+	if err != nil {
+		return out, err
+	}
 	for unit, rows := range openings {
 		for _, h := range rows {
-			if line, found := openingLines[h.Account+"\x00"+unit]; found && (line.Quantity != h.Quantity || line.Carrying != h.Carrying) {
+			if line, found := carried[positions.Key{Account: h.Account, Unit: unit}]; found && (line.Quantity != h.Quantity || line.Amount != h.Carrying) {
 				return out, fmt.Errorf("%s/%s: opening journal and documented basis disagree", h.Account, unit)
 			}
 		}
 	}
+	// Saved results record this hash, so its inputs keep the order they were
+	// first hashed in: date, then file name, openings included.
+	sort.SliceStable(inputs, func(i, j int) bool {
+		if !inputs[i].Date.Equal(inputs[j].Date.Time) {
+			return inputs[i].Date.Before(inputs[j].Date.Time)
+		}
+		return inputs[i].FilePath < inputs[j].FilePath
+	})
 	// Typed inputs include valuation facts and attachment references. Original
 	// statements remain ordinary Book attachments.
 	hashInput, err := jsonx.Marshal(struct {
@@ -292,9 +281,22 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 		if err != nil {
 			return out, fmt.Errorf("%s/%s: %w", p.ID, unit, err)
 		}
+		costs := map[string]int64{}
+		if revalued[unit] {
+			a, err := inventory.ReplayBasis(byUnit[unit], acquired[unit], inventory.BasisPolicy{Method: string(inventory.MovingAverage), UnitQuantity: quantum})
+			if err != nil {
+				return out, fmt.Errorf("%s/%s: %w", p.ID, unit, err)
+			}
+			for _, h := range a.Holdings {
+				costs[h.Account] = h.Basis
+			}
+		}
 		for _, h := range r.Holdings {
 			out.Positions = append(out.Positions, Position{Holding: h, Unit: unit})
 			cost, carrying, basis := h.Carrying, h.Carrying, h.Basis
+			if revalued[unit] {
+				cost = costs[h.Account]
+			}
 			out.Openings = append(out.Openings, book.InventoryOpening{Account: h.Account, Unit: unit, Method: "moving-average", Quantity: h.Quantity, AcquisitionCostMinor: &cost, CarryingValueMinor: &carrying, AllocationCostMinor: &basis, AllocationPolicy: p.Label()})
 		}
 		for _, d := range r.Disposals {
@@ -308,10 +310,10 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 				row = &Disposal{Path: path, Date: j.Date.Format("2006-01-02")}
 				disposed[path] = row
 			}
-			if row.Cost, err = safeAdd(row.Cost, d.Cost); err != nil {
+			if row.Cost, err = positions.Add(row.Cost, d.Cost); err != nil {
 				return out, err
 			}
-			if row.RecordedCost, err = safeAdd(row.RecordedCost, d.RecordedCost); err != nil {
+			if row.RecordedCost, err = positions.Add(row.RecordedCost, d.RecordedCost); err != nil {
 				return out, err
 			}
 		}

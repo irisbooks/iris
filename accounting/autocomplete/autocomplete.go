@@ -11,7 +11,7 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/accounting/inventory"
-	"github.com/irisbooks/iris/analytics"
+	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
 )
 
@@ -183,61 +183,25 @@ func balance(j book.Journal) (book.Journal, []int, error) {
 func completeInventory(in Input, params map[string]any) (Result, error) {
 	out := Result{Journal: in.Journal}
 	out.Journal.Lines = append([]book.JournalLine(nil), in.Journal.Lines...)
-	for key := range params {
-		if key != "method" && key != "gain_account" && key != "accounts" && key != "commodity" {
-			return out, fmt.Errorf("unknown inventory parameter %q", key)
-		}
+	settings, err := positions.ParseParams(params)
+	if err != nil {
+		return out, err
 	}
-	for _, key := range []string{"method", "gain_account", "commodity"} {
-		if v := params[key]; v != nil {
-			if _, ok := v.(string); !ok {
-				return out, fmt.Errorf("inventory %s must be a string", key)
-			}
-		}
-	}
-	gain, _ := params["gain_account"].(string)
-	commodity, _ := params["commodity"].(string)
+	gain := settings.GainAccount
 	types := map[string]book.AccountType{}
 	for _, a := range in.Chart.Accounts {
 		types[a.Path] = a.Type
 	}
-	accounts, _ := params["accounts"].(map[string]any)
-	if params["accounts"] != nil && accounts == nil {
-		return out, fmt.Errorf("inventory accounts must be a mapping")
-	}
-	exact, _ := accounts["exact"].([]any)
-	for key, value := range accounts {
-		if key != "exact" || value != nil && exact == nil {
-			return out, fmt.Errorf("inventory accounts supports an exact list of account references")
-		}
-	}
-	for _, account := range exact {
-		if s, ok := account.(string); !ok || s == "" {
-			return out, fmt.Errorf("inventory exact accounts must be nonempty strings")
-		}
-	}
 	selected := func(l book.JournalLine) bool {
-		if l.Unit == "" || commodity != "" && l.Unit != commodity {
-			return false
-		}
-		if len(exact) == 0 {
-			return accounting.Classify(l.Account, types) == book.AccountAsset
-		}
-		for _, a := range exact {
-			if a == l.Account {
-				return true
-			}
-		}
-		return false
+		return settings.Covers(positions.Key{Account: l.Account, Unit: l.Unit}) && (len(settings.Accounts) > 0 || accounting.Classify(l.Account, types) == book.AccountAsset)
 	}
-	type key struct{ account, unit string }
-	wanted := map[key]bool{}
+	wanted := map[positions.Key]bool{}
 	for _, l := range in.Journal.Lines {
 		if selected(l) {
 			if l.Account == gain {
 				return out, fmt.Errorf("inventory and gain accounts must differ")
 			}
-			wanted[key{l.Account, l.Unit}] = true
+			wanted[positions.Key{Account: l.Account, Unit: l.Unit}] = true
 		}
 		if l.Debit == 0 && l.Credit == 0 && !selected(l) && (gain == "" || l.Account != gain || l.Unit != "") {
 			return out, fmt.Errorf("settlement and fee amounts must be recorded; only inventory cost and the configured gain amount can be completed")
@@ -246,76 +210,25 @@ func completeInventory(in Input, params map[string]any) (Result, error) {
 	if len(wanted) == 0 {
 		return out, fmt.Errorf("no inventory holdings match the completion policy")
 	}
-	cfg := in.Config
-	if cfg.BookID == "" {
-		cfg.BookID = "autocomplete"
-	}
-	cfg.Extra = map[string]any{"inventory": map[string]any{"params": params}}
-	cfg.OpeningInventory = nil
-	for _, o := range in.Config.OpeningInventory {
-		if wanted[key{o.Account, o.Unit}] {
-			cfg.OpeningInventory = append(cfg.OpeningInventory, o)
-		}
-	}
-	var history []book.Journal
-	for _, j := range in.Journals {
-		if j.Status != book.StatusPosted || j.FilePath == in.Journal.FilePath || j.Date.After(in.Journal.Date.Time) || j.Date.Equal(in.Journal.Date.Time) && j.FilePath > in.Journal.FilePath && !j.HasTag(book.TagOpeningBalance) {
-			continue
-		}
-		lines := []book.JournalLine{}
-		for i, l := range j.Lines {
-			if !wanted[key{l.Account, l.Unit}] {
-				continue
-			}
-			if l.Lot == "" && l.Debit > 0 {
-				l.Lot = fmt.Sprintf("%d/%s/%d", cfg.FiscalYear, j.FilePath, i)
-			}
-			lines = append(lines, l)
-		}
-		if len(lines) > 0 {
-			j.Lines = lines
-			history = append(history, j)
-		}
-	}
-	data, err := analytics.Compile(analytics.Input{Books: []analytics.Book{{Config: cfg, Chart: in.Chart, Journals: history}}, Currency: cfg.Currency, Scale: cfg.Scale, GeneratedAt: in.Journal.Date.Time})
+	covers := func(k positions.Key) bool { return wanted[k] }
+	held, next, err := positions.Replay(in.Config, settings, positions.Preceding(in.Journals, in.Journal), covers)
 	if err != nil {
 		return out, err
 	}
-	states, methods := map[key]inventory.State{}, map[key]inventory.Method{}
-	for _, o := range data.Openings[cfg.BookID] {
-		k := key{o.Account, o.Unit}
-		if o.AcquisitionCostMinor == nil {
-			return out, fmt.Errorf("%s/%s: opening acquisition basis is unavailable", o.Account, o.Unit)
+	states := map[positions.Key]inventory.State{}
+	for _, k := range positions.SortedKeys(held) {
+		if !held[k].Known {
+			return out, fmt.Errorf("%s/%s: opening acquisition basis is unavailable", k.Account, k.Unit)
 		}
-		methods[k] = inventory.Method(o.Method)
-		state := inventory.State{}
-		if methods[k] == inventory.MovingAverage {
-			state.Pool = &inventory.Pool{Quantity: o.Quantity, Cost: *o.AcquisitionCostMinor}
-		} else {
-			for i, l := range o.Lots {
-				state.Lots = append(state.Lots, inventory.Lot{ID: l.ID, AcquiredAt: l.Date.Time, Sequence: i, Quantity: l.Quantity, Cost: l.CostMinor})
-			}
-		}
-		states[k] = state
+		states[k] = held[k].Result.State
 	}
 	for i, l := range out.Journal.Lines {
-		k := key{l.Account, l.Unit}
+		k := positions.Key{Account: l.Account, Unit: l.Unit}
 		if !wanted[k] {
 			continue
 		}
-		method := methods[k]
-		if method == "" {
-			value, _ := params["method"].(string)
-			if value == "" {
-				for _, o := range cfg.OpeningInventory {
-					if o.Account == k.account && o.Unit == k.unit {
-						value = o.Method
-					}
-				}
-			}
-			method = inventory.EffectiveMethod(inventory.Method(value))
-		}
-		trade := inventory.Trade{Source: fmt.Sprintf("%d/%s/%d", cfg.FiscalYear, in.Journal.FilePath, i), Date: in.Journal.Date.Time, Sequence: i, Quantity: l.Quantity, Buy: l.Side == book.SideDebit, Amount: l.Debit, Lot: l.Lot}
+		method := settings.MethodFor(in.Config, k)
+		trade := positions.Trade(in.Config.FiscalYear, in.Journal, i, l, method, next+i)
 		if trade.Buy && trade.Amount == 0 {
 			return out, fmt.Errorf("lines[%d]: acquisition amount must be recorded", i)
 		}
@@ -324,15 +237,12 @@ func completeInventory(in Input, params map[string]any) (Result, error) {
 			if l.Side != book.SideCredit {
 				return out, fmt.Errorf("lines[%d]: inventory direction must be explicit", i)
 			}
-			if method == inventory.Specific {
-				trade.Specific = []inventory.Portion{{Lot: l.Lot, Quantity: l.Quantity}}
-			}
 		}
 		r, err := inventory.Replay([]inventory.Trade{trade}, states[k], method)
 		if err != nil {
 			return out, err
 		}
-		states[k], methods[k] = r.State, r.Method
+		states[k] = r.State
 		if trade.Buy {
 			continue
 		}

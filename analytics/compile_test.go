@@ -322,12 +322,12 @@ func TestCompileRefusesContradictoryAcquisitionOpening(t *testing.T) {
 	wrong := int64(1200000)
 	in.Books[0].Config.OpeningInventory[0].AcquisitionCostMinor = &wrong
 
-	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not reconcile") {
+	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not add up") {
 		t.Fatalf("%v", err)
 	}
 	in.Books = []Book{in.Books[0]}
 	in.Books[0].Config.OpeningInventory[0].Lots[0].Quantity = 99
-	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not reconcile") {
+	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not add up") {
 		t.Fatalf("%v", err)
 	}
 }

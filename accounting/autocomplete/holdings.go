@@ -5,6 +5,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/accounting/inventory"
+	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
 )
 
@@ -25,20 +26,14 @@ func completePolicyInventory(in Input, params map[string]any) (Result, error) {
 	}
 	p := *in.InventoryPolicy
 	start, _ := book.FiscalYearRange(in.Config.FiscalYear, in.Config.FiscalStartMonth)
-	var history []book.Journal
-	for _, j := range in.Journals {
-		if j.Status != book.StatusPosted || j.FilePath == in.Journal.FilePath || j.Date.After(in.Journal.Date.Time) || j.Date.Equal(in.Journal.Date.Time) && j.FilePath > in.Journal.FilePath {
-			continue
-		}
-		history = append(history, j)
-	}
+	history := positions.Preceding(in.Journals, in.Journal)
 	prior, err := holdings.Calculate(in.Config, history, p, start, in.Journal.Date.Time)
 	if err != nil {
 		return out, err
 	}
-	positions := map[string]holdings.Position{}
+	held := map[string]holdings.Position{}
 	for _, h := range prior.Positions {
-		positions[h.Account+"\x00"+h.Unit] = h
+		held[h.Account+"\x00"+h.Unit] = h
 	}
 	matched := false
 	transferAmounts := map[string]int64{}
@@ -47,7 +42,7 @@ func completePolicyInventory(in Input, params map[string]any) (Result, error) {
 			continue
 		}
 		matched = true
-		h := positions[line.Account+"\x00"+line.Unit]
+		h := held[line.Account+"\x00"+line.Unit]
 		if line.Quantity <= 0 || line.Quantity > h.Quantity {
 			return out, fmt.Errorf("lines[%d]: insufficient custody quantity", i)
 		}
@@ -64,7 +59,7 @@ func completePolicyInventory(in Input, params map[string]any) (Result, error) {
 		out.Journal.Lines[i].Credit = cost
 		h.Quantity -= line.Quantity
 		h.Carrying -= cost
-		positions[line.Account+"\x00"+line.Unit] = h
+		held[line.Account+"\x00"+line.Unit] = h
 		if raw, ok := line.Extra["inventory"].(map[string]any); ok {
 			if id, ok := raw["transfer"].(string); ok {
 				transferAmounts[id] = cost
