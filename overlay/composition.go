@@ -20,8 +20,10 @@ func (o *Overlay) Members() []*Overlay {
 }
 
 // Supports reports whether version satisfies a requires_overlays entry. The
-// lowest listed version is the minimum: a later release of a package never
-// changes a result an earlier release produced, so it satisfies too.
+// lowest listed version is the minimum, and a later release satisfies too:
+// it keeps the results an earlier release produced. That is the overlays
+// repository's release rule, which its CI checks and iris relies on without
+// checking (TESTING.md, I12).
 func Supports(required []string, version string) bool {
 	return len(required) != 0 && version != "" && CompareVersions(version, minimumVersion(required)) >= 0
 }

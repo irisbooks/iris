@@ -95,9 +95,16 @@ What must hold for every book. Tests cite the ID.
 | I9 | Inventory and lots conserve quantity and cost basis: what a sale doesn't take stays held, to the minor unit, and replaying a book's holdings keeps every entry balanced. Only a basis rounded to a unit cost moves, and only within that rounding | Properties (`FuzzReplayConserves`, `FuzzReplayBasisConserves`, `FuzzMulDiv`, `FuzzInventoryComparisonConserves`) |
 | I10 | No bytes make a book file reader panic: journals, documents, `book.yaml` and the other config files, assets, filings, amounts. No reader reads a value other than the one written: an amount written as a list or a mapping, or a fraction in a whole-number field, is refused | Fuzz targets (`FuzzReadJournal`, `FuzzReadBookFiles`, `FuzzAmountText`), properties (`FuzzAmountShape`, `FuzzWholeNumbers`) |
 | I11 | The oss and online editions give the same output for the same book | The goldens, which the maintainers run in both editions |
-| I12 | A package release never changes a result an earlier release produced | Package goldens |
+| I12 | A package version gives the results it was released with on every later iris | Package goldens (`overlay.TestGolden` runs each carried version's own cases on this engine) |
 | I13 | The cash-flow statement's sections sum to the change in cash over the period | Properties (`FuzzStatementsReconcile`) |
 
 "Goldens" in the table means the goldens pin figures on particular books where
 the invariant shows. "Properties" means a fuzz target checks it on every
 generated book.
+
+I12 is about iris, not about packages: no change here may change what a
+released version computes. That a later release of a package keeps the
+results an earlier one produced, unless its `fixes` declare the correction,
+is the overlays repository's release rule, which its CI holds each release
+to (`check-continuity.py`). This repository relies on that rule
+(`overlay.Supports`, carried openings) and doesn't check it.

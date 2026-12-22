@@ -115,8 +115,9 @@ func decodeInventoryPolicy(id string, provider *Overlay, params map[string]any, 
 }
 
 // continuedOpenings lists the Book's opening labels that another release of
-// the provider wrote for this policy. Releases add behavior and never change
-// an earlier result, so that carried state continues under the current pin.
+// the provider wrote for this policy. Releases keep an earlier release's
+// results (the overlays repository's release rule; see continuity.go), so
+// that carried state continues under the current pin.
 // The label must name a release the Book retains that declares this policy:
 // an invented or discarded version is still refused.
 func continuedOpenings(cfg book.Config, provider *Overlay, id string, src Source) []string {

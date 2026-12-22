@@ -9,8 +9,10 @@ import (
 	"github.com/irisbooks/iris/book"
 )
 
-// Package releases add behavior and never change a result an earlier release
-// produced. Exact pins therefore matter only for replaying a saved result;
+// Package releases add behavior and keep the results an earlier release
+// produced: the overlays repository's release rule, which its CI checks and
+// iris relies on without checking (TESTING.md, I12). Exact pins therefore
+// matter only for replaying a saved result;
 // carried state and dependencies follow the package ID. A release that does
 // correct an earlier result declares it in `fixes`, and these checks point the
 // Book at every result it holds from a corrected release.
