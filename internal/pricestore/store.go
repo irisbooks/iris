@@ -73,7 +73,11 @@ type Conflict struct {
 const FolderDir = ".irisbooks"
 
 // Store paths point at the yearly directory, with the legacy file alongside it.
-type Store struct{ path, legacy string }
+type Store struct {
+	path, legacy string
+	// folder is the parent folder whose store this is, "" for the user's own.
+	folder string
+}
 
 func Open() (*Store, error) {
 	dir, err := userconfig.Dir()
@@ -93,7 +97,50 @@ func (s *Store) Path() string { return s.path }
 // OpenFolder is a parent folder's own price log. It travels with the folder and
 // never syncs: the server's price table is per user.
 func OpenFolder(parent string) *Store {
-	return OpenAt(filepath.Join(parent, FolderDir, "prices"))
+	s := OpenAt(filepath.Join(parent, FolderDir, "prices"))
+	s.folder = parent
+	return s
+}
+
+// checkFolder refuses a link anywhere in a parent folder's store. The folder
+// may be shared, and whoever put a link there would choose which file iris
+// writes, or copies into the folder: the user's own price log, say. The
+// user's own store may be linked as they like.
+func (s *Store) checkFolder() error {
+	if s.folder == "" {
+		return nil
+	}
+	check := func(path string, dir bool) error {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if dir && !info.IsDir() {
+			return fmt.Errorf("%s must be a real folder, not a link or a file", path)
+		}
+		if !dir && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s must be a regular file, not a link", path)
+		}
+		return nil
+	}
+	for _, dir := range []string{filepath.Join(s.folder, FolderDir), s.path} {
+		if err := check(dir, true); err != nil {
+			return err
+		}
+	}
+	files, err := s.Files()
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := check(file, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Exists says whether the log has been started.
@@ -125,6 +172,9 @@ func Layer(folder, user []Observation) []Observation {
 // shouldn't change because someone looked at it. fn gets the events of each
 // year (or of one, when year isn't 0) in turn, oldest year first.
 func (s *Store) reading(year int, fn func(log []Observation)) error {
+	if err := s.checkFolder(); err != nil {
+		return err
+	}
 	run := func() error {
 		if _, err := os.Stat(s.path); errors.Is(err, os.ErrNotExist) {
 			// Not split into years yet, which the next write does.
@@ -172,6 +222,9 @@ func (s *Store) readLegacy(year int, fn func(log []Observation)) error {
 
 // locked runs fn as the only one using the log.
 func (s *Store) locked(fn func() error) error {
+	if err := s.checkFolder(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
 		return err
 	}

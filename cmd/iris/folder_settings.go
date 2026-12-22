@@ -107,10 +107,8 @@ func setFolderSetting(parent, key, value string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return book.WriteFileAtomic(path, next.Bytes())
+	// The folder may be shared, so no link in it is followed, as in a book.
+	return book.WriteRecord(parent, pricestore.FolderDir+"/"+folderSettingsFile, next.Bytes())
 }
 
 // priceScope is who a price command answers for: a parent folder, or the user.
