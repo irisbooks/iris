@@ -14,9 +14,9 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/asset"
 	"github.com/irisbooks/iris/accounting/inventory"
+	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/validate"
-	"gopkg.in/yaml.v3"
 )
 
 type Inputs struct {
@@ -43,17 +43,6 @@ type Result struct {
 	// correction from recorded to selected cost, not execution proceeds gain.
 	Inventory    map[string]map[string]inventory.Result
 	Depreciation map[string]int64
-}
-type policy struct {
-	Recipe string `yaml:"recipe"`
-	Params struct {
-		Method   inventory.Method `yaml:"method"`
-		Accounts struct {
-			Exact []string `yaml:"exact"`
-		} `yaml:"accounts"`
-		Commodity   string `yaml:"commodity"`
-		GainAccount string `yaml:"gain_account"`
-	} `yaml:"params"`
 }
 
 // Build validates every declared effective view, even when another is selected.
@@ -152,11 +141,11 @@ func buildView(in Inputs, set book.ViewSet, names []string, selection Selection,
 		return Result{}, fmt.Errorf("calculation horizon must be inside the book's fiscal year")
 	}
 	out := Result{Views: append([]string(nil), names...), ViewConflicts: selection.ViewConflicts, Mode: selection.Mode, Config: cfg, Horizon: horizon, Journals: []book.Journal{}, Depreciation: map[string]int64{}}
-	p, err := inventoryPolicy(cfg)
+	settings, declared, err := positions.ReadSettings(cfg)
 	if err != nil {
 		return Result{}, err
 	}
-	if p != nil && selection.Mode == accounting.Approved {
+	if declared && selection.Mode == accounting.Approved {
 		return Result{}, fmt.Errorf("calculated inventory has comparison figures only; use comparison mode")
 	}
 
@@ -217,12 +206,9 @@ func buildView(in Inputs, set book.ViewSet, names []string, selection Selection,
 		out.Journals = append(out.Journals, j)
 	}
 	if selection.Mode == accounting.Comparison {
-		if p == nil {
-			p = &policy{}
-		}
 		// An omitted selector covers the asset accounts that actually carry
 		// commodities. Explicit selectors retain their narrower scope.
-		if len(p.Params.Accounts.Exact) == 0 {
+		if len(settings.Accounts) == 0 {
 			types := map[string]book.AccountType{}
 			if in.Chart != nil {
 				for _, a := range in.Chart.Accounts {
@@ -238,15 +224,19 @@ func buildView(in Inputs, set book.ViewSet, names []string, selection Selection,
 				}
 			}
 			for account := range accounts {
-				if account == p.Params.GainAccount {
+				if account == settings.GainAccount {
 					return Result{}, fmt.Errorf("inventory accounts must differ from gain_account")
 				}
-				p.Params.Accounts.Exact = append(p.Params.Accounts.Exact, account)
+				settings.Accounts = append(settings.Accounts, account)
 			}
-			sort.Strings(p.Params.Accounts.Exact)
+			sort.Strings(settings.Accounts)
 		}
-		if err := calculateInventory(&out, *p, sources); err != nil {
-			return Result{}, err
+		out.Inventory = map[string]map[string]inventory.Result{}
+		// Settings without accounts would cover every account, not none.
+		if len(settings.Accounts) > 0 {
+			if err := calculateInventory(&out, settings, sources); err != nil {
+				return Result{}, err
+			}
 		}
 	}
 	if selection.Mode == accounting.Comparison {
@@ -295,77 +285,10 @@ func sameUnitPrecision(a, b book.Units) bool {
 	return true
 }
 
-func inventoryPolicy(cfg book.Config) (*policy, error) {
-	raw, ok := cfg.Extra["inventory"]
-	if !ok {
-		return nil, nil
-	}
-	data, err := yaml.Marshal(raw)
-	if err != nil {
-		return nil, err
-	}
-	var p policy
-	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&p); err != nil {
-		return nil, fmt.Errorf("inventory: %w", err)
-	}
-	if p.Recipe != "" {
-		return nil, fmt.Errorf("inventory recipes require the pending typed overlay result contract")
-	}
-	for _, account := range p.Params.Accounts.Exact {
-		if account == "" || account == p.Params.GainAccount {
-			return nil, fmt.Errorf("inventory accounts must be nonempty and differ from gain_account")
-		}
-	}
-	// An omitted method stays empty: each position then keeps the method its
-	// opening_inventory was carried forward under, then falls back to FIFO.
-	if m := inventory.EffectiveMethod(p.Params.Method); m != inventory.FIFO && m != inventory.Specific && m != inventory.MovingAverage {
-		return nil, fmt.Errorf("unsupported inventory method %q", p.Params.Method)
-	}
-	if _, ok := cfg.UnitTable().Lookup(p.Params.Commodity); p.Params.Commodity != "" && !ok {
-		return nil, fmt.Errorf("inventory commodity %q is undeclared", p.Params.Commodity)
-	}
-	return &p, nil
-}
-
-type position struct{ account, unit string }
-
-// method mirrors analytics: an explicit policy method wins, then the method
-// recorded on the position's opening inventory, then FIFO.
-func (p policy) method(cfg book.Config, k position) inventory.Method {
-	if p.Params.Method != "" {
-		return p.Params.Method
-	}
-	for _, o := range cfg.OpeningInventory {
-		if o.Account == k.account && o.Unit == k.unit {
-			return inventory.EffectiveMethod(inventory.Method(o.Method))
-		}
-	}
-	return inventory.FIFO
-}
-
-func (p policy) matches(l book.JournalLine) bool {
-	if l.Unit == "" || p.Params.Commodity != "" && l.Unit != p.Params.Commodity {
-		return false
-	}
-	for _, account := range p.Params.Accounts.Exact {
-		if l.Account == account {
-			return true
-		}
-	}
-	return false
-}
-
-// Source line references are local to this input revision, never authored IDs.
-func tradeSource(path string, line int) string {
-	return fmt.Sprintf("%s#line/%09d", path, line)
-}
-
 // Preserve movements and acquisition amounts while allowing a view to split
 // disposal allocations or change their carrying costs. All other monetary
 // lines except the configured gain account must retain their amounts.
-func reconcileInventorySource(source, effective book.Journal, p policy) error {
+func reconcileInventorySource(source, effective book.Journal, settings positions.Settings) error {
 	type key struct {
 		account, unit string
 		side          book.Side
@@ -374,13 +297,13 @@ func reconcileInventorySource(source, effective book.Journal, p policy) error {
 	observed := func(j book.Journal) (map[key]totals, error) {
 		out := map[key]totals{}
 		for _, l := range j.Lines {
-			if l.Account == p.Params.GainAccount && l.Unit == "" {
+			if l.Account == settings.GainAccount && l.Unit == "" {
 				continue
 			}
 			k := key{l.Account, l.Unit, l.Side}
 			v := out[k]
 			amount := l.Debit + l.Credit
-			if p.matches(l) && l.Side == book.SideCredit {
+			if settings.Covers(positions.Key{Account: l.Account, Unit: l.Unit}) && l.Side == book.SideCredit {
 				amount = 0 // Disposal carrying amounts are calculation outputs.
 			}
 			var err error
@@ -408,17 +331,13 @@ func reconcileInventorySource(source, effective book.Journal, p policy) error {
 	return nil
 }
 
-func calculateInventory(out *Result, p policy, sources map[string]book.Journal) error {
-	trades := map[position][]inventory.Trade{}
-	// Holdings an opening-balance journal carries in are opening state, not
-	// purchases; their lots come from opening_inventory.
-	carried := map[position]book.JournalLine{}
-	carriedBy := map[position]book.Journal{}
+func calculateInventory(out *Result, settings positions.Settings, sources map[string]book.Journal) error {
+	var selected []book.Journal
 	for _, j := range out.Journals {
 		source := sources[j.FilePath]
 		owned := false
 		for _, l := range append(append([]book.JournalLine(nil), source.Lines...), j.Lines...) {
-			owned = owned || p.matches(l)
+			owned = owned || settings.Covers(positions.Key{Account: l.Account, Unit: l.Unit})
 		}
 		if !owned {
 			continue
@@ -432,85 +351,28 @@ func calculateInventory(out *Result, p policy, sources map[string]book.Journal) 
 		if errs := accounting.ValidateJournal(j, nil); len(errs) > 0 {
 			return errs[0]
 		}
-		if err := reconcileInventorySource(source, j, p); err != nil {
+		if err := reconcileInventorySource(source, j, settings); err != nil {
 			return err
 		}
-		opening := source.HasTag(book.TagOpeningBalance)
-		for i, l := range source.Lines {
-			if !p.matches(l) {
-				continue
-			}
-			k := position{l.Account, l.Unit}
-			if opening {
-				if l.Side != book.SideDebit {
-					return fmt.Errorf("%s: an opening credit of %s in %s is not supported; inventory openings are holdings", j.FilePath, l.Unit, l.Account)
-				}
-				if by, ok := carriedBy[k]; ok && by.FilePath != j.FilePath {
-					return fmt.Errorf("%s: %s in %s is also carried in by %s; keep one opening-balance journal per holding", j.FilePath, l.Unit, l.Account, by.FilePath)
-				}
-				c := carried[k]
-				var err error
-				if c.Quantity, err = addAmount(c.Quantity, l.Quantity); err != nil {
-					return err
-				}
-				if c.Debit, err = addAmount(c.Debit, l.Debit); err != nil {
-					return err
-				}
-				carried[k], carriedBy[k] = c, source
-				continue
-			}
-			t := inventory.Trade{Source: tradeSource(j.FilePath, i), Date: source.Date.Time, Buy: l.Side == book.SideDebit, Quantity: l.Quantity}
-			if t.Buy {
-				t.Amount, t.Lot = l.Debit, l.Lot
-				if t.Lot == "" {
-					t.Lot = t.Source
-				}
-			} else {
-				// The reference amount is the recorded carrying cost. Replay's
-				// difference from calculated cost is a gain correction, not
-				// an independently known realized gain for this execution.
-				t.Amount = l.Credit
-				if p.method(out.Config, k) == inventory.Specific && l.Lot != "" {
-					t.Specific = []inventory.Portion{{Lot: l.Lot, Quantity: l.Quantity}}
-				}
-			}
-			trades[k] = append(trades[k], t)
-		}
+		selected = append(selected, source)
 	}
-	keys := make([]position, 0, len(carried))
-	for k := range carried {
-		keys = append(keys, k)
+	held, _, err := positions.Replay(out.Config, settings, selected, settings.Covers)
+	if err != nil {
+		return err
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].account != keys[j].account {
-			return keys[i].account < keys[j].account
-		}
-		return keys[i].unit < keys[j].unit
-	})
-	openings := map[position]inventory.State{}
-	for _, k := range keys {
-		c := carried[k]
-		state, err := openingState(out.Config, k, c, carriedBy[k], p.method(out.Config, k))
-		if err != nil {
-			return err
-		}
-		openings[k] = state
-		if _, ok := trades[k]; !ok {
-			trades[k] = nil
-		}
-	}
-	out.Inventory = map[string]map[string]inventory.Result{}
 	allocations := map[string]inventory.Disposal{}
-	for k, events := range trades {
-		r, err := inventory.Replay(events, openings[k], p.method(out.Config, k))
-		if err != nil {
-			return err
+	for _, k := range positions.SortedKeys(held) {
+		p := held[k]
+		if p.Opening != nil && !p.Opening.Known {
+			return fmt.Errorf("opening %s in %s has no acquisition cost; add its opening_inventory entry in config/book.yaml with the cost and remaining lots to calculate disposals (iris yearend writes it; in a book you start with existing holdings, add it yourself)", k.Unit, k.Account)
 		}
-		if out.Inventory[k.account] == nil {
-			out.Inventory[k.account] = map[string]inventory.Result{}
+		if out.Inventory[k.Account] == nil {
+			out.Inventory[k.Account] = map[string]inventory.Result{}
 		}
-		out.Inventory[k.account][k.unit] = r
-		for _, d := range r.Disposals {
+		out.Inventory[k.Account][k.Unit] = p.Result
+		// The reference amount is the recorded carrying cost, so a
+		// disposal's gain is a correction, not a realized gain.
+		for _, d := range p.Result.Disposals {
 			allocations[d.Source] = d
 		}
 	}
@@ -518,7 +380,7 @@ func calculateInventory(out *Result, p policy, sources map[string]book.Journal) 
 		var replacements []book.JournalLine
 		var cost int64
 		for ix, source := range sources[j.FilePath].Lines {
-			d, ok := allocations[tradeSource(j.FilePath, ix)]
+			d, ok := allocations[positions.Source(j.FilePath, ix)]
 			if !ok {
 				continue
 			}
@@ -541,7 +403,7 @@ func calculateInventory(out *Result, p policy, sources map[string]book.Journal) 
 		lines := make([]book.JournalLine, 0, len(j.Lines)+len(replacements))
 		var recordedCost int64
 		for _, l := range j.Lines {
-			if p.matches(l) && l.Side == book.SideCredit {
+			if settings.Covers(positions.Key{Account: l.Account, Unit: l.Unit}) && l.Side == book.SideCredit {
 				var err error
 				if recordedCost, err = addAmount(recordedCost, l.Credit); err != nil {
 					return err
@@ -552,7 +414,7 @@ func calculateInventory(out *Result, p policy, sources map[string]book.Journal) 
 		}
 		lines = append(lines, replacements...)
 		var err error
-		j.Lines, err = correctGain(lines, p.Params.GainAccount, recordedCost-cost)
+		j.Lines, err = correctGain(lines, settings.GainAccount, recordedCost-cost)
 		if err != nil {
 			return err
 		}
@@ -560,68 +422,6 @@ func calculateInventory(out *Result, p policy, sources map[string]book.Journal) 
 		out.Journals[i] = j
 	}
 	return nil
-}
-
-// openingState turns the holding an opening-balance journal carries in into
-// replay state, using the lots `iris yearend` wrote to opening_inventory. The
-// journal amount is the carrying value the disposals relieve, so it must equal
-// the acquisition cost: a revalued opening has no supported treatment here.
-func openingState(cfg book.Config, k position, carried book.JournalLine, journal book.Journal, method inventory.Method) (inventory.State, error) {
-	where := fmt.Sprintf("%s: opening %s in %s", journal.FilePath, k.unit, k.account)
-	var found *book.InventoryOpening
-	for i := range cfg.OpeningInventory {
-		if o := &cfg.OpeningInventory[i]; o.Account == k.account && o.Unit == k.unit {
-			if found != nil {
-				return inventory.State{}, fmt.Errorf("%s has more than one opening_inventory entry", where)
-			}
-			found = o
-		}
-	}
-	switch {
-	case found == nil:
-		return inventory.State{}, fmt.Errorf("%s needs an opening_inventory entry in config/book.yaml with its acquisition cost and remaining lots (iris yearend writes it; in a book you start with existing holdings, add it yourself)", where)
-	case found.Quantity != carried.Quantity:
-		return inventory.State{}, fmt.Errorf("%s: the journal quantity differs from opening_inventory", where)
-	case found.AcquisitionCostMinor == nil:
-		return inventory.State{}, fmt.Errorf("%s has an unknown acquisition cost (opening_inventory acquisition_cost_minor is null); record the cost to calculate disposals", where)
-	case found.CarryingValueMinor != nil && *found.CarryingValueMinor != carried.Debit:
-		return inventory.State{}, fmt.Errorf("%s: the journal amount differs from opening_inventory carrying_value_minor", where)
-	case *found.AcquisitionCostMinor != carried.Debit:
-		return inventory.State{}, fmt.Errorf("%s is carried at a revalued amount; calculated disposals need it carried at acquisition cost", where)
-	// The remaining lots depend on the method that consumed them last year;
-	// regrouping them under another method is neither method's result.
-	case found.Method != "" && inventory.EffectiveMethod(inventory.Method(found.Method)) != method:
-		return inventory.State{}, fmt.Errorf("%s was carried forward under %s, but %s is selected; another method needs its own opening state", where, found.Method, method)
-	}
-	cost := *found.AcquisitionCostMinor
-	if method == inventory.MovingAverage {
-		return inventory.State{Pool: &inventory.Pool{Quantity: found.Quantity, Cost: cost}}, nil
-	}
-	if len(found.Lots) == 0 {
-		if method == inventory.Specific {
-			return inventory.State{}, fmt.Errorf("%s: specific identification needs opening_inventory lots", where)
-		}
-		return inventory.State{Lots: []inventory.Lot{{ID: "opening", AcquiredAt: journal.Date.Time, Quantity: found.Quantity, Cost: cost}}}, nil
-	}
-	state := inventory.State{Lots: make([]inventory.Lot, 0, len(found.Lots))}
-	var quantity, total int64
-	for i, l := range found.Lots {
-		if l.Date.IsZero() || l.Date.After(journal.Date.Time) {
-			return inventory.State{}, fmt.Errorf("%s: lot %q must be dated on or before the opening", where, l.ID)
-		}
-		var err error
-		if quantity, err = addAmount(quantity, l.Quantity); err != nil {
-			return inventory.State{}, err
-		}
-		if total, err = addAmount(total, l.CostMinor); err != nil {
-			return inventory.State{}, err
-		}
-		state.Lots = append(state.Lots, inventory.Lot{ID: l.ID, AcquiredAt: l.Date.Time, Sequence: i, Quantity: l.Quantity, Cost: l.CostMinor})
-	}
-	if quantity != found.Quantity || total != cost {
-		return inventory.State{}, fmt.Errorf("%s: opening_inventory lots do not add up to its quantity and acquisition cost", where)
-	}
-	return state, nil
 }
 
 func addAmount(a, b int64) (int64, error) {
