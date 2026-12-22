@@ -69,7 +69,7 @@ type Proposal struct {
 	Value any
 }
 
-func compileDerivation(h envHandle, spec derivationSpec, helpers map[string][]functionSpec) (*Derivation, error) {
+func compileDerivation(h envHandle, spec derivationSpec, c exprCompiler) (*Derivation, error) {
 	if spec.ID == "" {
 		return nil, fmt.Errorf("id is required")
 	}
@@ -98,17 +98,17 @@ func compileDerivation(h envHandle, spec derivationSpec, helpers map[string][]fu
 	}
 	d.Params = params
 	if spec.Point != "" {
-		d.when, err = compilePointBool(env, spec.When, helpers)
+		d.when, err = c.pointBoolean(env, spec.When)
 	} else {
-		d.when, err = compileBoolWithHelpers(env, spec.When, helpers)
+		d.when, err = c.boolean(env, spec.When)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("when: %w", err)
 	}
 	if spec.Point != "" {
-		_, d.expr, err = compilePoint(env, spec.Expr, helpers)
+		_, d.expr, err = c.point(env, spec.Expr)
 	} else {
-		_, d.expr, err = compileWithHelpers(env, spec.Expr, helpers)
+		_, d.expr, err = c.program(env, spec.Expr)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("expr: %w", err)
@@ -145,7 +145,7 @@ func loadDerivations(fsys interface {
 				}
 				h = envHandle{pointEnv}
 			}
-			d, err := compileDerivation(h, spec, o.functionExprs)
+			d, err := compileDerivation(h, spec, o.compiler(layer))
 			if err != nil {
 				return fmt.Errorf("overlay %s: %s: derivation %q: %w", o.ID, file, spec.ID, err)
 			}

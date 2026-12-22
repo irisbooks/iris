@@ -181,7 +181,7 @@ func TestDeclaredFunctionBindingFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, err = declareFunctions(env, []functionSpec{{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}})
+	env, err = declareFunctions(env, []functionSpec{{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}}, exprCompiler{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestDeclaredFunctionBindingFailsClosed(t *testing.T) {
 	if _, _, err := prg.Eval(map[string]any{}); err == nil || !strings.Contains(err.Error(), "not inlined") {
 		t.Fatal("unexpanded call evaluated", err)
 	}
-	_, inlined, err := compileWithHelpers(env, "f(1)", map[string][]functionSpec{"f": {{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}}})
+	_, inlined, err := exprCompiler{helpers: map[string][]functionSpec{"f": {{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}}}}.program(env, "f(1)")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -142,6 +142,10 @@ type Guide struct {
 }
 
 func loadMetadata(fsys fs.FS, dir string, o *Overlay) error {
+	layer := "published"
+	if dir == book.DirOverlays {
+		layer = "book"
+	}
 	raw, err := fs.ReadFile(fsys, path.Join(dir, "fields.yaml"))
 	if err != nil && !isNotExist(err) {
 		return err
@@ -168,13 +172,13 @@ func loadMetadata(fsys fs.FS, dir string, o *Overlay) error {
 				return fmt.Errorf("invalid field path %q", key)
 			}
 			f.Path, f.Target, f.field, f.Owner = key, Target(target), field, o.ID
-			if dir == book.DirOverlays {
+			if layer == "book" {
 				f.Owner = "book"
 			}
 			if _, err := paramCELType(fieldCELType(f.Type)); err != nil && !ReferenceType(f.Type) {
 				return fmt.Errorf("field %s: %w (or account | accounts | unit | units)", key, err)
 			}
-			if err := checkReferenceDeclaration(f, o, dir == book.DirOverlays); err != nil {
+			if err := checkReferenceDeclaration(f, o, layer == "book"); err != nil {
 				return err
 			}
 			var env *cel.Env
@@ -191,13 +195,8 @@ func loadMetadata(fsys fs.FS, dir string, o *Overlay) error {
 			if err != nil {
 				return err
 			}
-			if dir == book.DirOverlays {
-				if err = checkBookExpr(f.When); err != nil {
-					return fmt.Errorf("field %s: %w", key, err)
-				}
-			}
 			if f.When != "" {
-				if f.when, err = compileBoolWithHelpers(env, f.When, o.functionExprs); err != nil {
+				if f.when, err = o.compiler(layer).boolean(env, f.When); err != nil {
 					return fmt.Errorf("field %s when: %w", key, err)
 				}
 			}
@@ -221,7 +220,7 @@ func loadMetadata(fsys fs.FS, dir string, o *Overlay) error {
 			o.Fields = append(o.Fields, f)
 		}
 	}
-	if dir == book.DirOverlays {
+	if layer == "book" {
 		return nil
 	} // only published packages supply workflow guides
 	files, err := fs.Glob(fsys, path.Join(dir, "guides", "*.md"))

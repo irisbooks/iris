@@ -36,17 +36,18 @@ import (
 //
 // Safety for LLM-authored files rests on the language (no I/O, no
 // recursion, a cost ceiling) plus these caps, applied to the book layer
-// only: file count and size, expression length, comprehension nesting.
+// only: file count and size, and the length and
+// comprehensions of every expression (exprCompiler).
 // A book-layer rule that errors at runtime is skipped with a warning,
 // never a rejected write; it cannot target config/* writes at all,
 // because rules have no such target — so a corrected overlay always
 // lands.
 
 const (
-	maxBookLayerFiles     = 64
-	maxBookLayerFileBytes = 64 * 1024
-	maxBookLayerExprLen   = 2000
-	maxBookLayerNesting   = 3
+	maxBookLayerFiles          = 64
+	maxBookLayerFileBytes      = 64 * 1024
+	maxBookLayerExprLen        = 2000
+	maxBookLayerComprehensions = 3
 )
 
 type layerManifest struct {
@@ -127,12 +128,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		if err := yaml.Unmarshal(raw, &f); err != nil {
 			return nil, fmt.Errorf("book layer: functions.yaml: %w", err)
 		}
-		for _, fn := range f.Functions {
-			if err := checkBookExpr(fn.Expr); err != nil {
-				return nil, fmt.Errorf("book layer: functions.yaml: function %q: %w", fn.Name, err)
-			}
-		}
-		if env, err = declareFunctions(env, f.Functions); err != nil {
+		if env, err = declareFunctions(env, f.Functions, o.compiler("book")); err != nil {
 			return nil, fmt.Errorf("book layer: functions.yaml: %w", err)
 		}
 		for _, fn := range f.Functions {
@@ -207,33 +203,6 @@ func layerSHA(fsys fs.FS, dir string) (string, []string, error) {
 		fmt.Fprintf(h, "%x  %s\n", sha256.Sum256(b), strings.TrimPrefix(f, dir+"/"))
 	}
 	return hex.EncodeToString(h.Sum(nil)), files, nil
-}
-
-// checkBookExpr applies the static caps to one book-layer expression:
-// length and comprehension nesting (each macro is a loop; three nested
-// over assets × journals × lines is the O(n³) ceiling the runtime cost
-// limit then bounds).
-func checkBookExpr(expr string) error {
-	if len(expr) > maxBookLayerExprLen {
-		return fmt.Errorf("expression is %d characters, at most %d", len(expr), maxBookLayerExprLen)
-	}
-	n := 0
-	for _, macro := range []string{".filter(", ".map(", ".exists(", ".all(", ".exists_one(", ".transformList(", ".transformMap("} {
-		n += strings.Count(expr, macro)
-	}
-	if n > maxBookLayerNesting {
-		return fmt.Errorf("expression uses %d comprehensions, at most %d", n, maxBookLayerNesting)
-	}
-	return nil
-}
-
-// bookExprChecker returns the check applied to every expression of a
-// layer: the caps for the book layer, nothing for the published one.
-func bookExprChecker(layer string) func(string) error {
-	if layer == "book" {
-		return checkBookExpr
-	}
-	return func(string) error { return nil }
 }
 
 // SourceFor is the provenance label a recipe of this overlay records:

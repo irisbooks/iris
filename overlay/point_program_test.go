@@ -30,7 +30,7 @@ func TestPreparationChargesPrivateHelperWorkAndPreservesArgumentEvaluation(t *te
 	for i := 0; i < 20; i++ {
 		expr = "twice(" + expr + ")"
 	}
-	_, program, err := compilePoint(env, expr, o.functionExprs)
+	_, program, err := o.compiler("published").point(env, expr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestPreparationChargesPrivateHelperWorkAndPreservesArgumentEvaluation(t *te
 	if budget.cost < preparationCostLimit {
 		t.Fatal("private helper work absent from caller cost", budget.cost)
 	}
-	_, program, err = compilePoint(env, "ignore(1 / inputs.zero)", o.functionExprs)
+	_, program, err = o.compiler("published").point(env, "ignore(1 / inputs.zero)")
 	if err != nil {
 		t.Fatal(err)
 	}
