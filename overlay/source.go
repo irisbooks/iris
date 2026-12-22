@@ -18,6 +18,27 @@ type Source interface {
 // ErrPinUnavailable: no source has this `<id>@<version>`.
 var ErrPinUnavailable = errors.New("overlay version not available")
 
+// FirstSource looks a pin up in each source in turn, skipping nil ones; a
+// source that answers with an error other than ErrPinUnavailable stops the
+// lookup.
+type FirstSource []Source
+
+func (s FirstSource) Lookup(pin string) (*Overlay, error) {
+	for _, src := range s {
+		if src == nil {
+			continue
+		}
+		o, err := src.Lookup(pin)
+		if err == nil && o != nil {
+			return o, nil
+		}
+		if err != nil && !errors.Is(err, ErrPinUnavailable) {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", ErrPinUnavailable, pin)
+}
+
 // ErrNeedsNewerEngine: the overlay requires bindings this build does not
 // implement — an iris (or server) release has to ship before it can load.
 var ErrNeedsNewerEngine = errors.New("overlay needs a newer iris")

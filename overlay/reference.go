@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/bundleddocs"
+	"github.com/irisbooks/iris/internal/bykey"
 	"gopkg.in/yaml.v3"
 )
 
@@ -79,7 +80,7 @@ func (o *Overlay) ReadTaskExample(taskID, example string) ([]byte, error) {
 					if err := doc.Cases[i].Decode(&expanded); err != nil {
 						return nil, err
 					}
-					for key, node := range expanded {
+					for key, node := range bykey.All(expanded) {
 
 						copy, err := expandExampleNode(&node, 0)
 						if err != nil {

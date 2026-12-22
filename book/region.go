@@ -10,7 +10,7 @@ import (
 
 // RegionDefaults describes per-region configuration defaults applied when
 // a book is created. Universal fields only — jurisdiction-specific
-// rules live in the region's overlay (`iris/overlays/<id>@<version>/`), not here.
+// rules live in the region's overlay (`overlays/<id>@<version>/`), not here.
 // Adding a region = adding an entry below (plus an overlay when it has
 // rules).
 type RegionDefaults struct {

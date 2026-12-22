@@ -8,15 +8,16 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/clock"
 )
 
-// freezeNow pins nowFn for the test's lifetime so the warning timing
+// freezeNow fixes the clock for the test's lifetime so the warning timing
 // (past/future date) is deterministic regardless of when the suite runs.
 func freezeNow(t *testing.T, at time.Time) {
 	t.Helper()
-	prev := nowFn
-	nowFn = func() time.Time { return at }
-	t.Cleanup(func() { nowFn = prev })
+	t.Cleanup(clock.Freeze(at))
 }
 
 // canonicalNow is the assumed "today" for tests using the canonical
@@ -81,7 +82,7 @@ func TestValidateJournal_WrongExtension(t *testing.T) {
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if iss.Code == "JOURNAL_EXTENSION" && iss.Severity != SeverityWarning {
+		if iss.Class == "JOURNAL_EXTENSION" && iss.Severity != SeverityWarning {
 			found = true
 			break
 		}
@@ -132,7 +133,7 @@ bad line.
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if strings.Contains(iss.Message, "exactly one of debit or credit") {
+		if iss.MsgCode == bookmsg.LineBothSides {
 			found = true
 		}
 	}
@@ -162,7 +163,7 @@ lines:
 		t.Fatalf("expected *Error, got %v", err)
 	}
 	for _, iss := range ve.Issues {
-		if strings.Contains(iss.Message, "exactly one of debit or credit") {
+		if iss.MsgCode == bookmsg.LineBothSides {
 			return
 		}
 	}
@@ -199,7 +200,7 @@ empty line.
 func TestValidateJournal_TooManyLines(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("---\nschema_version: 1\ndate: 2026-04-19\nstatus: draft\nlines:\n")
-	for i := 0; i < maxJournalLines+5; i++ {
+	for i := 0; i < book.MaxJournalLines+5; i++ {
 		fmt.Fprintf(&b, "  - account: \"資産:銀行\"\n    debit: 1\n")
 	}
 	b.WriteString("---\n\nhuge.\n")
@@ -224,7 +225,7 @@ func TestValidateJournal_TooLarge(t *testing.T) {
 	// lives in book.ParseJournalBytes, so this server path and `iris
 	// validate` reject identically. A binary/garbage blob with a .md
 	// extension lands here too — never reaching the parser.
-	body := strings.Repeat("a", book.MaxJournalBytes+1)
+	body := strings.Repeat("a", booktext.MaxJournalBytes+1)
 	_, err := ValidatePath("journals/2026-04/huge.md", []byte(body), "", 0)
 	var ve *Error
 	if !errors.As(err, &ve) {
@@ -241,41 +242,36 @@ func TestValidateJournal_TooLarge(t *testing.T) {
 	}
 }
 
-func TestValidateJournal_NegativeIsWarning(t *testing.T) {
-	freezeNow(t, canonicalNow)
-	// Balanced but with flipped signs on both sides — sum(debit) ==
-	// sum(credit) so the unbalanced invariant would not fire, but both
-	// lines should still surface as warnings at the structural layer
-	// because the user almost certainly meant to swap which side is
-	// debit vs. credit.
-	bad := `---
+// A negative amount is refused in a draft too: written on the other side it
+// is the same entry, and a reversal is an entry with the sides swapped.
+func TestValidateJournal_NegativeIsRefused(t *testing.T) {
+	for _, status := range []string{"draft", "posted"} {
+		bad := `---
 schema_version: 1
 date: 2026-04-19
-status: draft
+status: ` + status + `
 lines:
   - account: "費用:会議費"
     debit: -100
   - account: "資産:銀行"
     credit: -100
 ---
-
-flipped sign on both sides.
 `
-	pp, err := ValidatePath("journals/2026-04/neg.md", []byte(bad), "", 0)
-	if err != nil {
-		t.Fatalf("negative should not block validation, got %v", err)
-	}
-	negCount := 0
-	for _, w := range pp.Warnings {
-		if w.Severity != SeverityWarning {
-			t.Errorf("warning severity should be warning, got %q", w.Severity)
+		_, err := ValidatePath("journals/2026-04/neg.md", []byte(bad), "", 0)
+		var ve *Error
+		if !errors.As(err, &ve) {
+			t.Fatalf("%s: a negative amount was accepted: %v", status, err)
 		}
-		if strings.Contains(w.Message, "negative") {
-			negCount++
+		var fields []string
+		for _, iss := range ve.Issues {
+			if iss.MsgCode != bookmsg.LineNegative || !iss.IsError() {
+				t.Errorf("%s: unexpected issue %+v", status, iss)
+			}
+			fields = append(fields, iss.Field)
 		}
-	}
-	if negCount != 2 {
-		t.Fatalf("expected 2 negative-line warnings, got %+v", pp.Warnings)
+		if got := strings.Join(fields, " "); got != "frontmatter.lines[0].debit frontmatter.lines[1].credit" {
+			t.Errorf("%s: fields = %s", status, got)
+		}
 	}
 }
 
@@ -454,6 +450,50 @@ lines:
 	}
 }
 
+// TestValidateJournal_DateWarningsReadTheBooksToday pins the clock at 08:00
+// in Tokyo (23:00 UTC the day before). A JP book's today is the Tokyo date,
+// so an entry dated today is not forward-dated and the 90-day window counts
+// back from it; a book with no region reads today in UTC.
+func TestValidateJournal_DateWarningsReadTheBooksToday(t *testing.T) {
+	freezeNow(t, time.Date(2026, 12, 20, 23, 0, 0, 0, time.UTC))
+	cases := []struct {
+		date, region string
+		want         bookmsg.Code // "" for no date warning
+		today        string
+	}{
+		{"2026-12-21", "JP", "", ""},
+		{"2026-12-22", "JP", bookmsg.JournalDateFuture, "2026-12-21"},
+		{"2026-12-21", "", bookmsg.JournalDateFuture, "2026-12-20"},
+		// 91 days before the Tokyo date, 90 before the UTC one.
+		{"2026-09-21", "JP", bookmsg.JournalDatePast, "2026-12-21"},
+		{"2026-09-21", "", "", ""},
+	}
+	for _, c := range cases {
+		body := "---\nschema_version: 1\ndate: " + c.date + "\npayee: Shop\nstatus: draft\n" +
+			"lines:\n  - account: \"費用:会議費\"\n    debit: 1500\n  - account: \"資産:銀行\"\n    credit: 1500\n---\n"
+		path := "journals/" + c.date[:7] + "/x.md"
+		pp, err := ValidatePathWithUnits(path, []byte(body), "", 0, book.Units{}, c.region)
+		if err != nil {
+			t.Fatalf("%s in %q: %v", c.date, c.region, err)
+		}
+		var got []Issue
+		for _, w := range pp.Warnings {
+			if w.Field == "frontmatter.date" {
+				got = append(got, w)
+			}
+		}
+		if c.want == "" {
+			if len(got) != 0 {
+				t.Errorf("%s in %q: want no date warning, got %+v", c.date, c.region, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].MsgCode != c.want || got[0].Args["today"] != c.today {
+			t.Errorf("%s in %q: want %s with today %s, got %+v", c.date, c.region, c.want, c.today, got)
+		}
+	}
+}
+
 func TestValidateJournal_RecentPastNoWarning(t *testing.T) {
 	freezeNow(t, time.Date(2026, 5, 5, 0, 0, 0, 0, time.UTC))
 	// 30 days ago — well within tolerance.
@@ -482,7 +522,7 @@ func TestValidateJournal_ManyLinesWarning(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("---\nschema_version: 1\ndate: 2026-04-19\nstatus: draft\nlines:\n")
 	// 250 lines, balanced pairs of small amounts — between threshold (200)
-	// and the hard cap (maxJournalLines).
+	// and the hard cap (book.MaxJournalLines).
 	const half = 125
 	for i := 0; i < half; i++ {
 		fmt.Fprintf(&b, "  - account: \"費用:会議費\"\n    debit: 1\n")
@@ -491,7 +531,7 @@ func TestValidateJournal_ManyLinesWarning(t *testing.T) {
 	b.WriteString("---\n\nlots of lines.\n")
 	pp, err := ValidatePath("journals/2026-04/many.md", []byte(b.String()), "", 0)
 	if err != nil {
-		t.Fatalf("250 lines should pass (well under maxJournalLines=%d), got %v", maxJournalLines, err)
+		t.Fatalf("250 lines should pass (well under book.MaxJournalLines=%d), got %v", book.MaxJournalLines, err)
 	}
 	found := false
 	for _, w := range pp.Warnings {
@@ -526,16 +566,16 @@ Work in progress.
 
 // The published cap and the measured transaction ceiling are separate
 // numbers with a required ordering: refuse before the write can fail.
-// Pinning it here means raising maxJournalLines past what the server can
+// Pinning it here means raising book.MaxJournalLines past what the server can
 // commit fails loudly instead of shipping.
 func TestMaxJournalLines_UnderMeasuredCeiling(t *testing.T) {
-	if maxJournalLines >= txCeilingLines {
-		t.Fatalf("maxJournalLines (%d) admits journals the write transaction cannot commit (measured ceiling %d)",
-			maxJournalLines, txCeilingLines)
+	if book.MaxJournalLines >= txCeilingLines {
+		t.Fatalf("book.MaxJournalLines (%d) admits journals the write transaction cannot commit (measured ceiling %d)",
+			book.MaxJournalLines, txCeilingLines)
 	}
-	if linesWarnThreshold >= maxJournalLines {
+	if linesWarnThreshold >= book.MaxJournalLines {
 		t.Fatalf("linesWarnThreshold (%d) must warn before the hard cap (%d)",
-			linesWarnThreshold, maxJournalLines)
+			linesWarnThreshold, book.MaxJournalLines)
 	}
 }
 
@@ -555,13 +595,13 @@ func TestValidateJournal_CapBoundary(t *testing.T) {
 		return []byte(b.String())
 	}
 
-	if _, err := ValidatePath("journals/2026-04/at-cap.md", build(maxJournalLines), "", 0); err != nil {
-		t.Fatalf("a journal of exactly maxJournalLines (%d) must be accepted, got %v", maxJournalLines, err)
+	if _, err := ValidatePath("journals/2026-04/at-cap.md", build(book.MaxJournalLines), "", 0); err != nil {
+		t.Fatalf("a journal of exactly book.MaxJournalLines (%d) must be accepted, got %v", book.MaxJournalLines, err)
 	}
-	_, err := ValidatePath("journals/2026-04/over-cap.md", build(maxJournalLines+1), "", 0)
+	_, err := ValidatePath("journals/2026-04/over-cap.md", build(book.MaxJournalLines+1), "", 0)
 	var ve *Error
 	if !errors.As(err, &ve) {
-		t.Fatalf("maxJournalLines+1 must be rejected, got %v", err)
+		t.Fatalf("book.MaxJournalLines+1 must be rejected, got %v", err)
 	}
 }
 
@@ -602,7 +642,7 @@ func TestUnlinkedRawWarnings(t *testing.T) {
 	got := UnlinkedRawWarnings(&j)
 	var paths []string
 	for _, w := range got {
-		if w.MsgCode != book.MsgJournalUnlinkedRaw || !strings.Contains(w.Message, "attachments") {
+		if w.MsgCode != bookmsg.JournalUnlinkedRaw || !strings.Contains(w.Message, "attachments") {
 			t.Fatalf("issue = %+v", w)
 		}
 		paths = append(paths, fmt.Sprint(w.Args["path"]))
@@ -629,7 +669,7 @@ func TestUnlinkedRawWarnings(t *testing.T) {
 func TestOpenTodoWarnings(t *testing.T) {
 	j := book.Journal{Body: "Note.\n\n- [ ] Receipt still to come\n- [x] Asked\n- [ ] Run iris validate\n"}
 	got := OpenTodoWarnings(&j)
-	if len(got) != 2 || got[0].MsgCode != book.MsgJournalOpenTodo || got[0].Severity != SeverityWarning || got[1].Args["todo"] != "Run iris validate" || !strings.Contains(got[0].Message, "Receipt still to come") {
+	if len(got) != 2 || got[0].MsgCode != bookmsg.JournalOpenTodo || got[0].Severity != SeverityWarning || got[1].Args["todo"] != "Run iris validate" || !strings.Contains(got[0].Message, "Receipt still to come") {
 		t.Fatalf("issues = %+v", got)
 	}
 	if got := OpenTodoWarnings(&book.Journal{Body: "- [x] all done"}); len(got) != 0 {

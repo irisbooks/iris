@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
 )
@@ -173,14 +174,14 @@ func TestReplay_RecordedUnderOlderVersion(t *testing.T) {
 	cfg := book.Config{Region: "JP", Overlay: nextJP}
 	o, _ := overlay.ResolveFrom(cfg, fakeSource{nextJP: next, embedded.Pin(): embedded})
 	for _, i := range o.ValidateAsset(cfg, a) {
-		if i.Code == book.MsgOverlayReplayUnavailable || i.Code == book.MsgOverlayReplayMismatch {
-			t.Fatalf("replay under the recorded version: %s %v", i.Code, i.Args)
+		if i.MsgCode == bookmsg.OverlayReplayUnavailable || i.MsgCode == bookmsg.OverlayReplayMismatch {
+			t.Fatalf("replay under the recorded version: %s %v", i.MsgCode, i.Args)
 		}
 	}
 	a.Schedule[1].Amount++
 	var mismatch bool
 	for _, i := range o.ValidateAsset(cfg, a) {
-		mismatch = mismatch || i.Code == book.MsgOverlayReplayMismatch
+		mismatch = mismatch || i.MsgCode == bookmsg.OverlayReplayMismatch
 	}
 	if !mismatch {
 		t.Fatal("tampered row not caught when replaying an older version")

@@ -1,3 +1,12 @@
+// Package accounting provides the double-entry engine and chart-of-accounts
+// resolution used by both the CLI (file mode) and the server (Lambda).
+//
+// All monetary arithmetic uses integer minor units — no floating point.
+// The integer representation is the currency's smallest unit: yen (1 JPY
+// = 1 unit), cents (1 USD = 100 units), mils (1 BHD = 1000 units). The
+// `scale` field on book.Config encodes the exponent (JPY=0, USD=2,
+// BHD=3); display.FormatAmount renders int64 minor units
+// back to a currency-appropriate human string.
 package accounting
 
 import (
@@ -5,21 +14,20 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
-	"github.com/irisbooks/iris/clock"
 )
 
-// EffectiveAsOf resolves a stock-report cutoff: zero means "now"
-// (clock.Now, honoring the IRIS_NOW test override), never "no cutoff",
-// so a balance stated without a date never includes entries dated after
-// today. Every stock-report entry point resolves its cutoff through
-// this, so no caller can make a stock figure unbounded by passing
-// time.Time{}. Flow statements (ProfitAndLoss, SumBy) keep
-// zero-unbounded range semantics — their caller names the period.
-func EffectiveAsOf(asOf time.Time) time.Time {
-	if asOf.IsZero() {
-		return clock.Now()
+// requireEnd stops a statement asked for without its last day. "Today" is the
+// caller's to decide, once, in the book's time zone (book.Today,
+// book.DefaultReportWindow): a builder that filled it in would answer in
+// another zone or another moment than the rest of the report, and one that
+// took zero for "no end" would count entries dated ahead. So a zero date here
+// is a mistake in the program, not in the book.
+//
+// A zero from is different: it means from the first entry, in every builder.
+func requireEnd(statement string, end time.Time) {
+	if end.IsZero() {
+		panic("accounting: " + statement + " needs the last day it covers")
 	}
-	return asOf
 }
 
 // ReportMode controls inclusion after a coherent ledger has been selected.
@@ -44,7 +52,7 @@ type Balance struct {
 	// Contra is the path this contra account is deducted from (the
 	// chart's contra), so a statement shows it as a deduction there.
 	Contra string `json:"contra,omitempty"`
-	// Section is where the statements place the account (SectionOf: its
+	// Section is where the statements place the account (Sections: its
 	// own, its contra target's or its nearest listed parent's); empty when
 	// the chart gives none.
 	Section book.Section     `json:"section,omitempty"`
@@ -64,10 +72,10 @@ func (b Balance) Signed() int64 { return b.Debits - b.Credits }
 // TrialBalance returns a sorted slice of Balance entries over every
 // posted journal dated on or before asOf. A book covers one fiscal year
 // and its opening balances are its first entry, so the sum is opening
-// plus the year's movements — the balances as of asOf. Zero asOf
-// resolves to now (EffectiveAsOf).
+// plus the year's movements — the balances as of asOf.
 func TrialBalance(journals []book.Journal, asOf time.Time, mode ...ReportMode) []Balance {
-	agg := aggregate(journals, time.Time{}, EffectiveAsOf(asOf), mode...)
+	requireEnd("a trial balance", asOf)
+	agg := aggregate(journals, time.Time{}, asOf, mode...)
 	out := make([]Balance, 0, len(agg))
 	for _, b := range agg {
 		out = append(out, *b)
@@ -77,10 +85,10 @@ func TrialBalance(journals []book.Journal, asOf time.Time, mode ...ReportMode) [
 }
 
 // AccountBalance returns the single-account balance over the date range
-// [from, to] (inclusive). A zero `to` resolves to now (EffectiveAsOf); a
-// zero `from` is unbounded, so (zero, to) is the as-of balance.
+// [from, to] (inclusive). A zero from means from the first entry, so
+// (zero, to) is the as-of balance.
 func AccountBalance(journals []book.Journal, accountPath string, from, to time.Time, mode ...ReportMode) Balance {
-	to = EffectiveAsOf(to)
+	requireEnd("an account balance", to)
 	b := Balance{Account: accountPath}
 	for _, j := range journals {
 		if !includeInReports(j.Status, mode...) {
@@ -112,20 +120,4 @@ func includeInReports(s book.JournalStatus, mode ...ReportMode) bool {
 		return s == book.StatusPosted || s == book.StatusDraft
 	}
 	return s == book.StatusPosted
-}
-
-// IsBalanced reports whether trial balance sums to zero (debits == credits
-// across all accounts) — a fundamental double-entry invariant.
-func IsBalanced(journals []book.Journal, mode ...ReportMode) bool {
-	var d, c int64
-	for _, j := range journals {
-		if !includeInReports(j.Status, mode...) {
-			continue
-		}
-		for _, line := range j.Lines {
-			d += line.Debit
-			c += line.Credit
-		}
-	}
-	return d == c
 }

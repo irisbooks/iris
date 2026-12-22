@@ -67,9 +67,16 @@ type StoredReading struct {
 	Content  string `json:"content"`
 }
 
-// ReadStoredBookLayer hashes only bounded reference bytes. Trust and whether
-// the local layer can compose with selected packages remain unevaluated.
-func ReadStoredBookLayer(fsys fs.FS, dir string) (StoredReference, error) {
+// ReadStoredBookLayer hashes only bounded reference bytes, as the layer runs
+// on pins, the book's selection, so its identity is the one iris gives it
+// (RetainBookLayer); nil pins read it as its extends records it, as for a
+// retained copy. Trust and whether the local layer can compose with
+// selected packages remain unevaluated.
+func ReadStoredBookLayer(fsys fs.FS, dir string, pins []string) (StoredReference, error) {
+	fsys, err := onParents(fsys, dir, pins)
+	if err != nil {
+		return StoredReference{}, err
+	}
 	hash, _, err := layerSHA(fsys, dir)
 	if err != nil {
 		return StoredReference{}, err
@@ -97,7 +104,7 @@ func ReadStoredRetainedBookLayer(fsys fs.FS, source string) (StoredReference, er
 	if err != nil {
 		return StoredReference{}, err
 	}
-	reference, err := ReadStoredBookLayer(root, book.DirOverlays)
+	reference, err := ReadStoredBookLayer(root, book.DirOverlays, nil)
 	if err != nil {
 		return reference, err
 	}
@@ -153,9 +160,13 @@ func ReadStoredReference(fsys fs.FS, dir, source, hash string) (StoredReference,
 		Description      string              `yaml:"description"`
 		RequiresBindings int                 `yaml:"requires_bindings"`
 		RequiresOverlays map[string][]string `yaml:"requires_overlays"`
-		Extends          []string            `yaml:"extends"`
+		Extends          yaml.Node           `yaml:"extends"`
 	}
 	if err := decodeReferenceYAML(raw, &manifest); err != nil {
+		return out, err
+	}
+	extends, err := extendsOf(manifest.Extends)
+	if err != nil {
 		return out, err
 	}
 	if manifest.ID == "" || len(manifest.ID) > 120 || len(manifest.Version) > 120 || len(manifest.Description) > 2048 {
@@ -166,7 +177,7 @@ func ReadStoredReference(fsys fs.FS, dir, source, hash string) (StoredReference,
 	}
 	out.ID, out.Version, out.Description = manifest.ID, manifest.Version, manifest.Description
 	out.RequiresBindings, out.RequiresOverlays = manifest.RequiresBindings, manifest.RequiresOverlays
-	out.Extends = manifest.Extends
+	out.Extends = extends
 	diagnostic := func(code string, err error) {
 		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "warning", Code: code, Message: err.Error()})
 	}

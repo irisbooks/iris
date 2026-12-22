@@ -2,9 +2,11 @@ package inventory
 
 import (
 	"fmt"
-	"math/big"
 	"sort"
 	"time"
+
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/money"
 )
 
 // BasisPolicy describes arithmetic, not legal eligibility. Regional packages
@@ -42,25 +44,6 @@ type BasisDisposal struct {
 type BasisResult struct {
 	Holdings  []Holding       `json:"holdings"`
 	Disposals []BasisDisposal `json:"disposals"`
-}
-
-// MulDiv calculates positive scaled amounts without a float or overflowing an
-// intermediate product. Rounding is applied only at the requested boundary.
-func MulDiv(a, b, denominator int64, up bool) (int64, error) {
-	if a < 0 || b < 0 || denominator <= 0 {
-		return 0, fmt.Errorf("invalid nonnegative ratio")
-	}
-	var product, divisor, quotient, remainder big.Int
-	product.Mul(big.NewInt(a), big.NewInt(b))
-	divisor.SetInt64(denominator)
-	quotient.QuoRem(&product, &divisor, &remainder)
-	if up && remainder.Sign() != 0 {
-		quotient.Add(&quotient, big.NewInt(1))
-	}
-	if !quotient.IsInt64() {
-		return 0, fmt.Errorf("inventory basis overflow")
-	}
-	return quotient.Int64(), nil
 }
 
 // ReplayBasis keeps custody quantity and carrying value separate from an
@@ -101,7 +84,7 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 			transfers[m.Transfer] = append(transfers[m.Transfer], m)
 		}
 	}
-	for id, pair := range transfers {
+	for id, pair := range bykey.All(transfers) {
 		if len(pair) != 2 || pair[0].Acquire == pair[1].Acquire || pair[0].Account == pair[1].Account || !pair[0].Date.Equal(pair[1].Date) || pair[0].Quantity != pair[1].Quantity || pair[0].Amount != pair[1].Amount {
 			return BasisResult{}, fmt.Errorf("transfer %s requires matching own-account movements", id)
 		}
@@ -123,7 +106,7 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 			if h.Quantity < from.Quantity || h.Carrying < from.Amount {
 				return BasisResult{}, fmt.Errorf("transfer %s exceeds source holdings", m.Transfer)
 			}
-			basis, err := MulDiv(h.Basis, from.Quantity, h.Quantity, false)
+			basis, err := money.MulDiv(h.Basis, from.Quantity, h.Quantity, money.Down)
 			if err != nil {
 				return BasisResult{}, err
 			}
@@ -133,13 +116,13 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 			holdings[from.Account] = h
 			dest := holdings[to.Account]
 			dest.Account = to.Account
-			if dest.Quantity, err = add(dest.Quantity, to.Quantity); err != nil {
+			if dest.Quantity, err = money.Add(dest.Quantity, to.Quantity); err != nil {
 				return BasisResult{}, err
 			}
-			if dest.Basis, err = add(dest.Basis, basis); err != nil {
+			if dest.Basis, err = money.Add(dest.Basis, basis); err != nil {
 				return BasisResult{}, err
 			}
-			if dest.Carrying, err = add(dest.Carrying, to.Amount); err != nil {
+			if dest.Carrying, err = money.Add(dest.Carrying, to.Amount); err != nil {
 				return BasisResult{}, err
 			}
 			holdings[to.Account] = dest
@@ -149,13 +132,13 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 		h.Account = m.Account
 		if m.Acquire {
 			var err error
-			if h.Quantity, err = add(h.Quantity, m.Quantity); err != nil {
+			if h.Quantity, err = money.Add(h.Quantity, m.Quantity); err != nil {
 				return BasisResult{}, err
 			}
-			if h.Basis, err = add(h.Basis, m.Amount); err != nil {
+			if h.Basis, err = money.Add(h.Basis, m.Amount); err != nil {
 				return BasisResult{}, err
 			}
-			if h.Carrying, err = add(h.Carrying, m.Amount); err != nil {
+			if h.Carrying, err = money.Add(h.Carrying, m.Amount); err != nil {
 				return BasisResult{}, err
 			}
 			holdings[m.Account] = h
@@ -170,30 +153,34 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 				continue
 			}
 			var err error
-			if quantity, err = add(quantity, state.Quantity); err != nil {
+			if quantity, err = money.Add(quantity, state.Quantity); err != nil {
 				return BasisResult{}, err
 			}
-			if basis, err = add(basis, state.Basis); err != nil {
+			if basis, err = money.Add(basis, state.Basis); err != nil {
 				return BasisResult{}, err
 			}
 		}
 		var cost, remaining int64
 		if policy.Method == "unit-average" {
-			unitCost, err := MulDiv(basis, policy.UnitQuantity, quantity, policy.RoundUp)
+			rounding := money.Down
+			if policy.RoundUp {
+				rounding = money.Up
+			}
+			unitCost, err := money.MulDiv(basis, policy.UnitQuantity, quantity, rounding)
 			if err != nil {
 				return BasisResult{}, err
 			}
-			cost, err = MulDiv(unitCost, m.Quantity, policy.UnitQuantity, false)
+			cost, err = money.MulDiv(unitCost, m.Quantity, policy.UnitQuantity, money.Down)
 			if err != nil {
 				return BasisResult{}, err
 			}
-			remaining, err = MulDiv(unitCost, quantity-m.Quantity, policy.UnitQuantity, false)
+			remaining, err = money.MulDiv(unitCost, quantity-m.Quantity, policy.UnitQuantity, money.Down)
 			if err != nil {
 				return BasisResult{}, err
 			}
 		} else {
 			var err error
-			cost, err = MulDiv(basis, m.Quantity, quantity, false)
+			cost, err = money.MulDiv(basis, m.Quantity, quantity, money.Down)
 			if err != nil {
 				return BasisResult{}, err
 			}
@@ -216,7 +203,7 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 		left, units := remaining, quantity-m.Quantity
 		for _, account := range accounts {
 			state := holdings[account]
-			share, err := MulDiv(left, state.Quantity, units, false)
+			share, err := money.MulDiv(left, state.Quantity, units, money.Down)
 			if err != nil {
 				return BasisResult{}, err
 			}
@@ -233,7 +220,7 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 		}
 		out.Disposals = append(out.Disposals, BasisDisposal{Source: m.Source, Account: m.Account, Quantity: m.Quantity, Cost: cost, RecordedCost: m.Amount})
 	}
-	for _, h := range holdings {
+	for _, h := range bykey.All(holdings) {
 		if h.Quantity == 0 && h.Carrying != 0 {
 			return BasisResult{}, fmt.Errorf("%s: zero quantity retains a recorded carrying amount", h.Account)
 		}
@@ -241,6 +228,5 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 			out.Holdings = append(out.Holdings, h)
 		}
 	}
-	sort.Slice(out.Holdings, func(i, j int) bool { return out.Holdings[i].Account < out.Holdings[j].Account })
 	return out, nil
 }

@@ -49,6 +49,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 // BindingsVersion is the version of the binding contract this binary
@@ -62,8 +65,10 @@ import (
 // lets definitions speak for themselves: a short localized name on completions,
 // a localized description on inventory policies, and a localized reason on each
 // posting a proposal sets. Regional valuation, receipt eligibility and filing
-// interpretations remain in layers.
-const BindingsVersion = 7
+// interpretations remain in layers. It is defined in package release, which
+// bundleddocs can import, so the bundled manual lists the versions this iris
+// can run.
+const BindingsVersion = release.Bindings
 
 // wordingBindings is the first bindings version with localized names, policy
 // descriptions and posting reasons. A book's own layer may use them under any
@@ -82,7 +87,7 @@ func checkWording(what string, texts map[string]string, limit int) error {
 	if len(texts) > 8 {
 		return fmt.Errorf("%s has more than 8 languages", what)
 	}
-	for language, text := range texts {
+	for language, text := range bykey.All(texts) {
 		if language == "" || utf8.RuneCountInString(text) > limit || strings.ContainsAny(text, "\n\r") {
 			return fmt.Errorf("%s in %q must be one line of at most %d characters", what, language, limit)
 		}
@@ -113,6 +118,9 @@ type Overlay struct {
 	// BookSHA is set when a book layer (config/overlays/) is merged in:
 	// the content hash its provenance is labelled with (`book:<sha>`).
 	BookSHA string
+	// BookFiles are the files BookSHA covers, the only ones the layer is
+	// made of, by their path from the folder that holds config/overlays/.
+	BookFiles []string
 	// BookName is the book layer's own short name, by language, when it gives one.
 	BookName map[string]string
 
@@ -236,7 +244,7 @@ func Load(fsys fs.FS, dir string) (*Overlay, error) {
 		if err := yaml.Unmarshal(raw, &f); err != nil {
 			return nil, fmt.Errorf("overlay %s: functions.yaml: %w", m.ID, err)
 		}
-		if env, err = declareFunctions(env, f.Functions); err != nil {
+		if env, err = declareFunctions(env, f.Functions, o.compiler("published")); err != nil {
 			return nil, fmt.Errorf("overlay %s: functions.yaml: %w", m.ID, err)
 		}
 		for _, fn := range f.Functions {
@@ -267,8 +275,7 @@ func Load(fsys fs.FS, dir string) (*Overlay, error) {
 // matches an item already present replaces it (that is how a book layer
 // overrides a published item).
 func loadItems(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) error {
-	check := bookExprChecker(layer)
-	if err := loadRecipes(fsys, dir, env, o, layer, check); err != nil {
+	if err := loadRecipes(fsys, dir, env, o, layer); err != nil {
 		return err
 	}
 	envs := map[Target]envHandle{}
@@ -302,12 +309,7 @@ func loadItems(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) e
 			if !ok {
 				return fmt.Errorf("overlay %s: %s: rule %q: unknown target %q (asset | assets | journal | line)", o.ID, path.Base(file), spec.ID, spec.Target)
 			}
-			for _, e := range []string{spec.When, spec.Assert} {
-				if err := check(e); err != nil {
-					return fmt.Errorf("overlay %s: %s: rule %q: %w", o.ID, path.Base(file), spec.ID, err)
-				}
-			}
-			r, err := compileRule(te, spec, o.functionExprs)
+			r, err := compileRule(te, spec, o.compiler(layer))
 			if err != nil {
 				return fmt.Errorf("overlay %s: %s: rule %q: %w", o.ID, path.Base(file), spec.ID, err)
 			}
@@ -377,7 +379,7 @@ func (o *Overlay) replaceRecipe(r *Recipe) []*Recipe {
 
 // loadRecipes compiles recipes/*.yaml — one recipe per file — against
 // the layer's function environment.
-func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string, check func(string) error) error {
+func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) error {
 	files, err := fs.Glob(fsys, path.Join(dir, "recipes", "*.yaml"))
 	if err != nil {
 		return fmt.Errorf("overlay %s: %w", o.ID, err)
@@ -393,19 +395,20 @@ func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string,
 		if err := yaml.Unmarshal(raw, &spec); err != nil {
 			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
 		}
-		exprs := []string{spec.Result}
-		for _, st := range spec.Steps {
-			exprs = append(exprs, st.While)
-			for i := 1; i < len(st.With.Content); i += 2 {
-				exprs = append(exprs, st.With.Content[i].Value)
+		prefix := o.ID
+		if layer == "book" {
+			// A book's own recipe is book.<id> whichever packages are
+			// selected; to replace a package's recipe it names that recipe
+			// in full (<package>.<name>).
+			prefix = "book"
+			if pkg, name, qualified := strings.Cut(spec.ID, "."); qualified {
+				if old := o.Recipe(spec.ID); old == nil || old.Layer == "book" {
+					return fmt.Errorf("overlay %s: %s: recipe %q: no selected package has this recipe to replace (a new recipe's id has no package name)", o.ID, path.Base(file), spec.ID)
+				}
+				prefix, spec.ID = pkg, name
 			}
 		}
-		for _, e := range exprs {
-			if err := check(e); err != nil {
-				return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
-			}
-		}
-		r, err := compileRecipe(env, o.ID, spec, o.functionExprs)
+		r, err := compileRecipe(env, prefix, spec, o.compiler(layer))
 		if err != nil {
 			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
 		}
@@ -463,7 +466,7 @@ func resolve(cfg book.Config, src Source) (*Overlay, []book.Issue, error) {
 	}
 	o, err := resolveSet(cfg, src)
 	if newer := needsNewerIris(cfg.Overlays, err); len(newer) > 0 {
-		return nil, []book.Issue{book.NewIssue("error", book.FileBook, book.MsgOverlayNeedsNewerIris, map[string]any{"pins": strings.Join(newer, ", ")})}, err
+		return nil, []book.Issue{book.NewIssue("error", book.FileBook, bookmsg.OverlayNeedsNewerIris, map[string]any{"pins": strings.Join(newer, ", ")})}, err
 	}
 	if err != nil {
 		return nil, []book.Issue{configIssue(fmt.Errorf("%w; install exact package copies with iris overlay install", err))}, err

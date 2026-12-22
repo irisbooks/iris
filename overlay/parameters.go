@@ -11,6 +11,8 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 var paramNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -130,7 +132,7 @@ func settingsParams(cfg book.Config, owner, kind, id string) (map[string]any, er
 	if !ok {
 		return nil, fmt.Errorf("settings for %s require a params mapping", id)
 	}
-	for k, v := range values {
+	for k, v := range bykey.All(values) {
 		if err := validatePersistentValue(v); err != nil {
 			return nil, fmt.Errorf("param %s: %w", k, err)
 		}
@@ -195,7 +197,7 @@ func (o *Overlay) ValidateSettings(cfg book.Config) error {
 		if !ok {
 			return fmt.Errorf("overlay_settings must be a mapping")
 		}
-		for owner, raw := range root {
+		for owner, raw := range bykey.All(root) {
 			// Disabled packages retain their settings for an explicit re-enable.
 			if known[owner] == nil {
 				continue
@@ -204,7 +206,7 @@ func (o *Overlay) ValidateSettings(cfg book.Config) error {
 			if !ok {
 				return fmt.Errorf("overlay_settings.%s must be a mapping", owner)
 			}
-			for kind, raw := range groups {
+			for kind, raw := range bykey.All(groups) {
 				if kind != "rules" && kind != "recipes" && kind != "derivations" && kind != "completions" {
 					return fmt.Errorf("unknown overlay settings kind %s", kind)
 				}
@@ -212,7 +214,7 @@ func (o *Overlay) ValidateSettings(cfg book.Config) error {
 				if !ok {
 					return fmt.Errorf("settings %s.%s must be a mapping", owner, kind)
 				}
-				for id := range items {
+				for id := range bykey.All(items) {
 					params, ok := known[owner][kind][id]
 					if !ok {
 						return fmt.Errorf("unknown overlay settings item %s.%s.%s", owner, kind, id)
@@ -294,7 +296,7 @@ func configFromActivation(act map[string]any) book.Config {
 }
 
 func parameterIssue(file, id string, err error) book.Issue {
-	return book.NewIssue("error", file, book.MsgOverlayParamsInvalid, map[string]any{"item": id, "err": err.Error()})
+	return book.NewIssue("error", file, bookmsg.OverlayParamsInvalid, map[string]any{"item": id, "err": err.Error()})
 }
 
 func validateSettingTypes(params []RecipeParam, values map[string]any) error {
@@ -347,7 +349,7 @@ func validatePersistentValue(v any) error {
 	case time.Time:
 		return fmt.Errorf("quote date/timestamp settings as strings (for example '2026-09-01')")
 	case map[string]any:
-		for _, value := range x {
+		for _, value := range bykey.All(x) {
 			if err := validatePersistentValue(value); err != nil {
 				return err
 			}

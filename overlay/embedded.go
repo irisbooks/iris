@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
-	"strconv"
-	"strings"
 	"sync"
 
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/overlay/release"
 	"github.com/irisbooks/iris/overlays"
 )
 
@@ -45,7 +45,7 @@ func newEmbeddedSet(fsys fs.FS) (*embeddedSet, error) {
 			newest[id] = version
 		}
 	}
-	for id, v := range newest {
+	for id, v := range bykey.All(newest) {
 		o, err := s.version(id + "@" + v)
 		if err != nil {
 			return nil, err
@@ -159,27 +159,4 @@ func EmbeddedPins() []string {
 
 // CompareVersions orders overlay versions (YYYY.MM.N) numerically, field
 // by field; a non-numeric field compares as text.
-func CompareVersions(a, b string) int {
-	as, bs := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < len(as) || i < len(bs); i++ {
-		var x, y string
-		if i < len(as) {
-			x = as[i]
-		}
-		if i < len(bs) {
-			y = bs[i]
-		}
-		xi, xerr := strconv.Atoi(x)
-		yi, yerr := strconv.Atoi(y)
-		switch {
-		case xerr == nil && yerr == nil && xi != yi:
-			if xi < yi {
-				return -1
-			}
-			return 1
-		case (xerr != nil || yerr != nil) && x != y:
-			return strings.Compare(x, y)
-		}
-	}
-	return 0
-}
+func CompareVersions(a, b string) int { return release.Compare(a, b) }

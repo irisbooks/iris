@@ -30,8 +30,8 @@ func TestReportSelectedViewComparison(t *testing.T) {
 		profit int64
 	}{{"management", -290000}, {"tax", -171000}} {
 		var code int
-		out := captureStdout(t, func() int {
-			code = cmdReport([]string{"pl", "--json", "--view", tc.view, "--mode", "comparison", "--from", "2026-01-01", "--to", "2026-12-31", path})
+		out := captureStdout(t, func(e *env) int {
+			code = cmdReport(e, []string{"pl", "--json", "--view", tc.view, "--mode", "comparison", "--from", "2026-01-01", "--to", "2026-12-31", path})
 			return code
 		})
 		if code != 0 {
@@ -67,7 +67,7 @@ func TestReportSelectedViewComparison(t *testing.T) {
 		t.Fatal("comparison rewrote source sale")
 	}
 	for _, args := range [][]string{{"pl", "--view", "tax", path}, {"pl", "--mode", "unknown", path}, {"pl", "--view", "missing", "--mode", "comparison", path}} {
-		if code := silence(t, func() int { return cmdReport(withJSON(args)) }); code == 0 {
+		if code := silence(t, func(e *env) int { return cmdReport(e, withJSON(args)) }); code == 0 {
 			t.Fatal("invalid/unapproved selection succeeded", args)
 		}
 	}
@@ -75,9 +75,9 @@ func TestReportSelectedViewComparison(t *testing.T) {
 
 func TestReportComparisonMetadataPreservesLargeInteger(t *testing.T) {
 	var code int
-	out := captureStdout(t, func() int {
+	out := captureStdout(t, func(e *env) int {
 		rc := reportCtx{}
-		code = rc.emit(struct {
+		code = rc.emit(e, struct {
 			Amount int64 `json:"amount"`
 		}{9007199254740993})
 		return code
@@ -127,8 +127,8 @@ func TestReportsIncludeDraftsWithoutMode(t *testing.T) {
 			} {
 				args := append(append(append([]string{}, report.args...), tc.flags...), path)
 				var code int
-				out := captureStdout(t, func() int {
-					code = cmdReport(withJSON(args))
+				out := captureStdout(t, func(e *env) int {
+					code = cmdReport(e, withJSON(args))
 					return code
 				})
 				var response map[string]any
@@ -147,8 +147,8 @@ func TestReportsIncludeDraftsWithoutMode(t *testing.T) {
 		})
 	}
 	for _, mode := range []string{"approved", "unknown"} {
-		if code := silence(t, func() int {
-			return cmdReport([]string{"pl", "--json", "--mode", mode, "--include-drafts", path})
+		if code := silence(t, func(e *env) int {
+			return cmdReport(e, []string{"pl", "--json", "--mode", mode, "--include-drafts", path})
 		}); code == 0 {
 			t.Fatal("explicit incompatible mode accepted", mode)
 		}
@@ -170,13 +170,13 @@ lines:
 ---
 `)
 	before := receiptSourceSnapshot(t, path)
-	out, code := captureBoth(t, func() int {
-		return cmdReport([]string{"pl", "--json", "--view", "management", "--include-drafts", "--from", "2026-01-01", "--to", "2026-12-31", path})
+	out, code := captureBoth(t, func(e *env) int {
+		return cmdReport(e, []string{"pl", "--json", "--view", "management", "--include-drafts", "--from", "2026-01-01", "--to", "2026-12-31", path})
 	})
 	if code != 0 || !strings.Contains(out, `"net": "-289900"`) || !strings.Contains(out, `"mode": "comparison"`) || !strings.Contains(out, `"draftSourcesIncluded": true`) || strings.Contains(out, `"generation"`) {
 		t.Fatal(code, out)
 	}
-	if code := silence(t, func() int { return cmdReport([]string{"pl", "--json", "--view", "management", path}) }); code == 0 {
+	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"pl", "--json", "--view", "management", path}) }); code == 0 {
 		t.Fatal("an approved report of a book with views did not refuse")
 	}
 	if !reflect.DeepEqual(before, receiptSourceSnapshot(t, path)) {
@@ -191,7 +191,7 @@ func TestReportFromGivesPeriodForms(t *testing.T) {
 	run := func(args ...string) map[string]any {
 		t.Helper()
 		var code int
-		out := captureStdout(t, func() int { code = cmdReport(withJSON(append(args, path))); return code })
+		out := captureStdout(t, func(e *env) int { code = cmdReport(e, withJSON(append(args, path))); return code })
 		var response map[string]any
 		if err := jsonv2.Unmarshal([]byte(out), &response); err != nil || code != 0 {
 			t.Fatalf("%v: exit %d, %v: %s", args, code, err, out)
@@ -218,8 +218,8 @@ func TestReportFromGivesPeriodForms(t *testing.T) {
 func TestReportTrendByMonth(t *testing.T) {
 	path := draftReportTestBook(t)
 	var code int
-	out := captureStdout(t, func() int {
-		code = cmdReport([]string{"trend", "--json", "--from", "2026-04-01", "--to", "2026-05-31", path})
+	out := captureStdout(t, func(e *env) int {
+		code = cmdReport(e, []string{"trend", "--json", "--from", "2026-04-01", "--to", "2026-05-31", path})
 		return code
 	})
 	var response map[string]any

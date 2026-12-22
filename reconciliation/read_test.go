@@ -33,7 +33,6 @@ func reconciliationBook(t *testing.T) string {
 
 func TestReadBookBindsActualEvidenceWithoutWritesOrPolicy(t *testing.T) {
 	root := reconciliationBook(t)
-	t.Setenv("IRIS_NOW", "2020-01-01")
 	first, err := ReadBook(root)
 	if err != nil || !first.OK || len(first.Results) != 1 || len(first.Revision) != 64 || first.Source != "local-files" || first.Results[0].Actual != "100" {
 		t.Fatal(first, err)

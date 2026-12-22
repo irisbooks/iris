@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestParseJournalRejectsLegacySource(t *testing.T) {
@@ -24,58 +26,6 @@ func TestParseJournalRejectsLegacySource(t *testing.T) {
 	}
 }
 
-func TestSplitFrontmatter(t *testing.T) {
-	t.Run("valid", func(t *testing.T) {
-		in := "---\nfoo: bar\n---\n\nbody text\n"
-		fm, body, err := SplitFrontmatter([]byte(in))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if string(fm) != "foo: bar\n" {
-			t.Errorf("fm = %q; want %q", fm, "foo: bar\n")
-		}
-		// Body preserves the blank line separator — markdown convention.
-		if string(body) != "\nbody text\n" {
-			t.Errorf("body = %q; want %q", body, "\nbody text\n")
-		}
-	})
-
-	t.Run("no body", func(t *testing.T) {
-		in := "---\nfoo: bar\n---\n"
-		fm, body, err := SplitFrontmatter([]byte(in))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if string(fm) != "foo: bar\n" {
-			t.Errorf("fm = %q; want %q", fm, "foo: bar\n")
-		}
-		if len(body) != 0 {
-			t.Errorf("body = %q; want empty", body)
-		}
-	})
-
-	t.Run("missing opening delim", func(t *testing.T) {
-		_, _, err := SplitFrontmatter([]byte("foo: bar\n---\nbody\n"))
-		if !errors.Is(err, ErrMissingFrontmatter) {
-			t.Errorf("err = %v; want ErrMissingFrontmatter", err)
-		}
-	})
-
-	t.Run("unterminated", func(t *testing.T) {
-		_, _, err := SplitFrontmatter([]byte("---\nfoo: bar\n"))
-		if !errors.Is(err, ErrUnterminatedFrontmatter) {
-			t.Errorf("err = %v; want ErrUnterminatedFrontmatter", err)
-		}
-	})
-
-	t.Run("empty", func(t *testing.T) {
-		_, _, err := SplitFrontmatter([]byte("---\n\n---\nbody\n"))
-		if !errors.Is(err, ErrEmptyFrontmatter) {
-			t.Errorf("err = %v; want ErrEmptyFrontmatter", err)
-		}
-	})
-}
-
 // A block scalar on the frontmatter's last line ends in the newline the file
 // has there, as it does on any other line; it used to lose it.
 func TestParseJournalBytes_BlockOnLastLineKeepsItsNewline(t *testing.T) {
@@ -94,7 +44,7 @@ func TestParseJournalBytes_TooLarge(t *testing.T) {
 	// pathological YAML document (or binary blob) under journals/ can't
 	// exhaust the parser. Both the sync Lambda and `iris validate` parse
 	// through this function, so both reject identically.
-	content := make([]byte, MaxJournalBytes+1)
+	content := make([]byte, booktext.MaxJournalBytes+1)
 	_, err := ParseJournalBytes("journals/x.md", content, 0, Units{})
 	if !errors.Is(err, ErrJournalTooLarge) {
 		t.Fatalf("err = %v; want ErrJournalTooLarge", err)
@@ -129,8 +79,8 @@ lines:
 
 // Parsing a USD journal at scale=2 must convert decimal amounts into
 // int64 minor units, and integer amounts into whole-dollar minor units.
-// The on-disk decimal form is the canonical write shape (Slice 1
-// rationale: humans see $12.34, not 1234).
+// The on-disk decimal form is the canonical write shape: humans see
+// $12.34, not 1234.
 func TestParseJournalBytes_USDDecimalAmounts(t *testing.T) {
 	content := `---
 schema_version: 1

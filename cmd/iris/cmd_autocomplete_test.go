@@ -78,7 +78,7 @@ func autocompleteRead(t *testing.T, root, rel string) string {
 func autocompleteRun(t *testing.T, root string, args ...string) (autocompletePreview, int) {
 	t.Helper()
 	code := -1
-	raw := captureStdout(t, func() int { code = cmdAutocompleteAt(withJSON(args), root); return code })
+	raw := captureStdout(t, func(e *env) int { code = cmdAutocompleteAt(e, withJSON(args), root); return code })
 	var got autocompletePreview
 	if code == 0 {
 		if err := jsonv2.Unmarshal([]byte(raw), &got); err != nil {

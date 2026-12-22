@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 type changingLocalSource struct {
@@ -30,7 +31,7 @@ func (s *changingLocalSource) Open(name string) (fs.File, error) {
 func TestRetainBookLayerRefusesChangingSource(t *testing.T) {
 	tree := fstest.MapFS{book.DirOverlays + "/overlay.yaml": {Data: []byte("id: owner\nextends: example@1\n")}}
 	source := &changingLocalSource{FS: tree, tree: tree}
-	if _, files, err := RetainBookLayer(source); err == nil || len(files) != 0 {
+	if _, files, err := RetainBookLayer(source, nil); err == nil || len(files) != 0 {
 		t.Fatal("retention labelled changed bytes with the original identity", files, err)
 	}
 }
@@ -113,7 +114,7 @@ func TestRetainedLocalDefinitionKeepsOriginalParents(t *testing.T) {
 	tree := snapshotFS(t, pin)
 	tree[book.DirOverlays+"/overlay.yaml"] = &fstest.MapFile{Data: []byte("id: local\nextends: " + pin + "\n")}
 	tree[book.DirOverlays+"/recipes/example.yaml"] = &fstest.MapFile{Data: []byte("id: example\noutput: figures\ndescription: {en: Retained example}\nresult: \"{'amount': 42}\"\n")}
-	sha, files, err := RetainBookLayer(tree)
+	sha, files, err := RetainBookLayer(tree, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +127,7 @@ func TestRetainedLocalDefinitionKeepsOriginalParents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := o.RunRecipe("jp-small-asset-deduction.example", nil, RunContext{})
+	res, err := o.RunRecipe("book.example", nil, RunContext{})
 	if err != nil || res.Source.Overlay != "book:"+sha {
 		t.Fatalf("historical local recipe: %v %v", res, err)
 	}
@@ -179,7 +180,7 @@ func TestDisabledPackageReplaysOnlyRecordedOutput(t *testing.T) {
 	}
 	a.Schedule[0].Amount++
 	issues := ReplayAssetFrom(src, book.Config{Overlays: []string{}}, a)
-	if len(issues) != 1 || issues[0].Code != book.MsgOverlayReplayMismatch {
+	if len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayReplayMismatch {
 		t.Fatal("disabled package lost exact replay", issues)
 	}
 }

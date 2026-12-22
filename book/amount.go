@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 const MaxAmountScale = 18
@@ -29,15 +31,16 @@ const MaxAmountScale = 18
 //	"1000"  → 1000      // ¥1000
 //	"1000.0"→ error     // any fractional with scale=0 is rejected
 //
-// Empty / absent values resolve to 0. Negative values are tolerated at
-// the parse layer; downstream invariants reject them.
+// Empty text is an error: a caller that allows an absent or null amount
+// decides that before calling. Negative values are tolerated at the parse
+// layer; downstream invariants reject them.
 func ParseDecimalAmount(s string, scale int) (int64, error) {
 	if scale < 0 || scale > MaxAmountScale {
 		return 0, fmt.Errorf("amount scale must be between 0 and %d", MaxAmountScale)
 	}
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, nil
+		return 0, fmt.Errorf("amount is empty")
 	}
 
 	neg := false
@@ -170,6 +173,19 @@ func FormatDecimalDigits(minor string, scale int) (string, error) {
 	return digits, nil
 }
 
+// checkDecimalText reports whether s is written as a journal amount is,
+// read at the precision s itself shows. Where the book's scale isn't known,
+// this checks the form; a book with fewer fractional digits still refuses
+// the extra ones.
+func checkDecimalText(s string) error {
+	scale := 0
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		scale = min(len(s)-i-1, MaxAmountScale)
+	}
+	_, err := ParseDecimalAmount(s, scale)
+	return err
+}
+
 func allDigits(s string) bool {
 	for _, r := range s {
 		if r < '0' || r > '9' {
@@ -181,16 +197,16 @@ func allDigits(s string) bool {
 
 // messageAmountArgs names the arguments of a message that are minor-unit
 // amounts.
-var messageAmountArgs = map[MsgCode][]string{
-	MsgLineImbalance:     {"debits", "credits", "diff"},
-	MsgUnbalancedJournal: {"debits", "credits", "net"},
+var messageAmountArgs = map[bookmsg.Code][]string{
+	bookmsg.LineImbalance:     {"debits", "credits", "diff"},
+	bookmsg.UnbalancedJournal: {"debits", "credits", "net"},
 }
 
 // MessageAmountArgs returns args with the message's minor-unit amounts
 // written as decimals at scale, the way journal files write them ("32.40",
 // not 3240). Journal checks run without the book's scale, so a caller that
 // knows it converts before rendering. Other messages come back unchanged.
-func MessageAmountArgs(code MsgCode, args map[string]any, scale int) map[string]any {
+func MessageAmountArgs(code bookmsg.Code, args map[string]any, scale int) map[string]any {
 	keys := messageAmountArgs[code]
 	if len(keys) == 0 {
 		return args

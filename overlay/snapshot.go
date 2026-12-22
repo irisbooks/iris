@@ -18,7 +18,6 @@ import (
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/minisign"
 	"github.com/irisbooks/iris/overlays"
-	"gopkg.in/yaml.v3"
 )
 
 // Snapshot is a complete distribution copy. Hashes detect damage; published
@@ -318,9 +317,16 @@ func (s BookSource) Lookup(pin string) (*Overlay, error) {
 	return withSource(o, s), nil
 }
 
-// RetainBookLayer freezes the original local content and parent selection. The
-// returned files must be durable before changing the active layer or its extends.
-func RetainBookLayer(fsys fs.FS) (string, []book.SeedFile, error) {
+// RetainBookLayer freezes the book layer's content and the packages it runs
+// on, pins (the book's selection), and returns its identity: the copy's
+// extends names pins (onParents). Nil pins take the layer as its extends
+// records it, as for a retained copy. The returned files must be durable
+// before changing the active layer or the book's packages.
+func RetainBookLayer(fsys fs.FS, pins []string) (string, []book.SeedFile, error) {
+	fsys, err := onParents(fsys, book.DirOverlays, pins)
+	if err != nil {
+		return "", nil, err
+	}
 	sha, files, err := layerSHA(fsys, book.DirOverlays)
 	if err != nil {
 		return "", nil, err
@@ -372,14 +378,8 @@ func (s BookSource) local(sha string) (*Overlay, error) {
 	if err != nil {
 		return nil, err
 	}
-	var manifest layerManifest
-	if err = yaml.Unmarshal(raw, &manifest); err != nil {
-		return nil, err
-	}
-	var pins []string
-	if manifest.Extends.Kind == yaml.ScalarNode {
-		pins = []string{manifest.Extends.Value}
-	} else if err = manifest.Extends.Decode(&pins); err != nil {
+	pins, err := ExtendsPins(raw)
+	if err != nil {
 		return nil, err
 	}
 	if len(pins) == 0 || len(pins) > 16 {
@@ -411,7 +411,7 @@ func (s BookSource) Available() ([]Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) > 1024 {
+	if len(entries) > book.MaxPackageStoreFiles {
 		return nil, fmt.Errorf("too many overlay snapshot files")
 	}
 	out := []Snapshot{}
@@ -425,7 +425,7 @@ func (s BookSource) Available() ([]Snapshot, error) {
 			return out, err
 		}
 		total += len(snap.Bundle)
-		if total > 64<<20 {
+		if total > book.MaxPackageStoreBytes {
 			return out, fmt.Errorf("available package snapshots exceed 64 MiB budget")
 		}
 		// Index responses carry identity only, not bundle contents.

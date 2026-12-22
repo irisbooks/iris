@@ -3,10 +3,12 @@ package pricestore
 import (
 	"testing"
 	"time"
+
+	"github.com/irisbooks/iris/money"
 )
 
 func fact(value, revision int64) Observation {
-	return Observation{Unit: "BTC", Currency: "JPY", Date: "2026-10-07", ValueMicro: value, Source: "manual", Origin: OriginServer, Revision: revision, RecordedAt: time.Now()}
+	return Observation{Unit: "BTC", Currency: "JPY", Date: "2026-10-07", Price: money.NewDecimal(value, 6), Source: "manual", Origin: OriginServer, Revision: revision, RecordedAt: time.Now()}
 }
 func edit(value, base int64, id string) Observation {
 	o := fact(value, 0)
@@ -35,7 +37,7 @@ func TestReconcileSourceOnlyChangeConflicts(t *testing.T) {
 func TestReconcileLocalCorrectionAndServerCorrectionConflict(t *testing.T) {
 	local := edit(120, 42, "a")
 	c := foldCells([]Observation{fact(100, 42), local, fact(110, 43)})[local.key()]
-	if !c.conflicted() || c.pending.ValueMicro != 120 || c.effective().ValueMicro != 110 {
+	if !c.conflicted() || c.pending.Price != money.NewDecimal(120, 6) || c.effective().Price != money.NewDecimal(110, 6) {
 		t.Fatalf("lost candidate or report fallback: %+v", c)
 	}
 }
@@ -51,7 +53,7 @@ func TestReconcileAckPreservesAndRebasesNewerLocalCapture(t *testing.T) {
 	}
 	// A separate remote correction must still conflict with that capture.
 	c = foldCells([]Observation{fact(100, 42), first, next, fact(130, 44), ack})[first.key()]
-	if !c.conflicted() || c.effective().ValueMicro != 130 {
+	if !c.conflicted() || c.effective().Price != money.NewDecimal(130, 6) {
 		t.Fatalf("stale ack overwrote remote correction: %+v", c)
 	}
 }
@@ -59,7 +61,7 @@ func TestReconcileAppendOrderWinsOverDeviceClock(t *testing.T) {
 	first, next := edit(110, 0, "first"), edit(120, 0, "next")
 	first.RecordedAt = time.Now().Add(100 * time.Hour)
 	c := foldCells([]Observation{first, next})[first.key()]
-	if c.pending.ValueMicro != 120 {
+	if c.pending.Price != money.NewDecimal(120, 6) {
 		t.Fatal("device clock chose the older local edit")
 	}
 }

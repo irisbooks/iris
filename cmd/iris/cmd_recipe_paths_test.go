@@ -19,8 +19,8 @@ func TestFilingJournalPathContractsAndLegacyReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	balance := overlay.EmbeddedDefaultPin("journal-balance")
-	if out, code := captureBoth(t, func() int {
-		return cmdOverlaySelect([]string{"--pin", balance, "--json", root})
+	if out, code := captureBoth(t, func(e *env) int {
+		return cmdOverlaySelect(e, []string{"--pin", balance, "--json", root})
 	}); code != 0 {
 		t.Fatal(out)
 	}
@@ -40,7 +40,7 @@ let:
   snapshot: ledger_snapshot_v1(journals, date(from), date(to))
 result: "{'source': snapshot.entries[0].path, 'inputs_sha256': snapshot.inputs_sha256}"
 `)
-	if out, code := captureBoth(t, func() int { return cmdOverlayTrust([]string{root}) }); code != 0 {
+	if out, code := captureBoth(t, func(e *env) int { return cmdOverlayTrust(e, []string{root}) }); code != 0 {
 		t.Fatal("trust", code, out)
 	}
 	rel := "journals/2026-05/source.md"
@@ -56,7 +56,7 @@ result: "{'source': snapshot.entries[0].path, 'inputs_sha256': snapshot.inputs_s
 	}
 	params := map[string]any{"from": "2026-01-01", "to": "2026-12-31"}
 	// Reproduce the pre-fix host contract, including its original absolute paths.
-	legacy, err := ov.RunRecipe("journal-balance.paths", params, overlay.RunContext{Book: cfg, Journals: journals})
+	legacy, err := ov.RunRecipe("book.paths", params, overlay.RunContext{Book: cfg, Journals: journals})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ result: "{'source': snapshot.entries[0].path, 'inputs_sha256': snapshot.inputs_s
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := runBookRecipe(root, cfg, ov, "journal-balance.paths", params)
+	current, err := runBookRecipe(root, cfg, ov, "book.paths", params)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ result: "{'source': snapshot.entries[0].path, 'inputs_sha256': snapshot.inputs_s
 	}
 	validate := func(want int) string {
 		t.Helper()
-		out, code := captureBoth(t, func() int { return cmdValidate([]string{"--json", root}) })
+		out, code := captureBoth(t, func(e *env) int { return cmdValidate(e, []string{"--json", root}) })
 		if code != want {
 			t.Fatalf("validate exit %d, want %d: %s", code, want, out)
 		}
@@ -114,7 +114,7 @@ result: "{'source': snapshot.entries[0].path, 'inputs_sha256': snapshot.inputs_s
 	}
 	root = moved
 	// Trust is keyed by the folder's location, so the moved book asks again.
-	if out, code := captureBoth(t, func() int { return cmdOverlayTrust([]string{root}) }); code != 0 {
+	if out, code := captureBoth(t, func(e *env) int { return cmdOverlayTrust(e, []string{root}) }); code != 0 {
 		t.Fatal("trust after move", code, out)
 	}
 	// New relative provenance travels; old absolute provenance is never silently

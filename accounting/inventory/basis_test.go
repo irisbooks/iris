@@ -1,7 +1,6 @@
 package inventory
 
 import (
-	"math"
 	"testing"
 	"time"
 )
@@ -62,10 +61,19 @@ func TestBasisRefusesMissingTransfersOversellsAndOverflow(t *testing.T) {
 			t.Fatal("accepted invalid movement", movement)
 		}
 	}
-	if _, err := MulDiv(math.MaxInt64, 2, 1, false); err == nil {
-		t.Fatal("overflow accepted")
+}
+
+// With several transfers wrong, the first by ID is reported, every time.
+func TestBasisReportsTheFirstWrongTransfer(t *testing.T) {
+	d := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var moves []Movement
+	for _, id := range []string{"t4", "t2", "t1", "t3"} {
+		moves = append(moves, Movement{Source: id, Account: "a", Date: d, Quantity: 1, Transfer: id})
 	}
-	if n, err := MulDiv(math.MaxInt64, 2, 2, false); err != nil || n != math.MaxInt64 {
-		t.Fatal(n, err)
+	for range 50 {
+		_, err := ReplayBasis(moves, nil, BasisPolicy{Method: "unit-average", UnitQuantity: 1})
+		if err == nil || err.Error() != "transfer t1 requires matching own-account movements" {
+			t.Fatal(err)
+		}
 	}
 }

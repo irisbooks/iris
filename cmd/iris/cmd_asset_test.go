@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/csv"
-	"github.com/irisbooks/iris/book"
-	"github.com/irisbooks/iris/overlay"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/overlay"
 )
 
 // writeFixtureAssetBook builds a minimal book on disk: book.yaml with
@@ -73,8 +75,8 @@ func mustWrite(t *testing.T, path, content string) {
 func TestAssetDepreciate_WritesWorkingJournal(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
 
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2026-04", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2026-04", bookPath})
 	}); code != 0 {
 		t.Fatalf("depreciate exit code = %d, want 0", code)
 	}
@@ -111,16 +113,16 @@ func TestAssetDepreciate_WritesWorkingJournal(t *testing.T) {
 
 func TestAssetDepreciate_SkipsExistingFile(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2026-04", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2026-04", bookPath})
 	}); code != 0 {
 		t.Fatalf("first run failed: %d", code)
 	}
 	journalPath := filepath.Join(bookPath, "journals", "2026-04", "auto", "dep-macbook.md")
 	stat1, _ := os.Stat(journalPath)
 	// Second invocation must not overwrite.
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2026-04", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2026-04", bookPath})
 	}); code != 0 {
 		t.Fatalf("second run failed: %d", code)
 	}
@@ -142,8 +144,8 @@ func TestAssetDepreciate_AprilStartFilesUnderCalendarMonth(t *testing.T) {
 	mustWrite(t, filepath.Join(bookPath, "config", "book.yaml"),
 		strings.Replace(string(yaml), "fiscal_start_month: 1", "fiscal_start_month: 4", 1))
 
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2027-02", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2027-02", bookPath})
 	}); code != 0 {
 		t.Fatalf("depreciate exit code = %d, want 0", code)
 	}
@@ -176,8 +178,8 @@ func TestAssetDepreciate_YearFlagGetsHint(t *testing.T) {
 func TestAssetDepreciate_AnnualWritesFYTotalJournal(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
 
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code != 0 {
 		t.Fatalf("depreciate --year exit code = %d, want 0", code)
 	}
@@ -231,8 +233,8 @@ depreciation_expense_account: "費用:減価償却費"
 accumulated_depreciation_account: "資産:減価償却累計額"
 ---
 `)
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code != 0 {
 		t.Fatalf("depreciate --year exit code = %d, want 0", code)
 	}
@@ -245,8 +247,8 @@ accumulated_depreciation_account: "資産:減価償却累計額"
 	}
 
 	out := filepath.Join(t.TempDir(), "assets.csv")
-	if code := silence(t, func() int {
-		return cmdExport([]string{"assets", "--out", out, bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdExport(e, []string{"assets", "--out", out, bookPath})
 	}); code != 0 {
 		t.Fatalf("export assets exit code = %d", code)
 	}
@@ -277,15 +279,15 @@ accumulated_depreciation_account: "資産:減価償却累計額"
 
 func TestAssetDepreciate_AnnualIdempotent(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code != 0 {
 		t.Fatalf("first run failed: %d", code)
 	}
 	journalPath := filepath.Join(bookPath, "journals", "2026-12", "auto", "dep-annual-macbook.md")
 	stat1, _ := os.Stat(journalPath)
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code != 0 {
 		t.Fatalf("second run failed: %d", code)
 	}
@@ -307,8 +309,8 @@ func TestAssetDepreciate_AprilStartAnnualPlacement(t *testing.T) {
 	mustWrite(t, filepath.Join(bookPath, "config", "book.yaml"),
 		strings.Replace(string(yaml), "fiscal_start_month: 1", "fiscal_start_month: 4", 1))
 
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code != 0 {
 		t.Fatalf("depreciate --year exit code = %d, want 0", code)
 	}
@@ -330,13 +332,13 @@ func TestAssetDepreciate_AprilStartAnnualPlacement(t *testing.T) {
 // FY refuses the whole annual run and writes nothing.
 func TestAssetDepreciate_AnnualRefusesWhenMonthlyExists(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2026-04", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2026-04", bookPath})
 	}); code != 0 {
 		t.Fatalf("monthly run failed: %d", code)
 	}
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code == 0 {
 		t.Error("annual run should refuse when a monthly proposal exists in the FY")
 	}
@@ -350,13 +352,13 @@ func TestAssetDepreciate_AnnualRefusesWhenMonthlyExists(t *testing.T) {
 // refuses a monthly run for any month of that FY.
 func TestAssetDepreciate_MonthlyRefusesWhenAnnualExists(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", bookPath})
 	}); code != 0 {
 		t.Fatalf("annual run failed: %d", code)
 	}
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2026-06", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2026-06", bookPath})
 	}); code == 0 {
 		t.Error("monthly run should refuse when an annual proposal exists for the FY")
 	}
@@ -365,8 +367,8 @@ func TestAssetDepreciate_MonthlyRefusesWhenAnnualExists(t *testing.T) {
 		t.Errorf("monthly journal should not have been written: %s", monthlyPath)
 	}
 	// A different FY is a different cadence scope — monthly there is fine.
-	if code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2027-01", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2027-01", bookPath})
 	}); code != 0 {
 		t.Errorf("monthly run in a different FY should succeed, got %d", code)
 	}
@@ -374,8 +376,8 @@ func TestAssetDepreciate_MonthlyRefusesWhenAnnualExists(t *testing.T) {
 
 func TestAssetSchedule_PrintsRow(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
-	out := captureStdout(t, func() int {
-		return cmdAsset([]string{"schedule", bookPath})
+	out := captureStdout(t, func(e *env) int {
+		return cmdAsset(e, []string{"schedule", bookPath})
 	})
 	if !strings.Contains(out, "MacBook Pro 16") {
 		t.Errorf("schedule output missing asset name:\n%s", out)
@@ -389,8 +391,8 @@ func TestExportAssets_CSVStructure(t *testing.T) {
 	bookPath := writeFixtureAssetBook(t)
 	tmp := t.TempDir()
 	outPath := filepath.Join(tmp, "assets.csv")
-	if code := silence(t, func() int {
-		return cmdExport([]string{"assets", "--out", outPath, bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdExport(e, []string{"assets", "--out", outPath, bookPath})
 	}); code != 0 {
 		t.Fatalf("export assets exit code = %d", code)
 	}
@@ -496,8 +498,8 @@ toku_rei: ikkatsu_3yr
 
 func TestAssetDepreciate_RefusesWhenJPRegimeMisdeclared(t *testing.T) {
 	bookPath := writeBadJPRegimeBook(t)
-	code := silence(t, func() int {
-		return cmdAsset([]string{"depreciate", "--apply", "--month", "2026-04", bookPath})
+	code := silence(t, func(e *env) int {
+		return cmdAsset(e, []string{"depreciate", "--apply", "--month", "2026-04", bookPath})
 	})
 	if code == 0 {
 		t.Error("depreciate should refuse when JP regime constraints violated")
@@ -527,7 +529,7 @@ func TestValidate_AssetAccountsAgainstTheChart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		run, err := validateBookAt(bookPath, cfg, false)
+		run, err := validateBookAt(discard(), bookPath, cfg, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -541,7 +543,7 @@ func TestValidate_AssetAccountsAgainstTheChart(t *testing.T) {
 		}
 		return onAsset, hints
 	}
-	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].Code != book.MsgAssetUnknownAccount {
+	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].MsgCode != bookmsg.AssetUnknownAccount {
 		t.Fatalf("strict book: %+v, want the unknown-account error", onAsset)
 	}
 
@@ -551,12 +553,12 @@ func TestValidate_AssetAccountsAgainstTheChart(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustWrite(t, cfgPath, string(cfgBody)+"strict_accounts: false\n")
-	if onAsset, hints := findings(); len(onAsset) != 0 || len(hints) != 1 || hints[0].Code != book.MsgAccountUnlisted {
+	if onAsset, hints := findings(); len(onAsset) != 0 || len(hints) != 1 || hints[0].MsgCode != bookmsg.AccountUnlisted {
 		t.Fatalf("lenient book: errors %+v, hints %+v", onAsset, hints)
 	}
 
 	mustWrite(t, asset, strings.Replace(string(body), `"費用:減価償却費"`, `"雑:償却"`, 1))
-	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].Code != book.MsgUnknownAccountNoPrefix {
+	if onAsset, _ := findings(); len(onAsset) != 1 || onAsset[0].MsgCode != bookmsg.UnknownAccountNoPrefix {
 		t.Fatalf("lenient book, no prefix: %+v", onAsset)
 	}
 }

@@ -234,8 +234,11 @@ func TestInvestmentScopeAndRecordedPrimitiveRefusals(t *testing.T) {
 	}
 	acquisition, carrying, allocation := int64(800000), int64(900000), int64(800000)
 	cfg.OpeningInventory = []book.InventoryOpening{{Account: "Assets:AMZN", Unit: "AMZN", Quantity: 60, Method: "moving-average", AcquisitionCostMinor: &acquisition, CarryingValueMinor: &carrying, AllocationCostMinor: &allocation, AllocationPolicy: "jp-securities-basis@2026.10.2#jp-securities-basis.shares"}}
-	if _, err := o.RunRecipe("jp-securities-basis.basis", p, RunContext{Book: cfg}); err == nil || !strings.Contains(err.Error(), "revalued") {
-		t.Fatal("revalued acquisition basis silently replaced", err)
+	if _, err := o.RunRecipe("jp-securities-basis.basis", p, RunContext{Book: cfg}); err != nil {
+		t.Fatal("a revalued opening was refused:", err)
+	}
+	if next, err := o.InventoryOpenings(cfg, nil); err != nil || len(next) != 1 || *next[0].AcquisitionCostMinor != acquisition || *next[0].CarryingValueMinor != carrying || *next[0].AllocationCostMinor != allocation {
+		t.Fatalf("a revalued opening carried on as %+v %v", next, err)
 	}
 	cfg.OpeningInventory = nil
 	huge := book.Journal{Body: strings.Repeat("x", book.MaxExtraJSONBytes+1)}

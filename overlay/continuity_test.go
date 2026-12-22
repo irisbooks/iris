@@ -8,11 +8,12 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
-// release copies a testdata investment package as another release of it,
+// releaseOf copies a testdata investment package as another release of it,
 // optionally appending manifest YAML (fixes).
-func release(t *testing.T, id, version, manifest string) *Overlay {
+func releaseOf(t *testing.T, id, version, manifest string) *Overlay {
 	t.Helper()
 	root := os.DirFS("testdata/investments")
 	tree := fstest.MapFS{}
@@ -56,7 +57,7 @@ const fixManifest = `fixes:
 func TestOpeningsContinueAcrossRetainedReleases(t *testing.T) {
 	_, all := investmentPackages(t)
 	old := all["jp-securities-basis@2026.10.2"]
-	newer := release(t, "jp-securities-basis", "2026.11.1", "")
+	newer := releaseOf(t, "jp-securities-basis", "2026.11.1", "")
 	rsu, fx := all["jp-rsu@2026.10.2"], all["jp-foreign-currency@2026.10.2"]
 	params := map[string]any{"scope_confirmed": true, "from": "2027-01-01", "to": "2027-12-31"}
 	for _, c := range []struct {
@@ -90,7 +91,7 @@ func TestOpeningsContinueAcrossRetainedReleases(t *testing.T) {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		issues := NewValidation(o, cfg, copies).ValidateOpenings()
-		if c.ok != (len(issues) == 0) || !c.ok && (issues[0].Code != book.MsgOverlayOpeningNotContinued || issues[0].Severity != "error") {
+		if c.ok != (len(issues) == 0) || !c.ok && (issues[0].MsgCode != bookmsg.OverlayOpeningNotContinued || issues[0].Severity != "error") {
 			t.Fatalf("%s: %+v", c.name, issues)
 		}
 		if !c.ok {
@@ -113,7 +114,7 @@ func TestOpeningsContinueAcrossRetainedReleases(t *testing.T) {
 func TestFixesPointAtCorrectedResults(t *testing.T) {
 	_, all := investmentPackages(t)
 	old := all["jp-securities-basis@2026.10.2"]
-	fixed := release(t, "jp-securities-basis", "2026.11.1", fixManifest)
+	fixed := releaseOf(t, "jp-securities-basis", "2026.11.1", fixManifest)
 	rsu, fx := all["jp-rsu@2026.10.2"], all["jp-foreign-currency@2026.10.2"]
 	copies := composedSource{old.Pin(): old, fixed.Pin(): fixed, rsu.Pin(): rsu, fx.Pin(): fx}
 	o, err := Compose("JP", []*Overlay{fixed, rsu, fx}, copies)
@@ -123,7 +124,7 @@ func TestFixesPointAtCorrectedResults(t *testing.T) {
 	cfg := carried(t, "jp-securities-basis@2026.10.2#jp-securities-basis.shares")
 	v := NewValidation(o, cfg, copies)
 	issues := v.ValidateOpenings()
-	if len(issues) != 1 || issues[0].Code != book.MsgOverlayOpeningCorrected || issues[0].Severity != "warning" ||
+	if len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayOpeningCorrected || issues[0].Severity != "warning" ||
 		!strings.Contains(issues[0].Texts["en"], "unit cost rounding corrected") || !strings.Contains(issues[0].Texts["ja"], "単価の端数処理を訂正") {
 		t.Fatalf("%+v", issues)
 	}
@@ -131,7 +132,7 @@ func TestFixesPointAtCorrectedResults(t *testing.T) {
 	// release itself and unrelated packages are not.
 	src := book.RecipeSource{Overlay: "jp-rsu@2026.10.2", InventoryPolicies: map[string]map[string]any{"jp-securities-basis.shares": {"source": "jp-securities-basis@2026.10.2"}}}
 	got := v.correctedResults("filings/2027.md", "filing figures", recipeSourcePins(src)...)
-	if len(got) != 1 || got[0].Code != book.MsgOverlayResultCorrected || got[0].FilePath != "filings/2027.md" {
+	if len(got) != 1 || got[0].MsgCode != bookmsg.OverlayResultCorrected || got[0].FilePath != "filings/2027.md" {
 		t.Fatalf("%+v", got)
 	}
 	src.InventoryPolicies["jp-securities-basis.shares"]["source"] = fixed.Pin()

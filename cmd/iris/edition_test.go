@@ -4,12 +4,14 @@ import (
 	jsonv2 "encoding/json/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	binaryupdate "github.com/irisbooks/iris/internal/update"
 )
 
@@ -35,7 +37,7 @@ func TestEachCommandIsInItsEdition(t *testing.T) {
 			missing = append(missing, path)
 		}
 	})
-	switch edition {
+	switch edition.name {
 	case "online":
 		if len(missing) > 0 {
 			t.Fatalf("online edition: no implementation registered for %v (registerOnline in edition_online.go)", missing)
@@ -45,14 +47,24 @@ func TestEachCommandIsInItsEdition(t *testing.T) {
 			t.Fatalf("oss edition lacks %v; want exactly the online commands %v", missing, onlineCommands)
 		}
 	default:
-		t.Fatalf("edition %q", edition)
+		t.Fatalf("edition %q", edition.name)
+	}
+}
+
+// Every hook is set, so a shared command calls one without checking.
+func TestEditionHooksAreSet(t *testing.T) {
+	hooks := reflect.ValueOf(edition)
+	for i := range hooks.NumField() {
+		if f := hooks.Field(i); f.Kind() != reflect.Bool && f.IsZero() {
+			t.Errorf("the %s edition doesn't set %s", edition.name, hooks.Type().Field(i).Name)
+		}
 	}
 }
 
 // In the oss edition an online command answers with one line naming the
 // edition that has it, and help leaves it out.
 func TestOnlineCommandsNameTheirEdition(t *testing.T) {
-	if edition != "oss" {
+	if edition.name != "oss" {
 		t.Skip("the oss edition's answer")
 	}
 	isolateCredentials(t)
@@ -86,12 +98,12 @@ func TestUpdateDownloadsThisEditionsBinary(t *testing.T) {
 	isolateCredentials(t)
 	t.Setenv("IRIS_DL_BASE", "")
 	t.Setenv("IRIS_API_ENDPOINT", "")
-	c := releaseClient()
+	c := edition.releaseClient()
 	suffix := "_" + runtime.GOOS + "_" + runtime.GOARCH
 	if runtime.GOOS == "windows" {
 		suffix += ".exe"
 	}
-	switch edition {
+	switch edition.name {
 	case "online":
 		if c.BaseURL != binaryupdate.DefaultBaseURL || c.Fallback != binaryupdate.DefaultFallbackURL || c.AssetName() != "iris"+suffix {
 			t.Fatalf("online client: base %q fallback %q asset %q", c.BaseURL, c.Fallback, c.AssetName())
@@ -108,12 +120,12 @@ func TestUpdateDownloadsThisEditionsBinary(t *testing.T) {
 // seal state is unknown there, and year-end creates the next folder as with
 // --local, naming the edition that syncs the cloud book.
 func TestOSSTreatsALinkedBookAsPlainFiles(t *testing.T) {
-	if edition != "oss" {
+	if edition.name != "oss" {
 		t.Skip("the oss edition's answer")
 	}
 	isolateCredentials(t)
 	bookPath := yearendTestBook(t)
-	if err := book.SetBookID(bookPath, "bk_01arz3ndektsv4rrffq69g5fav"); err != nil {
+	if err := booksync.SetBookID(bookPath, "bk_01arz3ndektsv4rrffq69g5fav"); err != nil {
 		t.Fatal(err)
 	}
 	out, stderr, code := captureCLI(t, []string{"status", "--book-path", bookPath, "--json"})

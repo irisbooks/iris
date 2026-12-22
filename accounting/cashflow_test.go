@@ -81,7 +81,7 @@ func TestCashFlow(t *testing.T) {
 
 	// A chart that marks no cash account has nothing to follow.
 	plain := []book.Account{{Path: "資産:普通預金", Type: book.AccountAsset}}
-	if none := CashFlow(journals, plain, book.Date{}.Time, book.Date{}.Time); len(none.CashAccounts) != 0 || none.NetChange != 0 || none.Balanced != nil {
+	if none := CashFlow(journals, plain, book.Date{}.Time, book.NewDate(2026, 12, 31).Time); len(none.CashAccounts) != 0 || none.NetChange != 0 || none.Balanced != nil {
 		t.Errorf("no cash accounts: %+v", none)
 	}
 }

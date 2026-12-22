@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestPreparedFieldsRetainExactSourcesAndReplayWithoutActiveSelection(t *testing.T) {
@@ -18,7 +20,7 @@ func TestPreparedFieldsRetainExactSourcesAndReplayWithoutActiveSelection(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	metadata := prepared.Journal.Lines[0].Extra[book.PreparationSourceField].(map[string]any)["tax"].(map[string]any)
+	metadata := prepared.Journal.Lines[0].Extra[bookedit.PreparationSourceField].(map[string]any)["tax"].(map[string]any)
 	classification := metadata["category"].(map[string]any)
 	if classification["point"] != "tax-policy.purchase-classification" || classification["overlay"] != provider.Pin() || classification["owner_overlay"] != policy.Pin() || classification["bindings"] != BindingsVersion {
 		t.Fatal("missing exact owner/provider provenance", classification)
@@ -38,7 +40,7 @@ func TestPreparedFieldsRetainExactSourcesAndReplayWithoutActiveSelection(t *test
 	}
 	delete(source, provider.Pin())
 	issues := ReplayPreparedFieldsFrom(source, prepared.Journal, in.Journal.FilePath)
-	if len(issues) != 1 || issues[0].Code != book.MsgPreparationReplayUnavailable || issues[0].Severity != "warning" {
+	if len(issues) != 1 || issues[0].MsgCode != bookmsg.PreparationReplayUnavailable || issues[0].Severity != "warning" {
 		t.Fatal("missing exact provider silently substituted", issues)
 	}
 }
@@ -58,14 +60,14 @@ func TestPreparedReplayDetectsChangedFactsOutputsAndMalformedProvenance(t *testi
 		func(j *book.Journal) { j.Lines[0].Debit++ },
 		func(j *book.Journal) { j.Lines[0].Extra["tax"].(map[string]any)["amount"] = 101 },
 		func(j *book.Journal) {
-			j.Lines[0].Extra[book.PreparationSourceField].(map[string]any)["tax"].(map[string]any)["amount"].(map[string]any)["interface_version"] = 2
+			j.Lines[0].Extra[bookedit.PreparationSourceField].(map[string]any)["tax"].(map[string]any)["amount"].(map[string]any)["interface_version"] = 2
 		},
-		func(j *book.Journal) { j.Lines[0].Extra[book.PreparationSourceField] = []any{"not a mapping"} },
+		func(j *book.Journal) { j.Lines[0].Extra[bookedit.PreparationSourceField] = []any{"not a mapping"} },
 	} {
 		j := clonePreparationJournal(prepared.Journal)
 		mutate(&j)
 		issues := ReplayPreparedFieldsFrom(source, j, j.FilePath)
-		if len(issues) == 0 || issues[0].Code != book.MsgPreparationReplayInvalid || issues[0].Severity != "error" {
+		if len(issues) == 0 || issues[0].MsgCode != bookmsg.PreparationReplayInvalid || issues[0].Severity != "error" {
 			t.Fatal("modified provenance or facts accepted", issues)
 		}
 	}
@@ -75,7 +77,7 @@ func TestPreparedReplayDetectsChangedFactsOutputsAndMalformedProvenance(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	metadata := prepared.Journal.Lines[0].Extra[book.PreparationSourceField].(map[string]any)["tax"].(map[string]any)
+	metadata := prepared.Journal.Lines[0].Extra[bookedit.PreparationSourceField].(map[string]any)["tax"].(map[string]any)
 	if _, present := metadata["category"]; present {
 		t.Fatal("owner-authored field falsely attributed")
 	}

@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/accounting"
-	"github.com/irisbooks/iris/accounting/networth"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 	"github.com/irisbooks/iris/reconciliation"
 )
 
@@ -41,7 +41,7 @@ func fundInput(t *testing.T) Input {
 	}
 	in := Input{Books: []Book{b}, Currency: "JPY", GeneratedAt: day("2026-09-01").Time}
 	for i, row := range fundCSV(t, "raw/nav.csv")[1:] {
-		quotedMicro, err := book.ParseDecimalAmount(row[2], networth.PriceScaleDigits)
+		quotedMicro, err := book.ParseDecimalAmount(row[2], 6)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,12 +49,12 @@ func fundInput(t *testing.T) Input {
 		if err != nil || units <= 0 || quotedMicro%units != 0 {
 			t.Fatal("fixture quotation is not exact at price precision", row, err)
 		}
-		in.Prices = append(in.Prices, Price{Unit: row[1], Currency: "JPY", Date: row[0], ValueMicro: quotedMicro / units, Source: "Synthetic raw/nav.csv L" + strconv.Itoa(i+2)})
+		in.Prices = append(in.Prices, Price{Unit: row[1], Currency: "JPY", Date: row[0], Price: money.NewDecimal(quotedMicro/units, 6), Source: "Synthetic raw/nav.csv L" + strconv.Itoa(i+2)})
 	}
 	return in
 }
 
-func fundAssertions(t *testing.T, b Book) []accounting.BalanceAssertionResult {
+func fundAssertions(t *testing.T, b Book) []reconciliation.BalanceAssertionResult {
 	t.Helper()
 	source, err := book.ParseBalanceAssertionsFile(filepath.Join(fundFixture, book.FileBalanceAssertions))
 	if err != nil {
@@ -72,7 +72,7 @@ func fundAssertions(t *testing.T, b Book) []accounting.BalanceAssertionResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, err := accounting.CheckBalanceAssertions(b.Config, chart, b.Journals, source, hashes)
+	results, err := reconciliation.CheckBalanceAssertions(b.Config, chart, b.Journals, source, hashes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestCompleteFundWorkflowPreservesCashUnitsBasisAndDatedValue(t *testing.T) 
 	checked, err := book.ValidateBook(fundFixture, book.WithJournalValidator(func(j book.Journal, path string) []book.Issue {
 		var issues []book.Issue
 		for _, issue := range accounting.ValidateJournal(j, chart) {
-			issues = append(issues, issue.ToIssue("error", path))
+			issues = append(issues, issue.In(path))
 		}
 		return issues
 	}))
@@ -114,7 +114,7 @@ func TestCompleteFundWorkflowPreservesCashUnitsBasisAndDatedValue(t *testing.T) 
 	if trades[1][3] != "100000" || trades[1][4] != "100000" || trades[2][3] != "20000" || trades[2][4] != "26000" || trades[2][5] != "20000" || trades[2][6] != "6000" || holdings[2][2] != "80000" || holdings[2][3] != "80000" || bank[5][1] != "926000" {
 		t.Fatal("independent broker/bank source facts changed")
 	}
-	if in.Prices[0].ValueMicro != 1234500 || in.Prices[1].ValueMicro != 1500000 {
+	if in.Prices[0].Price != money.NewDecimal(1234500, 6) || in.Prices[1].Price != money.NewDecimal(1500000, 6) {
 		t.Fatal("per-10000 quotation used as one-unit price", in.Prices)
 	}
 	data, err := Compile(in)
@@ -140,7 +140,7 @@ func TestCompleteFundWorkflowPreservesCashUnitsBasisAndDatedValue(t *testing.T) 
 		for _, p := range statement.Positions {
 			if p.Unit == "SYNTHFUND" {
 				found = true
-				if p.Quantity != tc.quantity || p.BookValue != tc.carrying || p.ValueMicro != tc.price || p.PriceDate.Format("2006-01-02") != tc.priceDate {
+				if p.Quantity != tc.quantity || p.BookValue != tc.carrying || p.Price != money.NewDecimal(tc.price, 6) || p.PriceDate.Format("2006-01-02") != tc.priceDate {
 					t.Fatal("future or mis-scaled observation used", p)
 				}
 			}
@@ -211,7 +211,7 @@ func TestFundWorkflowDistinguishesMissingQuantityBasisAndPrice(t *testing.T) {
 	})
 	t.Run("quoted NAV used as one unit", func(t *testing.T) {
 		in := fundInput(t)
-		in.Prices[1].ValueMicro *= 10000
+		in.Prices[1].Price = money.NewDecimal(15000, 0)
 		data, err := Compile(in)
 		if err != nil {
 			t.Fatal(err)

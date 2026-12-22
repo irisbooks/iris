@@ -3,6 +3,7 @@ package overlay
 import (
 	"fmt"
 	"maps"
+	"strings"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
@@ -81,8 +82,11 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 	}
 	engineFunctions := base.Functions()
 	nodes, names := int64(0), 0
-	var expand func(*exprpb.Expr, map[string]string, map[string]bool) (*exprpb.Expr, error)
-	expand = func(original *exprpb.Expr, params map[string]string, stack map[string]bool) (*exprpb.Expr, error) {
+	// namespace is the package whose function body is being expanded ("" for
+	// the caller's own expression and a book's own functions): in a package's
+	// body a plain call names that package's function, never the book's.
+	var expand func(*exprpb.Expr, map[string]string, map[string]bool, string) (*exprpb.Expr, error)
+	expand = func(original *exprpb.Expr, params map[string]string, stack map[string]bool, namespace string) (*exprpb.Expr, error) {
 		if original == nil {
 			return nil, nil
 		}
@@ -103,7 +107,7 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 		}
 		child := func(expr **exprpb.Expr) error {
 			var err error
-			*expr, err = expand(*expr, params, stack)
+			*expr, err = expand(*expr, params, stack, namespace)
 			return err
 		}
 		if loop := e.GetComprehensionExpr(); loop != nil {
@@ -118,7 +122,7 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 			delete(inner, loop.IterVar)
 			delete(inner, loop.IterVar2)
 			for _, part := range []**exprpb.Expr{&loop.LoopCondition, &loop.LoopStep} {
-				value, err := expand(*part, inner, stack)
+				value, err := expand(*part, inner, stack, namespace)
 				if err != nil {
 					return nil, err
 				}
@@ -126,7 +130,7 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 			}
 			resultParams := maps.Clone(params)
 			delete(resultParams, loop.AccuVar)
-			value, err := expand(loop.Result, resultParams, stack)
+			value, err := expand(loop.Result, resultParams, stack, namespace)
 			if err != nil {
 				return nil, err
 			}
@@ -159,6 +163,14 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 			}
 		}
 		if call := e.GetCallExpr(); call != nil {
+			// A checked expression names a package's function in full
+			// (jp_rsu.regime); a function body is only parsed, so there the
+			// same call reads as a method of an identifier.
+			if target := call.GetTarget().GetIdentExpr(); target != nil && params[target.Name] == "" && helpers[target.Name+"."+call.Function] != nil {
+				call.Function, call.Target = target.Name+"."+call.Function, nil
+			} else if namespace != "" && call.Target == nil && helpers[namespace+"."+call.Function] != nil {
+				call.Function = namespace + "." + call.Function
+			}
 			if err := child(&call.Target); err != nil {
 				return nil, err
 			}
@@ -167,7 +179,9 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 					return nil, err
 				}
 			}
-			if specs := helpers[call.Function]; len(specs) > 0 {
+			// In a package's body a plain name that isn't the package's own
+			// function is the engine's, even where the book has one.
+			if specs := helpers[call.Function]; len(specs) > 0 && (namespace == "" || strings.Contains(call.Function, ".")) {
 				if engineFunctions[call.Function] != nil {
 					return nil, fmt.Errorf("private helper %s cannot override an engine function", call.Function)
 				}
@@ -186,8 +200,12 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 					names++
 					bindings[param.Name] = fmt.Sprintf("@iris_arg_%d", names)
 				}
+				inner := ""
+				if dot := strings.LastIndex(call.Function, "."); dot >= 0 {
+					inner = call.Function[:dot]
+				}
 				stack[call.Function] = true
-				body, err := expand(parsed.Expr(), bindings, stack)
+				body, err := expand(parsed.Expr(), bindings, stack, inner)
 				delete(stack, call.Function)
 				if err != nil {
 					return nil, err
@@ -221,7 +239,7 @@ func expandPrivateHelpers(env *cel.Env, ast *cel.Ast, helpers map[string][]funct
 		}
 		return e, nil
 	}
-	expr, err := expand(ast.Expr(), nil, map[string]bool{})
+	expr, err := expand(ast.Expr(), nil, map[string]bool{}, "")
 	if err != nil {
 		return nil, err
 	}
@@ -266,34 +284,4 @@ func cloneExpressionNode(source *exprpb.Expr) *exprpb.Expr {
 		}}
 	}
 	return e
-}
-
-// Keep the original checked type for caller declarations, while the executable
-// program includes every private helper in the same tracked evaluation.
-func compileWithHelpers(env *cel.Env, expr string, helpers map[string][]functionSpec) (*cel.Ast, cel.Program, error) {
-	ast, _, err := compile(env, expr)
-	if err != nil {
-		return nil, nil, err
-	}
-	env, err = env.Extend(eagerResultFunction())
-	if err != nil {
-		return nil, nil, err
-	}
-	expanded, err := expandPrivateHelpers(env, ast, helpers, false, 32768)
-	if err != nil {
-		return nil, nil, err
-	}
-	program, err := env.Program(expanded, cel.CostTracking(expressionAllocationCost{}), cel.CostLimit(costLimit))
-	return ast, program, err
-}
-
-func compileBoolWithHelpers(env *cel.Env, expr string, helpers map[string][]functionSpec) (cel.Program, error) {
-	ast, program, err := compileWithHelpers(env, expr, helpers)
-	if err != nil {
-		return nil, err
-	}
-	if !cel.BoolType.IsAssignableType(ast.OutputType()) {
-		return nil, fmt.Errorf("must be bool, is %s", ast.OutputType())
-	}
-	return program, nil
 }

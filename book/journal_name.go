@@ -16,6 +16,12 @@ import (
 // writer chose), and a two-digit number that keeps entries with the same date
 // and slug apart. iris view, the cloud connector and the manual use this one
 // form, so a book's names don't depend on which of them wrote the entry.
+//
+// The trailing number tells entries apart; it doesn't order them. A day's
+// inventory movements are calculated in file-name order, so where that order
+// matters (a sale and a purchase of one unit on one day) the writer puts a
+// number after the date: 2026-12-18-01-sbi-01.md, 2026-12-18-02-sbi-02.md.
+// iris never adds one; validate warns where names without one decide a day.
 
 // maxJournalSlug keeps names short enough to read in a file list. It counts
 // characters, so a slug in a three-byte script stays near 120 bytes, well

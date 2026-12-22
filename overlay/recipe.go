@@ -15,6 +15,9 @@ import (
 	"github.com/irisbooks/iris/accounting/asset"
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/money"
 )
 
 // Recipes.
@@ -146,7 +149,7 @@ func paramCELType(t string) (*cel.Type, error) {
 	return nil, fmt.Errorf("unknown param type %q (int | double | string | bool | month | map | list)", t)
 }
 
-func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map[string][]functionSpec) (*Recipe, error) {
+func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, c exprCompiler) (*Recipe, error) {
 	if !idRe.MatchString(spec.ID) {
 		return nil, fmt.Errorf("id %q must be lowercase [a-z0-9-]", spec.ID)
 	}
@@ -188,7 +191,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 		return nil, fmt.Errorf("let: %w", err)
 	}
 	for _, p := range lets {
-		ast, prg, err := compileWithHelpers(env, p.expr, helpers)
+		ast, prg, err := c.program(env, p.expr)
 		if err != nil {
 			return nil, fmt.Errorf("let %s: %w", p.name, err)
 		}
@@ -229,7 +232,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 				}
 				arg.literal = lit
 			default:
-				_, prg, err := compileWithHelpers(env, v.Value, helpers)
+				_, prg, err := c.program(env, v.Value)
 				if err != nil {
 					return nil, fmt.Errorf("step %s: %s: %w", s.ID, k, err)
 				}
@@ -242,7 +245,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 			if err != nil {
 				return nil, err
 			}
-			if step.whilePrg, err = compileBoolWithHelpers(rowEnv, s.While, helpers); err != nil {
+			if step.whilePrg, err = c.boolean(rowEnv, s.While); err != nil {
 				return nil, fmt.Errorf("step %s: while: %w", s.ID, err)
 			}
 		}
@@ -252,7 +255,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 		}
 	}
 
-	ast, prg, err := compileWithHelpers(env, spec.Result, helpers)
+	ast, prg, err := c.program(env, spec.Result)
 	if err != nil {
 		return nil, fmt.Errorf("result: %w", err)
 	}
@@ -377,7 +380,7 @@ func coerceParams(params []RecipeParam, in map[string]any, partial bool) (map[st
 		}
 		out[p.Name] = c
 	}
-	for k := range in {
+	for k := range bykey.All(in) {
 		found := false
 		for _, p := range params {
 			if p.Name == k {
@@ -613,13 +616,14 @@ func (o *Overlay) runRecipe(id string, params map[string]any, rc RunContext, def
 	return res, nil
 }
 
-// rowsFromValue converts a CEL list of {period, amount} maps to rows.
+// rowsFromNative converts a CEL list of {period, amount} maps to rows.
 func rowsFromNative(raw any) ([]book.ScheduleRow, error) {
 	list, ok := raw.([]any)
 	if !ok {
 		return nil, fmt.Errorf("schedule result must be a row list")
 	}
 	rows := make([]book.ScheduleRow, 0, len(list))
+	var total int64 // what reads the rows adds them up
 	for i, e := range list {
 		m, ok := e.(map[string]any)
 		if !ok {
@@ -632,6 +636,9 @@ func rowsFromNative(raw any) ([]book.ScheduleRow, error) {
 		amt, ok := asset.ArgInt(m["amount"])
 		if !ok {
 			return nil, fmt.Errorf("row %d: amount %v is not an integer", i, m["amount"])
+		}
+		if total, err = money.Add(total, amt); err != nil {
+			return nil, fmt.Errorf("row %d: the rows' total: %w", i, err)
 		}
 		rows = append(rows, book.ScheduleRow{Period: p, Amount: amt})
 	}
@@ -680,7 +687,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 		return nil
 	}
 	warn := func(reason string) []book.Issue {
-		return []book.Issue{book.NewIssue("warning", a.FilePath, book.MsgOverlayReplayUnavailable,
+		return []book.Issue{book.NewIssue("warning", a.FilePath, bookmsg.OverlayReplayUnavailable,
 			map[string]any{"recipe": src.Recipe, "what": "schedule", "reason": reason})}
 	}
 	ro, ok := o.replayOverlay(src.Overlay, o.Recipe(src.Recipe))
@@ -697,7 +704,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 	if src.Bindings > BindingsVersion {
 		return warn(fmt.Sprintf("recorded with bindings v%d, this iris implements v%d", src.Bindings, BindingsVersion))
 	}
-	for name, ver := range src.Primitives {
+	for name, ver := range bykey.All(src.Primitives) {
 		if _, ok := asset.PrimitiveByVersion(name, ver); !ok {
 			return warn(fmt.Sprintf("primitive %s@%d is not in this iris", name, ver))
 		}
@@ -708,7 +715,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 	}
 	res, err := ro.runRecipe(src.Recipe, src.Params, RunContext{Book: cfg, budget: budget, primitiveVersions: versions}, false)
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", a.FilePath, book.MsgOverlayRecipeError,
+		return []book.Issue{book.NewIssue("error", a.FilePath, bookmsg.OverlayRecipeError,
 			map[string]any{"recipe": src.Recipe, "err": err.Error()})}
 	}
 	recorded, replayed := a.Schedule, res.Rows
@@ -717,7 +724,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 		replayed = rowsBefore(replayed, a.Disposal.Date.Time)
 	}
 	if detail := diffRows(recorded, replayed); detail != "" {
-		return []book.Issue{book.NewIssue("error", a.FilePath, book.MsgOverlayReplayMismatch,
+		return []book.Issue{book.NewIssue("error", a.FilePath, bookmsg.OverlayReplayMismatch,
 			map[string]any{"recipe": src.Recipe, "overlay": src.Overlay, "what": "schedule", "detail": detail})}
 	}
 	return nil
@@ -801,11 +808,11 @@ func (o *Overlay) ValidateFilingWithContext(f book.Filing, rel string, rc RunCon
 func (o *Overlay) validateFilingWithContext(f book.Filing, rel string, rc RunContext) []book.Issue {
 	src := f.Source
 	if src.JournalPaths != "" && src.JournalPaths != book.JournalPathsBookRelativeV1 {
-		return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayRecipeError,
+		return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayRecipeError,
 			map[string]any{"recipe": src.Recipe, "err": "unsupported recorded journal path contract"})}
 	}
 	warn := func(reason string) []book.Issue {
-		return []book.Issue{book.NewIssue("warning", rel, book.MsgOverlayReplayUnavailable,
+		return []book.Issue{book.NewIssue("warning", rel, bookmsg.OverlayReplayUnavailable,
 			map[string]any{"recipe": src.Recipe, "what": "figures", "reason": reason})}
 	}
 	ro, ok := o.replayOverlay(src.Overlay, o.Recipe(src.Recipe))
@@ -835,11 +842,11 @@ func (o *Overlay) validateFilingWithContext(f book.Filing, rel string, rc RunCon
 	}
 	res, err := ro.runRecipe(src.Recipe, src.Params, rc, false)
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayRecipeError,
+		return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayRecipeError,
 			map[string]any{"recipe": src.Recipe, "err": err.Error()})}
 	}
 	if detail := DiffFigures(f.Figures, res.Figures); detail != "" {
-		return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayReplayMismatch,
+		return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayReplayMismatch,
 			map[string]any{"recipe": src.Recipe, "overlay": src.Overlay, "what": "figures", "detail": detail})}
 	}
 	return nil

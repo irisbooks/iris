@@ -16,6 +16,11 @@
 # that prefix; use it only where the whole prefix is network by definition.
 # Closures count as part of the function that holds them, so give a network
 # tool or handler a function of its own rather than declaring its builder.
+#
+# A call inside a function's own package doesn't make the caller a user: the
+# function it leads to is the one declared here. commands.txt lists the
+# commands that get to one, so calling a declared function from an offline
+# command fails there.
 
 # The network layer. Callers outside these packages are declared below.
 internal/neterr.*          names network failures; every request goes through neterr.Do

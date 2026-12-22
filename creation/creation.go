@@ -5,6 +5,7 @@ package creation
 import (
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 // CommonPins is what every new Book starts with, in every region: the newest
@@ -35,18 +36,8 @@ func RegionPins(region string) []string {
 	}
 	var pins []string
 	for _, id := range ids {
-		best := ""
-		for _, e := range index.Packages {
-			pid, version := overlay.ParsePin(e.Pin)
-			if pid != id || e.Withdrawn || e.RequiresBindings > overlay.BindingsVersion {
-				continue
-			}
-			if _, bestVersion := overlay.ParsePin(best); best == "" || overlay.CompareVersions(version, bestVersion) > 0 {
-				best = e.Pin
-			}
-		}
-		if best != "" {
-			pins = append(pins, best)
+		if newest := index.Newest(id, release.Filter{}); newest != "" {
+			pins = append(pins, newest)
 		}
 	}
 	return pins

@@ -234,7 +234,7 @@ func TestFunctionalCatalogTaxValidationAndProposalsAreIndependent(t *testing.T) 
 	for _, o := range []*Overlay{checks, withAmounts} {
 		found := false
 		for _, issue := range o.ValidateJournal(cfg, journal, rel) {
-			if string(issue.Code) == "tax.category-unknown" {
+			if string(issue.MsgCode) == "tax.category-unknown" {
 				found = true
 			}
 		}

@@ -38,7 +38,7 @@ func equipmentContextBook(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	mustWrite(t, filepath.Join(path, book.FileChart), "accounts:\n- {path: Assets:Equipment, type: asset}\n- {path: Expenses:Depreciation, type: expense}\n- {path: Assets:AccumulatedDepreciation, type: asset}\n")
-	o, issues := resolveBookOverlay(path, readBookConfig(t, path), false)
+	o, issues := resolveBookOverlay(path, readBookConfig(t, path), nil)
 	if o == nil || len(issues) != 0 {
 		t.Fatalf("fixture source: %v %v", o, issues)
 	}

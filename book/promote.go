@@ -1,20 +1,25 @@
 package book
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/money"
+)
 
 // PromoteError is a PromoteToPosted refusal carrying a catalog message
 // code, so the caller can render it in the book's language — the same
 // text `iris validate` shows for the same problem.
 type PromoteError struct {
 	Field string // frontmatter selector the message is about: "status", "lines", "lines[2]"
-	Code  MsgCode
+	Code  bookmsg.Code
 	Args  map[string]any
 }
 
 // Localize renders the refusal in lang ("en" | "ja") as "field: message",
 // the shape `iris validate` prints.
 func (e *PromoteError) Localize(lang string) string {
-	return e.Field + ": " + FormatMessage(e.Code, e.Args, lang)
+	return e.Field + ": " + bookmsg.Format(e.Code, e.Args, lang)
 }
 
 func (e *PromoteError) Error() string { return e.Localize("en") }
@@ -52,32 +57,56 @@ func PromoteToPosted(j *Journal) error {
 	case StatusDraft:
 		// fall through to validation
 	default:
-		return &PromoteError{Field: "status", Code: MsgStatusInvalid, Args: map[string]any{"got": fmt.Sprintf("%q", j.Status)}}
+		return &PromoteError{Field: "status", Code: bookmsg.StatusInvalid, Args: map[string]any{"got": fmt.Sprintf("%q", j.Status)}}
 	}
 	if j.SchemaVersion > SchemaVersion {
-		return &PromoteError{Field: "schema_version", Code: MsgSchemaVersionFuture, Args: map[string]any{"got": j.SchemaVersion, "max": SchemaVersion}}
+		return &PromoteError{Field: "schema_version", Code: bookmsg.SchemaVersionFuture, Args: map[string]any{"got": j.SchemaVersion, "max": SchemaVersion}}
 	}
 	if len(j.Lines) == 0 {
-		return &PromoteError{Field: "lines", Code: MsgJournalLinesRequired}
+		return &PromoteError{Field: "lines", Code: bookmsg.JournalLinesRequired}
 	}
-	var debits, credits int64
 	for i, line := range j.Lines {
 		hasDebit := line.Debit != 0
 		hasCredit := line.Credit != 0
 		if hasDebit && hasCredit {
-			return &PromoteError{Field: fmt.Sprintf("lines[%d]", i), Code: MsgLineBothSides}
+			return &PromoteError{Field: fmt.Sprintf("lines[%d]", i), Code: bookmsg.LineBothSides}
 		}
 		if !hasDebit && !hasCredit {
-			return &PromoteError{Field: fmt.Sprintf("lines[%d]", i), Code: MsgLineNoSide}
+			return &PromoteError{Field: fmt.Sprintf("lines[%d]", i), Code: bookmsg.LineNoSide}
 		}
-		debits += line.Debit
-		credits += line.Credit
+		if line.Debit < 0 {
+			return &PromoteError{Field: fmt.Sprintf("lines[%d].debit", i), Code: bookmsg.LineNegative}
+		}
+		if line.Credit < 0 {
+			return &PromoteError{Field: fmt.Sprintf("lines[%d].credit", i), Code: bookmsg.LineNegative}
+		}
 	}
-	if debits != credits {
-		return &PromoteError{Field: "lines", Code: MsgLineImbalance, Args: map[string]any{
-			"debits": debits, "credits": credits, "diff": debits - credits,
-		}}
+	if code, args := Imbalance(j.Lines); code != "" {
+		return &PromoteError{Field: "lines", Code: code, Args: args}
 	}
 	j.Status = StatusPosted
 	return nil
+}
+
+// Imbalance checks that lines balance: the same total on each side. It returns
+// the message that says they don't, or that their amounts are too large to add
+// up, and "" when they do.
+func Imbalance(lines []JournalLine) (bookmsg.Code, map[string]any) {
+	var debits, credits int64
+	for _, line := range lines {
+		var overDebit, overCredit error
+		debits, overDebit = money.Add(debits, line.Debit)
+		credits, overCredit = money.Add(credits, line.Credit)
+		if overDebit != nil || overCredit != nil {
+			return bookmsg.AmountsTooLarge, nil
+		}
+	}
+	if debits == credits {
+		return "", nil
+	}
+	diff, err := money.Sub(debits, credits)
+	if err != nil {
+		return bookmsg.AmountsTooLarge, nil
+	}
+	return bookmsg.LineImbalance, map[string]any{"debits": debits, "credits": credits, "diff": diff}
 }

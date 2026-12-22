@@ -6,81 +6,28 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/validate"
 	"github.com/irisbooks/iris/validate/verdict"
 )
 
-// validateIssueToBookIssue converts a write-boundary / invariant Issue
-// into the book.Issue shape ValidateBook returns. Used by the CLI to
-// merge server-style rejection causes into the existing report stream.
-// The severity vocabulary differs across the two layers (validate uses
-// constants; book uses strings) so we map explicitly.
-func validateIssueToBookIssue(iss validate.Issue, rel string) book.Issue {
-	sev := "error"
-	if iss.Severity == validate.SeverityWarning {
-		sev = "warning"
-	}
-	// book.Issue has no Field column; mirror accounting.ValidationError.
-	// ToIssue and prefix the field selector into the rendered Message
-	// and into Args["field"] so Localize keeps the "field: msg" shape.
-	msg := iss.Message
-	if iss.Field != "" {
-		msg = fmt.Sprintf("%s: %s", iss.Field, iss.Message)
-	}
-	args := iss.Args
-	if iss.Field != "" {
-		merged := make(map[string]any, len(args)+1)
-		for k, v := range args {
-			merged[k] = v
-		}
-		merged["field"] = iss.Field
-		args = merged
-	}
-	return book.Issue{
-		Severity: sev,
-		FilePath: rel,
-		Code:     iss.MsgCode,
-		Args:     args,
-		Message:  msg,
-	}
-}
-
 // assetIssuesForCLI runs both layers of asset validation against a
 // parsed Asset: the universal structural rules (mirrors what the
 // write-boundary applies) and the book's region overlay rules (e.g. JP
-// regime checks), when the book has one. Returns book.Issue values ready
-// to drop into the ValidateBook report.
+// regime checks), when the book has one. ValidateBook fills in the file.
 func assetIssuesForCLI(cfg book.Config, a book.Asset, ov *overlay.Overlay) []book.Issue {
 	var out []book.Issue
-	for _, vi := range validate.StructuralAssetIssues(a, cfg.Scale) {
-		sev := "error"
-		if vi.Severity == validate.SeverityWarning {
-			sev = "warning"
-		}
-		out = append(out, book.Issue{
-			Severity: sev,
-			Code:     vi.MsgCode,
-			Args:     assetIssueArgs(vi),
-			Message:  vi.Message,
-		})
+	for _, issue := range validate.StructuralAssetIssues(a, cfg.Scale) {
+		out = append(out, issue.In(""))
 	}
 	if ov != nil {
 		out = append(out, ov.ValidateAsset(cfg, a)...)
 	}
 	return ov.ReferenceIssues(out, overlay.TargetAsset)
-}
-
-func assetIssueArgs(issue validate.Issue) map[string]any {
-	args := map[string]any{"field": issue.Field}
-	for key, value := range issue.Args {
-		args[key] = value
-	}
-	return args
 }
 
 // assetAccountIssues judges an asset's accounts as the cloud does when the
@@ -99,8 +46,8 @@ func assetAccountIssues(a book.Asset, chart *accounting.Chart, strict bool) []bo
 	}
 	_, refusals := verdict.UnlistedAssetAccounts(unlisted, strict)
 	out := make([]book.Issue, 0, len(refusals))
-	for _, vi := range refusals {
-		out = append(out, book.Issue{Severity: "error", Code: vi.MsgCode, Args: assetIssueArgs(vi), Message: vi.Message})
+	for _, issue := range refusals {
+		out = append(out, issue.In(""))
 	}
 	return out
 }
@@ -120,7 +67,7 @@ type bookValidation struct {
 	overlay *overlay.Overlay
 }
 
-func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValidation, error) {
+func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValidation, error) {
 	// Load chart of accounts once so journals can be validated against it.
 	// Chart-level issues are collected (not printed inline) so they merge
 	// into both the text report's error stream and the --json issue array.
@@ -132,17 +79,17 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 		if c, err := accounting.NewChart(chartFile); err == nil {
 			chart = c
 		} else {
-			fmt.Fprintf(os.Stderr, "warning: chart-of-accounts has issues: %v\n", err)
+			fmt.Fprintf(e.Err, "warning: chart-of-accounts has issues: %v\n", err)
 		}
-		for _, e := range accounting.ValidateChart(chartFile) {
-			chartIssues = append(chartIssues, e.ToIssue("error", book.FileChart))
+		for _, verr := range accounting.ValidateChart(chartFile) {
+			chartIssues = append(chartIssues, verr.In(book.FileChart))
 		}
 	}
 
 	// The book's region overlay (nil for a region without one), with the
 	// book's own layer when present and trusted. Pin / layer warnings go
 	// on config/.
-	ov, pinIssues := resolveBookOverlay(path, cfg, interactive)
+	ov, pinIssues := resolveBookOverlay(path, cfg, ask)
 	checks := overlay.NewValidation(ov, cfg, bookOverlaySource(path))
 
 	// Journals are loaded once, lazily, for the filing replays.
@@ -161,6 +108,12 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	// validation runs in two layers: structural (validate.validateAsset,
 	// region-neutral) and the overlay's rules (optional — only fires when
 	// the book's region has an overlay, like JP).
+
+	// The book's date, not UTC's: at 01:00 on 1 January in Tokyo, UTC is
+	// still in the old year, and DATE_OUT_OF_RANGE's year range would end
+	// a year early.
+	today := book.Today(cfg.Region)
+
 	// rawAttachmentExists answers JournalSourceRef's MISSING_REF check
 	// using the local file system. Treats any stat error (Stat fails,
 	// IsNotExist, permission) as "doesn't exist" so the user sees a
@@ -205,25 +158,30 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	rep, err := book.ValidateBook(path,
 		book.WithJournalValidator(func(j book.Journal, rel string) []book.Issue {
 			stats.countJournal(j)
-			errs := accounting.ValidateJournal(j, listed)
-			out := make([]book.Issue, 0, len(errs))
-			// Leave FilePath empty — ValidateBook fills it with the
-			// book-relative path so output is consistent with
-			// structural issues emitted by the book package.
-			for _, e := range errs {
-				out = append(out, e.AtScale(cfg.Scale).ToIssue("error", ""))
+			var out []book.Issue
+			// The rules name the file as it was parsed, by its absolute
+			// path; the report names it within the book.
+			add := func(issues []book.Issue) {
+				for _, issue := range issues {
+					out = append(out, issue.In(rel))
+				}
+			}
+			for _, issue := range accounting.ValidateJournal(j, listed) {
+				out = append(out, issue.AtScale(cfg.Scale).In(rel))
+			}
+			// Each entry may balance and still be past what the book's
+			// reports can add up; the first that is, is named once.
+			if !stats.tooLarge && stats.totals.Add(j) != nil {
+				stats.tooLarge = true
+				out = append(out, book.NewIssue("error", rel, bookmsg.BookAmountsTooLarge, nil))
 			}
 			if !strict && chart != nil {
 				// A prefixed unlisted account is hinted at once for the
 				// book (accountHints), not on every journal that uses it.
 				_, refusals := accounting.UnlistedAccounts(j, chart)
-				for _, e := range refusals {
-					out = append(out, e.ToIssue("error", ""))
-				}
+				add(refusals)
 			}
-			for _, e := range accounting.ClosedAccountLines(j, chart) {
-				out = append(out, e.ToIssue("warning", ""))
-			}
+			add(accounting.ClosedAccountLines(j, chart))
 			out = append(out, checks.ReplayPreparedFields(j, rel)...)
 			// Server-side invariants that don't need DSQL — surface
 			// them here so users see MISSING_REF, DATE_OUT_OF_RANGE,
@@ -237,17 +195,9 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 				Path:    rel,
 				Journal: &j,
 			}
-			for _, iss := range verdict.OfflineJournalChecks(
-				payload, rawAttachmentExists, time.Now(),
-			) {
-				out = append(out, validateIssueToBookIssue(iss, rel))
-			}
-			for _, iss := range validate.UnlinkedRawWarnings(&j) {
-				out = append(out, validateIssueToBookIssue(iss, rel))
-			}
-			for _, iss := range validate.OpenTodoWarnings(&j) {
-				out = append(out, validateIssueToBookIssue(iss, rel))
-			}
+			add(verdict.OfflineJournalChecks(payload, rawAttachmentExists, today))
+			add(validate.UnlinkedRawWarnings(&j))
+			add(validate.OpenTodoWarnings(&j))
 			// Region overlay journal + line rules (JP 税区分 / 税率).
 			// No-op when the book has no overlay or is a 免税事業者.
 			// Derivations are reported as hints; --apply records them.
@@ -261,7 +211,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 			return out
 		}),
 		book.WithAssetValidator(func(a book.Asset) []book.Issue {
-			stats.countAsset(a)
+			stats.countAsset(a, assetRelPath(path, a))
 			out := assetIssuesForCLI(cfg, a, nil)
 			out = append(out, assetAccountIssues(a, chart, strict)...)
 			out = append(out, checks.ValidateAsset(a)...)
@@ -279,7 +229,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 		book.WithFilingValidator(func(f book.Filing, rel string) []book.Issue {
 			journals, err := loadJournals()
 			if err != nil {
-				return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayChecksIncomplete, map[string]any{"err": err.Error()})}
+				return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayChecksIncomplete, map[string]any{"err": err.Error()})}
 			}
 			if f.Source.JournalPaths == book.JournalPathsBookRelativeV1 {
 				journals = append([]book.Journal(nil), journals...)
@@ -302,6 +252,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	}
 	if rep.BookOK && rep.ChartOK {
 		rep.Issues = append(rep.Issues, priorYearIssues(path, cfg, loadJournals)...)
+		rep.Issues = append(rep.Issues, sameDayOrderIssues(path, loadJournals)...)
 		if chart != nil {
 			rep.Issues = append(rep.Issues, accountHints(chart.Accounts, stats.used, strict)...)
 		}
@@ -309,7 +260,7 @@ func validateBookAt(path string, cfg book.Config, interactive bool) (*bookValida
 	return &bookValidation{rep, chartIssues, pinIssues, proposals, checks, journalsError, stats, ov}, nil
 }
 
-func cmdValidate(args []string) int {
+func cmdValidate(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris validate", flag.ContinueOnError)
 	verbose := fs.Bool("v", false, "Verbose output — print all files scanned")
 	jsonOut := fs.Bool("json", false, "Print the result as JSON instead of text: issues and counts; exit 1 if any error")
@@ -325,7 +276,7 @@ func cmdValidate(args []string) int {
 		fmt.Fprintln(fs.Output(), "Flags:")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -336,14 +287,9 @@ func cmdValidate(args []string) int {
 	if fs.NArg() == 1 {
 		arg = fs.Arg(0)
 	}
-	path, code := resolveBookPath("iris validate", arg, os.Stderr)
+	path, code := resolveBookPath("iris validate", arg, e.Err)
 	if code != 0 {
 		return code
-	}
-
-	if !book.IsBook(path) {
-		fmt.Fprintf(os.Stderr, "iris validate: %s is not an IrisBooks book (missing config/book.yaml)\n", path)
-		return 1
 	}
 
 	// Read the book's language so error messages localize to match. A book
@@ -358,92 +304,86 @@ func cmdValidate(args []string) int {
 		lang = cfg.Language
 		// With --json, stdout holds the one JSON document an MCP client
 		// decodes as structuredContent; the banner would break it.
-		banner := os.Stdout
+		banner := e.Out
 		if *jsonOut {
-			banner = os.Stderr
+			banner = e.Err
 		}
 		book.PrintArchiveBanner(banner, cfg)
 	}
 
 	if *only != "" && !*fix {
-		fmt.Fprintln(os.Stderr, "iris validate: --file records one file's suggestions and needs --apply")
-		return 2
+		return failed(e, "iris validate", usagef("--file records one file's suggestions and needs --apply"))
 	}
-	run, err := validateBookAt(path, cfg, !*jsonOut && stdinIsTerminal())
+	run, err := validateBookAt(e, path, cfg, e.asking(!*jsonOut))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris validate: %v\n", err)
-		return 1
+		return failed(e, "iris validate", err)
 	}
 	rep, chartIssues := run.report, run.chartIssues
 	proposals := proposalsFor(run.proposals, filepath.ToSlash(*only))
 	if *fix && len(proposals) > 0 && run.checks.Err() == nil && run.journalsError == nil {
 		n, ferr := applyProposals(path, cfg, proposals)
 		if ferr != nil {
-			fmt.Fprintf(os.Stderr, "iris validate --apply: %v\n", ferr)
-			return 1
+			return failed(e, "iris validate --apply", ferr)
 		}
-		fmt.Fprintf(os.Stderr, "iris validate --apply: recorded %d derived value(s); validating again\n", n)
+		fmt.Fprintf(e.Err, "iris validate --apply: recorded %d derived value(s); validating again\n", n)
 		// Re-run without --apply so the report reflects the files as they
 		// are now; a second pass has nothing left to derive.
-		return cmdValidate(withoutFixFlag(args))
+		return cmdValidate(e, withoutFixFlag(args))
 	}
 	if *jsonOut {
-		return emitValidateJSON(run.body(lang))
+		return emitValidateJSON(e, run.body(lang))
 	}
 	rep.Issues = append(run.pinIssues, rep.Issues...)
 
 	// Chart issues print first (preserving the prior inline placement) so
 	// the text stream is unchanged for existing scripts.
 	for _, iss := range chartIssues {
-		fmt.Fprintf(os.Stderr, "error: %s: %s\n", termSafeLine(iss.FilePath), termSafe(iss.Localize(lang)))
+		printIssue(e.Err, "error", iss.FilePath, iss.Localize(lang))
 	}
 
 	// Print report.
 	if *verbose || len(rep.Issues) > 0 {
-		fmt.Printf("Book: %s\n", rep.BookRoot)
-		fmt.Printf("  book.yaml:               %s\n", okOrFail(rep.BookOK))
-		fmt.Printf("  chart-of-accounts.yaml:  %s\n", okOrFail(rep.ChartOK))
+		fmt.Fprintf(e.Out, "Book: %s\n", rep.BookRoot)
+		fmt.Fprintf(e.Out, "  book.yaml:               %s\n", okOrFail(rep.BookOK))
+		fmt.Fprintf(e.Out, "  chart-of-accounts.yaml:  %s\n", okOrFail(rep.ChartOK))
 		if rep.RulesOK {
-			fmt.Printf("  rules.yaml:              OK\n")
+			fmt.Fprintf(e.Out, "  rules.yaml:              OK\n")
 		}
-		fmt.Printf("  journals:                %d\n", rep.JournalCount)
-		fmt.Printf("  assets:                  %d\n", rep.AssetCount)
-		fmt.Printf("  notes:                   %d\n", rep.NoteCount)
-		fmt.Println()
+		fmt.Fprintf(e.Out, "  journals:                %d\n", rep.JournalCount)
+		fmt.Fprintf(e.Out, "  assets:                  %d\n", rep.AssetCount)
+		fmt.Fprintf(e.Out, "  notes:                   %d\n", rep.NoteCount)
+		fmt.Fprintln(e.Out)
 	}
 
 	errors := 0
 	warnings := 0
 	hints := 0
 	for _, issue := range rep.Issues {
-		// Messages quote book data (file names, account names), which a
-		// collaborator may have written; print it inert.
-		msg, file := termSafe(issue.Localize(lang)), termSafeLine(issue.FilePath)
 		switch issue.Severity {
 		case "error":
 			errors++
-			fmt.Fprintf(os.Stderr, "error: %s: %s\n", file, msg)
 		case "warning":
 			warnings++
-			fmt.Fprintf(os.Stderr, "warning: %s: %s\n", file, msg)
 		case "hint":
 			hints++
-			fmt.Fprintf(os.Stderr, "hint: %s: %s\n", file, msg)
+		default:
+			continue
 		}
+		printIssue(e.Err, issue.Severity, issue.FilePath, issue.Localize(lang))
 	}
 
 	if errors > 0 {
-		fmt.Fprintf(os.Stderr, "\n%d error(s), %d warning(s), %d hint(s)\n", errors, warnings, hints)
-		printAttentionFooter(path)
+		fmt.Fprintf(e.Err, "\n%d error(s), %d warning(s), %d hint(s)\n", errors, warnings, hints)
+		printAttentionFooter(e, path)
 		return 1
 	}
 	if warnings > 0 || hints > 0 {
-		fmt.Fprintf(os.Stderr, "\n%d warning(s), %d hint(s)\n", warnings, hints)
+		fmt.Fprintf(e.Err, "\n%d warning(s), %d hint(s)\n", warnings, hints)
 	}
 	if *verbose || errors == 0 {
-		fmt.Printf("OK: %d journal(s), %d note(s)\n", rep.JournalCount, rep.NoteCount)
+		fmt.Fprintf(e.Out, "OK: %d journal(s), %d note(s)\n", rep.JournalCount, rep.NoteCount)
 	}
-	printAttentionFooter(path)
+	printAttentionFooter(e, path)
 	return 0
 }
 
@@ -454,21 +394,21 @@ func cmdValidate(args []string) int {
 // bridge from "validate clean" to "but the server didn't accept your
 // last few edits"; the records are queue state, not file state, so
 // validate stays pure (file-level pass/fail) and only annotates.
-func printAttentionFooter(bookPath string) {
+func printAttentionFooter(e *env, bookPath string) {
 	if records, err := readAttentionFile(bookPath); err == nil && len(records) > 0 {
 		plural := "s"
 		if len(records) == 1 {
 			plural = ""
 		}
-		fmt.Printf("Note: the server refused %d file%s at the last sync; `iris sync` sends them again:\n", len(records), plural)
+		fmt.Fprintf(e.Out, "Note: the server refused %d file%s at the last sync; `iris sync` sends them again:\n", len(records), plural)
 		for _, r := range records {
 			reason := r.Reason
 			if reason == "" {
 				reason = r.Code
 			}
-			fmt.Printf("  %s: %s\n", r.Path, reason)
+			fmt.Fprintf(e.Out, "  %s: %s\n", termSafeLine(r.Path), termSafeLine(reason))
 			for _, iss := range r.Issues {
-				fmt.Printf("    - %s: %s%s\n", iss.Field, iss.Message, ruleSuffix(iss.Rule))
+				fmt.Fprintf(e.Out, "    - %s: %s%s\n", termSafeLine(iss.Field), termSafeLine(iss.Message), termSafeLine(ruleSuffix(iss.Rule)))
 			}
 		}
 	}
@@ -477,7 +417,7 @@ func printAttentionFooter(bookPath string) {
 		if n == 1 {
 			plural = ""
 		}
-		fmt.Printf("Note: %d unresolved write conflict%s blocking sync: merge each into its file and delete the .conflicted copy beside it (`iris diff %s` lists them; iris view can keep one side).\n", n, plural, bookPath)
+		fmt.Fprintf(e.Out, "Note: %d unresolved write conflict%s blocking sync: merge each into its file and delete the .conflicted copy beside it (`iris diff %s` lists them; iris view can keep one side).\n", n, plural, bookPath)
 	}
 }
 
@@ -505,7 +445,7 @@ type validateBody struct {
 type validateIssueJSON struct {
 	Severity   string       `json:"severity"`
 	File       string       `json:"file"`
-	Code       book.MsgCode `json:"code,omitempty"`
+	Code       bookmsg.Code `json:"code,omitempty"`
 	Message    string       `json:"message"`
 	References []string     `json:"references,omitempty"`
 	// Source is the package that raised it, or "book" for the book's own
@@ -518,8 +458,8 @@ type validateIssueJSON struct {
 // emitValidateJSON renders the validation outcome as JSON and returns the
 // process exit code (1 when any error-severity issue is present, else 0),
 // matching the text command's exit semantics.
-func emitValidateJSON(body validateBody) int {
-	if code := emitJSON(body); code != 0 {
+func emitValidateJSON(e *env, body validateBody) int {
+	if code := emitJSON(e, body); code != 0 {
 		return code
 	}
 	if !body.OK {
@@ -554,7 +494,7 @@ func (run *bookValidation) body(lang string) validateBody {
 	// A suggestion --apply records is marked, so the page can offer to record it.
 	recordable := map[string]bool{}
 	for _, p := range run.proposals {
-		recordable[p.File+"\x00"+string(p.Issue.Code)+"\x00"+p.Issue.Message] = true
+		recordable[p.File+"\x00"+string(p.Issue.MsgCode)+"\x00"+p.Issue.Message] = true
 	}
 	for _, iss := range issues {
 		switch iss.Severity {
@@ -568,11 +508,11 @@ func (run *bookValidation) body(lang string) validateBody {
 		body.Issues = append(body.Issues, validateIssueJSON{
 			Severity:   iss.Severity,
 			File:       iss.FilePath,
-			Code:       iss.Code,
+			Code:       iss.MsgCode,
 			Message:    iss.Localize(lang),
 			References: iss.References,
 			Source:     iss.Source,
-			Recordable: recordable[iss.FilePath+"\x00"+string(iss.Code)+"\x00"+iss.Message],
+			Recordable: recordable[iss.FilePath+"\x00"+string(iss.MsgCode)+"\x00"+iss.Message],
 		})
 	}
 	body.OK = body.Errors == 0
@@ -664,7 +604,7 @@ func applyProposals(bookPath string, cfg book.Config, proposals []overlay.Propos
 				j.Lines[p.Line].Extra = extra
 				n++
 			}
-			if err := book.WriteJournal(abs, j, cfg.Scale, units); err != nil {
+			if err := book.WriteJournal(bookPath, rel, j, cfg.Scale, units); err != nil {
 				return n, err
 			}
 		case strings.HasPrefix(rel, book.DirAssets+"/"):
@@ -680,7 +620,7 @@ func applyProposals(bookPath string, cfg book.Config, proposals []overlay.Propos
 				a.Extra = extra
 				n++
 			}
-			if err := book.WriteAsset(abs, a, cfg.Scale); err != nil {
+			if err := book.WriteAsset(bookPath, rel, a, cfg.Scale); err != nil {
 				return n, err
 			}
 		}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/validate"
 )
 
@@ -98,17 +99,6 @@ func TestJournalDateInsideFY_BufferAllowsNextYear(t *testing.T) {
 	}
 }
 
-func contains(s, sub string) bool {
-	return s != "" && len(s) >= len(sub) && (func() bool {
-		for i := 0; i+len(sub) <= len(s); i++ {
-			if s[i:i+len(sub)] == sub {
-				return true
-			}
-		}
-		return false
-	})()
-}
-
 func TestFolderMonth(t *testing.T) {
 	cases := []struct {
 		path  string
@@ -140,8 +130,8 @@ func TestJournalFolderVerdict_MonthFolder(t *testing.T) {
 	}
 	p = payloadAt("journals/2027-01/2027-02-15-x.md", journalAt(dt(2027, time.February, 15)))
 	v := requireViolation(t, JournalFolderVerdict(p))
-	if v.Code != "PATH_DATE_MISMATCH" || v.Issues[0].MsgCode != book.MsgPathMonthMismatch {
-		t.Fatalf("got %s / %s, want PATH_DATE_MISMATCH / %s", v.Code, v.Issues[0].MsgCode, book.MsgPathMonthMismatch)
+	if v.Code != "PATH_DATE_MISMATCH" || v.Issues[0].MsgCode != bookmsg.PathMonthMismatch {
+		t.Fatalf("got %s / %s, want PATH_DATE_MISMATCH / %s", v.Code, v.Issues[0].MsgCode, bookmsg.PathMonthMismatch)
 	}
 }
 

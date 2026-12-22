@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/money"
 )
 
 // FilePriorYear holds last year's per-account figures. A book covers one
@@ -140,6 +144,13 @@ func ParsePriorYearBytes(raw []byte, scale int) (PriorYear, error) {
 		return PriorYear{}, fmt.Errorf("%s exceeds %d bytes", FilePriorYear, MaxPriorYearBytes)
 	}
 	var f priorYearFile
+	var node yaml.Node
+	if err := yaml.Unmarshal(raw, &node); err != nil {
+		return PriorYear{}, fmt.Errorf("%s: %w", FilePriorYear, err)
+	}
+	if err := rejectFractions(&node, reflect.TypeOf(f)); err != nil {
+		return PriorYear{}, fmt.Errorf("%s: %w", FilePriorYear, err)
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil {
@@ -151,19 +162,28 @@ func ParsePriorYearBytes(raw []byte, scale int) (PriorYear, error) {
 	if f.FiscalYear == 0 || f.From.IsZero() || f.To.IsZero() || f.To.Before(f.From.Time) {
 		return PriorYear{}, fmt.Errorf("%s: fiscal_year, from and to are required, from on or before to", FilePriorYear)
 	}
+	// Every comparison adds up some of these amounts, so it can't overflow
+	// while all of them together fit.
+	var total int64
 	amount := func(where string, n yaml.Node) (int64, error) {
-		if n.Kind == 0 || n.Tag == "!!null" {
+		text, ok, err := amountNodeText(n)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %s: %w", FilePriorYear, where, err)
+		}
+		if !ok {
 			return 0, nil
 		}
 		var v int64
-		var err error
 		if f.SchemaVersion == 1 {
-			v, err = strconv.ParseInt(n.Value, 10, 64)
+			v, err = strconv.ParseInt(text, 10, 64)
 		} else {
-			v, err = ParseDecimalAmount(n.Value, scale)
+			v, err = ParseDecimalAmount(text, scale)
 		}
 		if err != nil || v < 0 {
-			return 0, fmt.Errorf("%s: %s: %q is not a non-negative amount at scale %d", FilePriorYear, where, n.Value, scale)
+			return 0, fmt.Errorf("%s: %s: %q is not a non-negative amount at scale %d", FilePriorYear, where, text, scale)
+		}
+		if total, err = money.Add(total, v); err != nil {
+			return 0, fmt.Errorf("%s: %s: %w", FilePriorYear, where, err)
 		}
 		return v, nil
 	}
@@ -226,7 +246,7 @@ func MarshalPriorYear(p PriorYear, scale int) ([]byte, error) {
 	buf.WriteString("# Amounts are in the book currency, as journal files write them. Re-run\n")
 	buf.WriteString("# `iris yearend` there to refresh them; edits here change only this book's\n")
 	buf.WriteString("# comparisons.\n")
-	if err := encodeYAML(&buf, f); err != nil {
+	if err := booktext.EncodeYAML(&buf, f); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestBookConfigFromANewerIrisIsRefused(t *testing.T) {
@@ -15,7 +16,7 @@ func TestBookConfigFromANewerIrisIsRefused(t *testing.T) {
 		t.Fatal("accepted a book.yaml a newer iris wrote", err)
 	}
 	for _, issue := range invalid.Issues {
-		if issue.MsgCode == book.MsgSchemaVersionFuture {
+		if issue.MsgCode == bookmsg.SchemaVersionFuture {
 			return
 		}
 	}

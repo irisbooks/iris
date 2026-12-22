@@ -88,3 +88,12 @@ func ParseFiscalYear(s string) (int, bool) {
 	}
 	return y, true
 }
+
+// StartMonth is the month (1-12) the book's fiscal year starts in; January
+// when book.yaml names none.
+func (c Config) StartMonth() int {
+	if c.FiscalStartMonth < 1 || c.FiscalStartMonth > 12 {
+		return 1
+	}
+	return c.FiscalStartMonth
+}

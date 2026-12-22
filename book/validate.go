@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Report summarizes a book-wide validation pass.
@@ -24,48 +27,10 @@ type Report struct {
 	Issues         []Issue
 }
 
-// Issue is a single validation finding.
-//
-// Code + Args carry the localizable form; Message is the rendered English
-// so existing callers keep working without a locale. Use Localize(lang) to
-// render in another language.
-type Issue struct {
-	Severity string // "error" | "warning" | "hint"
-	FilePath string
-	Code     MsgCode        // optional — empty for legacy call sites
-	Args     map[string]any // optional — substitution values for Code's template
-	Message  string         // rendered English (back-compat; always populated)
-	// Texts is the message pre-rendered per language for issues whose
-	// template lives outside the catalog — region-overlay rules carry
-	// their own message.{en,ja}. Localize prefers it over Code.
-	Texts map[string]string
-	// References are task/field/example/guide selectors, never instructions.
-	References []string
-	// Source is the package that raised the issue, by its ID, or "book" for
-	// the book's own package layer. Empty for iris's own checks.
-	Source string
-}
-
-// Localize returns the message rendered in the given language: the
-// pre-rendered Texts when present (falling back to their EN), else the
-// catalog template for Code, else Message.
-func (i Issue) Localize(lang string) string {
-	if t := i.Texts[lang]; t != "" {
-		return t
-	}
-	if t := i.Texts["en"]; t != "" {
-		return t
-	}
-	if i.Code == "" {
-		return i.Message
-	}
-	return FormatMessage(i.Code, i.Args, lang)
-}
-
 // Err returns true if the report contains any error-severity issues.
 func (r Report) Err() bool {
 	for _, i := range r.Issues {
-		if i.Severity == "error" {
+		if i.IsError() {
 			return true
 		}
 	}
@@ -89,7 +54,7 @@ func WithJournalValidator(fn func(j Journal, rel string) []Issue) ValidatorOptio
 
 // WithAssetValidator installs a custom asset validation function — runs
 // against each parsed Asset, returns Issues. Callers wire structural
-// (validate.validateAsset) + region-overlay (iris/overlay) checks here;
+// (validate.validateAsset) + region-overlay (package overlay) checks here;
 // the book package itself stays free of region-aware code.
 func WithAssetValidator(fn func(Asset) []Issue) ValidatorOption {
 	return func(v *validator) { v.assetValidator = fn }
@@ -115,33 +80,15 @@ type validator struct {
 	filingValidator     func(f Filing, rel string) []Issue
 }
 
-// NewIssue constructs an Issue with both the structured Code form and a
-// rendered English Message (for callers that haven't switched to
-// Localize). Central helper keeps both fields in sync so every emit site
-// carries a MsgCode.
-func NewIssue(severity, filePath string, code MsgCode, args map[string]any) Issue {
-	return Issue{
-		Severity: severity,
-		FilePath: filePath,
-		Code:     code,
-		Args:     args,
-		Message:  FormatMessage(code, args, "en"),
+// bookRel is path relative to root, slash-separated on every system: an
+// issue names its file the way the book's own references do. It is "" when
+// path isn't under root.
+func bookRel(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return ""
 	}
-}
-
-// stripAbsPathPrefix removes "<absPath>: " from the front of err if
-// present. ParseJournalBytes / ParseAssetFile etc. prepend the file's
-// absolute path to their errors; when the surrounding report Issue
-// already carries the (book-relative) path the absolute one is just
-// noise that the reader has to parse past. Falls through unchanged if
-// the prefix doesn't match — defensive against future wrappers that
-// re-shape the error.
-func stripAbsPathPrefix(err, absPath string) string {
-	prefix := absPath + ": "
-	if strings.HasPrefix(err, prefix) {
-		return err[len(prefix):]
-	}
-	return err
+	return filepath.ToSlash(rel)
 }
 
 // ValidateBook walks a book and reports all issues found.
@@ -157,20 +104,29 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	}
 
 	rep := Report{BookRoot: root}
+	// A folder that isn't a book, or is gone, has no records; the config
+	// checks below say so.
+	snapshot, err := readSnapshot(root, []string{DirJournals, DirAssets, DirFilings})
+	if vanished(err) {
+		snapshot, err = &Snapshot{Root: root}, nil
+	}
+	if err != nil {
+		return rep, fmt.Errorf("read the book: %w", err)
+	}
 
 	// config/book.yaml — also captures scale so the journal pass can
 	// resolve decimal amounts against the right exponent.
 	var cfg Config
 	bookPath := filepath.Join(root, FileBook)
 	if _, err := os.Stat(bookPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, MsgBookMissing, nil))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, bookmsg.BookMissing, nil))
 	} else if parsed, err := ParseConfigFile(bookPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, MsgBookParseError, map[string]any{"err": err.Error()}))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileBook, bookmsg.BookParseError, map[string]any{"err": err.Error()}))
 	} else {
 		cfg = parsed
 		rep.BookOK = true
 		if cfg.FiscalYear == 0 {
-			rep.Issues = append(rep.Issues, NewIssue("error", FileBook, MsgFiscalYearMissing, nil))
+			rep.Issues = append(rep.Issues, NewIssue("error", FileBook, bookmsg.FiscalYearMissing, nil))
 		}
 	}
 	// The book's year, for the out-of-year checks in the journal pass.
@@ -182,9 +138,9 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	// config/chart-of-accounts.yaml
 	chartPath := filepath.Join(root, FileChart)
 	if _, err := os.Stat(chartPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, MsgChartMissing, nil))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, bookmsg.ChartMissing, nil))
 	} else if _, err := ParseChartFile(chartPath); err != nil {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, MsgChartParseError, map[string]any{"err": err.Error()}))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileChart, bookmsg.ChartParseError, map[string]any{"err": err.Error()}))
 	} else {
 		rep.ChartOK = true
 	}
@@ -193,7 +149,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	rulesPath := filepath.Join(root, FileRules)
 	if _, err := os.Stat(rulesPath); err == nil {
 		if _, err := ParseRulesFile(rulesPath); err != nil {
-			rep.Issues = append(rep.Issues, NewIssue("warning", FileRules, MsgRulesParseError, map[string]any{"err": err.Error()}))
+			rep.Issues = append(rep.Issues, NewIssue("warning", FileRules, bookmsg.RulesParseError, map[string]any{"err": err.Error()}))
 		} else {
 			rep.RulesOK = true
 		}
@@ -202,7 +158,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	if assertions, err := ParseBalanceAssertionsFile(filepath.Join(root, FileBalanceAssertions)); err == nil {
 		rep.AssertionsOK, rep.AssertionCount = true, len(assertions.Assertions)
 	} else if !os.IsNotExist(err) {
-		rep.Issues = append(rep.Issues, NewIssue("error", FileBalanceAssertions, MsgBalanceAssertionInvalid, map[string]any{"err": err.Error()}))
+		rep.Issues = append(rep.Issues, NewIssue("error", FileBalanceAssertions, bookmsg.BalanceAssertionInvalid, map[string]any{"err": err.Error()}))
 	}
 
 	// Unit table comes from config/book.yaml#units (parsed above into
@@ -212,93 +168,71 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	units := cfg.UnitTable()
 
 	// journals/
-	journalsDir := filepath.Join(root, DirJournals)
 	var flatJournals, nestedJournals int
-	if _, err := os.Stat(journalsDir); err == nil {
-		err := filepath.Walk(journalsDir, func(path string, info os.FileInfo, err error) error {
-			if vanished(err) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if info.IsDir() {
-				return nil
-			}
-			if !strings.HasSuffix(info.Name(), ".md") {
-				return nil
-			}
-			j, err := ParseJournalFile(path, cfg.Scale, units)
-			if vanished(err) {
-				return nil
-			}
-			rep.JournalCount++
-			rel, _ := filepath.Rel(root, path)
-			relFromJournals, _ := filepath.Rel(journalsDir, path)
-			if strings.ContainsRune(relFromJournals, os.PathSeparator) {
-				nestedJournals++
-			} else {
-				flatJournals++
-			}
-			if err != nil {
-				// FrontmatterError carries one Issue per shape mismatch
-				// so the user sees each field problem separately — with
-				// line number and a paste-ready example — instead of a
-				// single squashed MsgJournalParseError row.
-				var fe *FrontmatterError
-				if errors.As(err, &fe) {
-					for _, si := range fe.Issues {
-						rep.Issues = append(rep.Issues, si.ToIssue(rel))
-					}
-					return nil
-				}
-				// Fallback for any other parse error (truly malformed
-				// YAML, frontmatter split failure, etc.). ParseJournalBytes
-				// wraps with the absolute path — strip it because the
-				// Issue's FilePath already carries the book-relative path.
-				rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgJournalParseError, map[string]any{"err": stripAbsPathPrefix(err.Error(), path)}))
-				return nil
-			}
-			// A book covers one fiscal year. An entry dated before it
-			// belongs in an earlier book; one dated after it is the next
-			// year's, which `iris yearend` moves to that book.
-			if !fyStart.IsZero() && !j.Date.IsZero() {
-				switch {
-				case j.Date.Before(fyStart):
-					rep.Issues = append(rep.Issues, NewIssue("warning", rel, MsgJournalBeforeBookYear, map[string]any{
-						"date": j.Date.Format("2006-01-02"), "fy": cfg.FiscalYear,
-					}))
-				case !j.Date.Before(fyEnd):
-					rep.Issues = append(rep.Issues, NewIssue("hint", rel, MsgJournalAfterBookYear, map[string]any{
-						"date": j.Date.Format("2006-01-02"), "fy": cfg.FiscalYear, "next": FiscalYearForDate(j.Date.Time, cfg.FiscalStartMonth),
-					}))
-				}
-			}
-			if v.journalValidator != nil {
-				// Pass the book-relative path (slash-separated) so
-				// path-aware checks (PATH_DATE_MISMATCH, raw-attachment
-				// existence) can use it. We use filepath.ToSlash on `rel`
-				// because filepath.Rel returns OS-native separators but
-				// every server-side invariant expects forward slashes.
-				relSlash := filepath.ToSlash(rel)
-				for _, issue := range v.journalValidator(j, relSlash) {
-					// Journal validator returns fully-formed Issues so
-					// locale is preserved end-to-end. Prefix the field (if
-					// set) into the rendered Message/Code args for context.
-					if issue.FilePath == "" {
-						issue.FilePath = rel
-					}
-					rep.Issues = append(rep.Issues, issue)
-				}
-			}
-			return nil
-		})
+	for _, record := range snapshot.Records(DirJournals) {
+		rel, path := record.Path, filepath.Join(root, filepath.FromSlash(record.Path))
+		rep.JournalCount++
+		if strings.Contains(strings.TrimPrefix(rel, DirJournals+"/"), "/") {
+			nestedJournals++
+		} else {
+			flatJournals++
+		}
+		var j Journal
+		err := record.Err
+		if err == nil {
+			j, err = ParseJournalBytes(path, record.Raw, cfg.Scale, units)
+		}
 		if err != nil {
-			return rep, fmt.Errorf("walk journals: %w", err)
+			// FrontmatterError carries one Issue per shape mismatch
+			// so the user sees each field problem separately — with
+			// line number and a paste-ready example — instead of a
+			// single squashed bookmsg.JournalParseError row.
+			var fe *FrontmatterError
+			if errors.As(err, &fe) {
+				for _, si := range fe.Issues {
+					rep.Issues = append(rep.Issues, si.ToIssue(rel))
+				}
+				continue
+			}
+			// Fallback for any other parse error (truly malformed
+			// YAML, frontmatter split failure, etc.). ParseJournalBytes
+			// wraps with the absolute path — strip it because the
+			// Issue's FilePath already carries the book-relative path.
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, bookmsg.JournalParseError, map[string]any{"err": booktext.PathlessMessage(err)}))
+			continue
+		}
+		// A book covers one fiscal year. An entry dated before it
+		// belongs in an earlier book; one dated after it is the next
+		// year's, which `iris yearend` moves to that book.
+		if !fyStart.IsZero() && !j.Date.IsZero() {
+			switch {
+			case j.Date.Before(fyStart):
+				rep.Issues = append(rep.Issues, NewIssue("warning", rel, bookmsg.JournalBeforeBookYear, map[string]any{
+					"date": j.Date.Format("2006-01-02"), "fy": cfg.FiscalYear,
+				}))
+			case !j.Date.Before(fyEnd):
+				rep.Issues = append(rep.Issues, NewIssue("hint", rel, bookmsg.JournalAfterBookYear, map[string]any{
+					"date": j.Date.Format("2006-01-02"), "fy": cfg.FiscalYear, "next": FiscalYearForDate(j.Date.Time, cfg.FiscalStartMonth),
+				}))
+			}
+		}
+		if v.journalValidator != nil {
+			// Pass the book-relative path (slash-separated) so
+			// path-aware checks (PATH_DATE_MISMATCH, raw-attachment
+			// existence) can use it.
+			for _, issue := range v.journalValidator(j, rel) {
+				// Journal validator returns fully-formed Issues so
+				// locale is preserved end-to-end. Prefix the field (if
+				// set) into the rendered Message/Code args for context.
+				if issue.FilePath == "" {
+					issue.FilePath = rel
+				}
+				rep.Issues = append(rep.Issues, issue)
+			}
 		}
 	}
 	if flatJournals > 0 && nestedJournals > 0 {
-		rep.Issues = append(rep.Issues, NewIssue("hint", DirJournals, MsgJournalLayoutMixed, map[string]any{
+		rep.Issues = append(rep.Issues, NewIssue("hint", DirJournals, bookmsg.JournalLayoutMixed, map[string]any{
 			"flat":   flatJournals,
 			"nested": nestedJournals,
 		}))
@@ -309,93 +243,72 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 	// cross-asset validators. Structural rules (required fields,
 	// method enum) live in validate.validateAsset; region-specific
 	// rules (JP regime checks, ¥3M cap) live in the book's region
-	// overlay (iris/overlay). Callers wire both via the validator
+	// overlay (package overlay). Callers wire both via the validator
 	// options.
-	assetsDir := filepath.Join(root, DirAssets)
 	var allAssets []Asset
-	if _, err := os.Stat(assetsDir); err == nil {
-		err := filepath.Walk(assetsDir, func(path string, info os.FileInfo, err error) error {
-			if vanished(err) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if info.IsDir() {
-				return nil
-			}
-			if !strings.HasSuffix(info.Name(), ".md") {
-				return nil
-			}
-			a, err := ParseAssetFile(path, cfg.Scale)
-			if vanished(err) {
-				return nil
-			}
-			rep.AssetCount++
-			rel, _ := filepath.Rel(root, path)
-			if err != nil {
-				rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgAssetParseError,
-					map[string]any{"err": stripAbsPathPrefix(err.Error(), path)}))
-				return nil
-			}
-			if v.assetValidator != nil {
-				for _, issue := range v.assetValidator(a) {
-					// Validators attach the asset's parsed FilePath (as
-					// walked, under root); report it book-relative like
-					// every other issue.
-					if issue.FilePath == "" {
-						issue.FilePath = rel
-					} else if r, relErr := filepath.Rel(root, issue.FilePath); relErr == nil {
-						issue.FilePath = r
-					}
-					rep.Issues = append(rep.Issues, issue)
-				}
-			}
-			allAssets = append(allAssets, a)
-			return nil
-		})
-		if err != nil {
-			return rep, fmt.Errorf("walk assets: %w", err)
+	for _, record := range snapshot.Records(DirAssets) {
+		rel, path := record.Path, filepath.Join(root, filepath.FromSlash(record.Path))
+		rep.AssetCount++
+		var a Asset
+		err := record.Err
+		if err == nil {
+			a, err = ParseAssetBytes(path, record.Raw, cfg.Scale)
 		}
-		if v.bookAssetsValidator != nil && len(allAssets) > 0 {
-			for _, issue := range v.bookAssetsValidator(allAssets) {
-				if issue.FilePath != "" {
-					rel, relErr := filepath.Rel(root, issue.FilePath)
-					if relErr == nil {
-						issue.FilePath = rel
-					}
+		if err != nil {
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, bookmsg.AssetParseError,
+				map[string]any{"err": booktext.PathlessMessage(err)}))
+			continue
+		}
+		if v.assetValidator != nil {
+			for _, issue := range v.assetValidator(a) {
+				// Validators attach the asset's parsed FilePath (as
+				// walked, under root); report it book-relative like
+				// every other issue.
+				if issue.FilePath == "" {
+					issue.FilePath = rel
+				} else if r, relErr := filepath.Rel(root, issue.FilePath); relErr == nil {
+					issue.FilePath = filepath.ToSlash(r)
 				}
 				rep.Issues = append(rep.Issues, issue)
 			}
+		}
+		allAssets = append(allAssets, a)
+	}
+	if v.bookAssetsValidator != nil && len(allAssets) > 0 {
+		for _, issue := range v.bookAssetsValidator(allAssets) {
+			if issue.FilePath != "" {
+				rel, relErr := filepath.Rel(root, issue.FilePath)
+				if relErr == nil {
+					issue.FilePath = filepath.ToSlash(rel)
+				}
+			}
+			rep.Issues = append(rep.Issues, issue)
 		}
 	}
 
 	// filings/ — recorded return artifacts: parse each, then let the
 	// caller's validator replay the recipe that produced it.
-	filingsDir := filepath.Join(root, DirFilings)
-	if _, err := os.Stat(filingsDir); err == nil {
-		_ = filepath.Walk(filingsDir, func(path string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() || !strings.HasSuffix(info.Name(), ".md") {
-				return nil
-			}
-			rep.FilingCount++
-			rel, _ := filepath.Rel(root, path)
-			f, perr := ParseFilingFile(path)
-			if perr != nil {
-				rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgFilingParseError,
-					map[string]any{"err": stripAbsPathPrefix(perr.Error(), path)}))
-				return nil
-			}
-			if v.filingValidator != nil {
-				for _, issue := range v.filingValidator(f, rel) {
-					if issue.FilePath == "" {
-						issue.FilePath = rel
-					}
-					rep.Issues = append(rep.Issues, issue)
+	for _, record := range snapshot.Records(DirFilings) {
+		rel, path := record.Path, filepath.Join(root, filepath.FromSlash(record.Path))
+		rep.FilingCount++
+		var f Filing
+		perr := record.Err
+		if perr == nil {
+			f, perr = ParseFilingBytes(path, record.Raw)
+		}
+		if perr != nil {
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, bookmsg.FilingParseError,
+				map[string]any{"err": booktext.PathlessMessage(perr)}))
+			continue
+		}
+		if v.filingValidator != nil {
+			for _, issue := range v.filingValidator(f, rel) {
+				if issue.FilePath == "" {
+					issue.FilePath = rel
 				}
+				rep.Issues = append(rep.Issues, issue)
 			}
-			return nil
-		})
+		}
 	}
 
 	// notes/ — just count .md files; no schema validation for now
@@ -405,7 +318,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			if err != nil || info.IsDir() {
 				return nil
 			}
-			if strings.HasSuffix(info.Name(), ".md") {
+			if rel := bookRel(root, path); strings.HasSuffix(rel, ".md") && IsSyncable(rel) {
 				rep.NoteCount++
 			}
 			return nil

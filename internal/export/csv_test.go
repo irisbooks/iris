@@ -94,7 +94,7 @@ func TestWriteTrialBalanceAndLedger_KeepNegativeAmountsNumeric(t *testing.T) {
 	j := hostileJournal()
 
 	var tb bytes.Buffer
-	if err := WriteTrialBalance(&tb, []book.Journal{j}, nil, time.Time{}, 0); err != nil {
+	if err := WriteTrialBalance(&tb, []book.Journal{j}, nil, time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), 0); err != nil {
 		t.Fatal(err)
 	}
 	var sawNegative, sawAccount bool
@@ -114,7 +114,7 @@ func TestWriteTrialBalanceAndLedger_KeepNegativeAmountsNumeric(t *testing.T) {
 	}
 
 	var lg bytes.Buffer
-	if err := WriteAccountLedger(&lg, []book.Journal{j}, "資産:普通預金", "en", 0); err != nil {
+	if err := WriteAccountLedger(&lg, []book.Journal{j}, "資産:普通預金", time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), "en", 0); err != nil {
 		t.Fatal(err)
 	}
 	recs := readCSV(t, lg.Bytes())
@@ -145,7 +145,7 @@ func TestWriteAccountLedger_PaperLayout(t *testing.T) {
 			Lines: []book.JournalLine{{Account: "費用:消耗品費", Debit: 2000, Memo: "コピー用紙"}, {Account: "資産:現金", Credit: 2000, Memo: "コピー用紙"}}},
 	}
 	var buf bytes.Buffer
-	if err := WriteAccountLedger(&buf, journals, "資産:現金", "ja", 0); err != nil {
+	if err := WriteAccountLedger(&buf, journals, "資産:現金", time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), "ja", 0); err != nil {
 		t.Fatal(err)
 	}
 	var got [][]string

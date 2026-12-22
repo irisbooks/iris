@@ -216,3 +216,15 @@ func TestResolveRetainedAccount(t *testing.T) {
 		})
 	}
 }
+
+func TestOpeningPayeeFollowsBookLanguage(t *testing.T) {
+	for lang, want := range map[string]string{
+		"ja": "期首残高（FY2025 から繰越）",
+		"en": "Opening balances (carried forward from FY2025)",
+		"":   "Opening balances (carried forward from FY2025)",
+	} {
+		if got := openingPayee(lang, 2025); got != want {
+			t.Errorf("openingPayee(%q) = %q; want %q", lang, got, want)
+		}
+	}
+}

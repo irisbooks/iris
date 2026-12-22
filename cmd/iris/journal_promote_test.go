@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // listTestAccounts adds accounts to a test book's chart: posting refuses an
@@ -82,7 +83,7 @@ func postJournalFile(t *testing.T, root, rel string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writePostedJournal(path, rel, source); err != nil {
+	if err := writePostedJournal(root, rel, source); err != nil {
 		t.Fatalf("post %s: %v", rel, err)
 	}
 }
@@ -131,7 +132,7 @@ func TestListDraftJournals(t *testing.T) {
 // exits 0 (the drafts line is best-effort and must never break status).
 func TestStatusCountsDrafts(t *testing.T) {
 	newPostTestBook(t)
-	if code := silence(t, func() int { return cmdStatus(nil) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdStatus(e, nil) }); code != 0 {
 		t.Fatalf("status: want exit 0, got %d", code)
 	}
 }
@@ -215,7 +216,7 @@ lines:
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := validateBookAt(root, cfg, false)
+	run, err := validateBookAt(discard(), root, cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,10 +239,10 @@ lines:
 	}
 	// The chart sets sections and no listed parent has one, so the one hint
 	// is the section hint for an unlisted account.
-	if len(hints) != 1 || hints[0].Severity != "hint" || hints[0].Code != book.MsgAccountNoSectionUnlisted {
+	if len(hints) != 1 || hints[0].Severity != "hint" || hints[0].MsgCode != bookmsg.AccountNoSectionUnlisted {
 		t.Errorf("chart findings for the unlisted account: %+v, want one section hint", hints)
 	}
-	if got := found[unprefixed]; got.Severity != "error" || got.Code != book.MsgUnknownAccountNoPrefix {
+	if got := found[unprefixed]; got.Severity != "error" || got.MsgCode != bookmsg.UnknownAccountNoPrefix {
 		t.Errorf("unprefixed unlisted account: %+v, want the no-prefix error", got)
 	}
 	for _, hold := range run.checked(run.report.Issues).Holds {
@@ -356,7 +357,7 @@ func TestPostRefusesChangedSource(t *testing.T) {
 	path := filepath.Join(root, rel)
 	changed := strings.Replace(commodityDraft, "12345", "98765", 1)
 	writeJournal(t, path, changed)
-	if err := writePostedJournal(path, rel, []byte(commodityDraft)); err == nil || !strings.Contains(err.Error(), "source changed") {
+	if err := writePostedJournal(root, rel, []byte(commodityDraft)); err == nil || !strings.Contains(err.Error(), "source changed") {
 		t.Fatalf("err=%v", err)
 	}
 	after, _ := os.ReadFile(path)

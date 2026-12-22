@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func httpFixture() http.Handler {
@@ -57,6 +59,40 @@ func TestHTTP_RequestGetsJSONResponse(t *testing.T) {
 	txt := m["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
 	if txt != "got:hi" {
 		t.Errorf("text = %v", txt)
+	}
+}
+
+// TestHTTP_RequestsRunSideBySide: a tool call doesn't wait for another to
+// finish. Each call of "meet" returns only once both are running, so a
+// handler that served one request at a time would never answer.
+func TestHTTP_RequestsRunSideBySide(t *testing.T) {
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	tools := []Tool{{
+		Name:        "meet",
+		InputSchema: map[string]any{"type": "object"},
+		Handler: func(context.Context, map[string]any) ToolResult {
+			arrived.Done()
+			arrived.Wait()
+			return ToolResult{Text: "met"}
+		},
+	}}
+	h := HTTPHandler(context.Background(), ServerInfo{Name: "iris", Version: "t"}, tools, testToken)
+	codes := make(chan int, 2)
+	for range 2 {
+		go func() {
+			codes <- post(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"meet","arguments":{}}}`, nil).Code
+		}()
+	}
+	for range 2 {
+		select {
+		case code := <-codes:
+			if code != http.StatusOK {
+				t.Errorf("status = %d; want 200", code)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the second call waited for the first to finish")
+		}
 	}
 }
 

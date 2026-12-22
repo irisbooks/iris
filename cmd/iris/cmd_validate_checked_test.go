@@ -30,7 +30,7 @@ func TestValidateSaysWhatItChecked(t *testing.T) {
 		t.Fatal("the missing document exists")
 	}
 
-	output := captureStdout(t, func() int { return cmdValidate([]string{"--json", root}) })
+	output := captureStdout(t, func(e *env) int { return cmdValidate(e, []string{"--json", root}) })
 	var body validateBody
 	if err := jsonv2.Unmarshal([]byte(output), &body); err != nil {
 		t.Fatal(err, output)
@@ -65,4 +65,29 @@ func TestValidateSaysWhatItChecked(t *testing.T) {
 	if len(checked.Packages) != 0 {
 		t.Fatalf("a book without packages listed some: %+v", checked.Packages)
 	}
+}
+
+// A recorded schedule is named by its path in the book, as the findings about
+// it are, and is not ok when one of them says it couldn't be worked out again.
+func TestValidateSaysAScheduleWasNotReproduced(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "business")
+	cliAssertionBook(t, root)
+	const file = "assets/2026/pc.md"
+	mustMkdir(t, filepath.Dir(filepath.Join(root, file)))
+	mustWrite(t, filepath.Join(root, file), "---\nschema_version: 1\nname: Computer\nacquisition_date: 2026-01-05\nacquisition_cost: 100\nsalvage_value: 0\nuseful_life_months: 12\nmethod: declining_balance\nasset_account: Assets:Cash\ndepreciation_expense_account: Equity:Owner\naccumulated_depreciation_account: Assets:Cash\nschedule:\n- {period: 2026-12, amount: 100}\nschedule_source: {overlay: missing-package@2026.1.1, recipe: missing-package.schedule}\n---\n")
+
+	output := captureStdout(t, func(e *env) int { return cmdValidate(e, []string{"--json", root}) })
+	var body validateBody
+	if err := jsonv2.Unmarshal([]byte(output), &body); err != nil {
+		t.Fatal(err, output)
+	}
+	for _, replay := range body.Checked.Reproduced {
+		if replay.Kind == "schedule" {
+			if replay.File != file || replay.OK {
+				t.Fatalf("a schedule with no package to replay it: %+v\n%s", replay, output)
+			}
+			return
+		}
+	}
+	t.Fatalf("the schedule isn't listed: %s", output)
 }

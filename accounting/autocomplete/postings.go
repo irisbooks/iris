@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // postingReason reads the optional reason a proposal gives for one figure: one
@@ -20,7 +21,7 @@ func postingReason(entry map[string]any) (map[string]string, int, error) {
 		return nil, 1, fmt.Errorf("posting reason must map up to 8 languages to text")
 	}
 	out := make(map[string]string, len(texts))
-	for language, value := range texts {
+	for language, value := range bykey.All(texts) {
 		text, ok := value.(string)
 		if !ok || language == "" || utf8.RuneCountInString(text) > 120 || strings.ContainsAny(text, "\n\r") {
 			return nil, 1, fmt.Errorf("posting reason in %q must be one line of at most 120 characters", language)
@@ -47,7 +48,7 @@ func completePostings(in Input, params map[string]any) (Result, error) {
 		}
 	}
 	out.Journal.Lines = append([]book.JournalLine(nil), in.Journal.Lines...)
-	for key := range params {
+	for key := range bykey.All(params) {
 		if key != "amounts" && key != "append" {
 			return out, fmt.Errorf("unknown postings parameter %s", key)
 		}

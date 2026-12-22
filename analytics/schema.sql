@@ -10,7 +10,7 @@ CREATE TABLE position_states (
     basis_currency VARCHAR, kind VARCHAR, source VARCHAR, stale_after DATE,
     inventory_method VARCHAR, contra BOOLEAN
 );
-CREATE TABLE prices (unit VARCHAR, currency VARCHAR, date DATE, value_micro BIGINT, source VARCHAR);
+CREATE TABLE prices (unit VARCHAR, currency VARCHAR, date DATE, price DECIMAL(38, 18), source VARCHAR);
 CREATE TABLE coverage (book_id VARCHAR, account VARCHAR, unit VARCHAR, date DATE, reason VARCHAR, source VARCHAR);
 CREATE TABLE record_fields (book_id VARCHAR, kind VARCHAR, path VARCHAR, line_index INTEGER, extra JSON, value_text JSON,
     PRIMARY KEY (book_id, kind, path, line_index));
@@ -44,8 +44,14 @@ CREATE MACRO record_field_values(book_ids, record_kind, field_pointer) AS TABLE 
 CREATE MACRO decimal_power(s) AS ('1' || repeat('0', s::BIGINT))::HUGEINT;
 CREATE MACRO round_ratio(n, d) AS
     (sign(n) * (abs(n) // d + CASE WHEN (abs(n) % d) * 2 >= d THEN 1 ELSE 0 END))::BIGINT;
-CREATE MACRO convert_money(amount, from_scale, rate_micro, to_scale) AS
-    round_ratio(amount::HUGEINT * rate_micro::HUGEINT * decimal_power(to_scale), decimal_power(from_scale + 6));
+-- A price or rate is an exact decimal. It multiplies as the integer of its
+-- digits without the zeros that pad it to 18 places, which would overflow.
+CREATE MACRO decimal_text(d) AS rtrim(rtrim(d::DECIMAL(38, 18)::VARCHAR, '0'), '.');
+CREATE MACRO decimal_digits(d) AS replace(decimal_text(d), '.', '')::HUGEINT;
+CREATE MACRO decimal_places(d) AS
+    CASE WHEN contains(decimal_text(d), '.') THEN length(decimal_text(d)) - strpos(decimal_text(d), '.') ELSE 0 END;
+CREATE MACRO convert_money(amount, from_scale, rate, to_scale) AS
+    round_ratio(amount::HUGEINT * decimal_digits(rate) * decimal_power(to_scale), decimal_power(from_scale + decimal_places(rate)));
 
 -- A position is a stock: pick ONE state per date, never sum successive states.
 CREATE MACRO portfolio_at(at_date, report_currency, report_scale) AS TABLE (
@@ -55,19 +61,19 @@ CREATE MACRO portfolio_at(at_date, report_currency, report_scale) AS TABLE (
         QUALIFY row_number() OVER (PARTITION BY book_id, account, unit ORDER BY date DESC, sequence DESC) = 1
     ), observed AS (
         SELECT s.*,
-          (SELECT value_micro FROM prices p WHERE p.unit=s.unit AND p.currency=report_currency AND p.date<=at_date::DATE ORDER BY p.date DESC LIMIT 1) AS price_micro,
+          (SELECT p.price FROM prices p WHERE p.unit=s.unit AND p.currency=report_currency AND p.date<=at_date::DATE ORDER BY p.date DESC LIMIT 1) AS price,
           (SELECT date FROM prices p WHERE p.unit=s.unit AND p.currency=report_currency AND p.date<=at_date::DATE ORDER BY p.date DESC LIMIT 1) AS price_date,
-          CASE WHEN s.currency=report_currency THEN 1000000 ELSE
-            (SELECT value_micro FROM prices p WHERE p.unit=s.currency AND p.currency=report_currency AND p.date<=at_date::DATE ORDER BY p.date DESC LIMIT 1) END AS fx_micro
+          CASE WHEN s.currency=report_currency THEN 1::DECIMAL(38, 18) ELSE
+            (SELECT p.price FROM prices p WHERE p.unit=s.currency AND p.currency=report_currency AND p.date<=at_date::DATE ORDER BY p.date DESC LIMIT 1) END AS fx_rate
         FROM states s
     )
     SELECT *,
-      CASE WHEN unit<>'' AND price_micro IS NOT NULL THEN convert_money(quantity, unit_scale, price_micro, report_scale)
-           WHEN fx_micro IS NOT NULL THEN convert_money(carrying_value, scale, fx_micro, report_scale) END AS valuation,
+      CASE WHEN unit<>'' AND price IS NOT NULL THEN convert_money(quantity, unit_scale, price, report_scale)
+           WHEN fx_rate IS NOT NULL THEN convert_money(carrying_value, scale, fx_rate, report_scale) END AS valuation,
       CASE WHEN kind='liability' THEN NULL
-           WHEN unit='' AND fx_micro IS NOT NULL THEN convert_money(carrying_value, scale, fx_micro, report_scale)
+           WHEN unit='' AND fx_rate IS NOT NULL THEN convert_money(carrying_value, scale, fx_rate, report_scale)
            WHEN basis_currency=report_currency THEN acquisition_cost END AS cost,
-      (unit<>'' AND price_micro IS NULL) AS missing_price,
+      (unit<>'' AND price IS NULL) AS missing_price,
       false AS stale
     FROM observed WHERE quantity<>0 OR carrying_value<>0
 );

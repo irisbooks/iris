@@ -1,0 +1,65 @@
+# The commands about this computer rather than a book: the bundled
+# reference, readying an assistant for a book and undoing it, the update
+# check and uninstall's preview. Their text is written for people, so this
+# pins what programs rely on: exit codes and which files appear or stay.
+# Every per-user location is under $WORK/home.
+
+env HOME=$WORK/home
+env USERPROFILE=$WORK/home
+env IRISBOOKS_CLAUDE_HOME=$WORK/home/.claude
+env IRISBOOKS_CLAUDE_CONFIG=$WORK/home/claude-desktop.json
+mkdir home
+
+exits 0 iris docs --json
+stdout '"cli-reference"'
+exits 0 iris docs cli-reference --list --json
+stdout '"iris-validate"'
+exits 0 iris docs cli-reference --section iris-validate
+stdout 'iris validate'
+exits 2 iris docs no-such-topic
+
+# A dry run writes nothing; onboarding adds the guide files the book lacks
+# and the Claude Code skill; offboarding removes the skill and keeps the
+# book's files.
+exits 0 iris onboard --dry-run --book-path book
+! exists book/AGENTS.md
+! exists home/.claude/skills/iris/SKILL.md
+exits 0 iris onboard --book-path book
+exists book/AGENTS.md
+exists book/CLAUDE.md
+exists home/.claude/skills/iris/SKILL.md
+exits 0 iris validate --json book
+stdout '"ok": true'
+exits 0 iris offboard --dry-run --book-path book
+exists home/.claude/skills/iris/SKILL.md
+exits 0 iris offboard --book-path book
+! exists home/.claude/skills/iris/SKILL.md
+exists book/AGENTS.md
+
+# The update check needs the network; without it the check fails, and the
+# JSON says so. Its error is the system's own, and its paths are this
+# computer's.
+exits 1 iris update --check --json
+stdout '"status": "check_failed"'
+stdout '"updated": false'
+exits 2 iris update --nosuch
+
+# Uninstall's preview removes nothing.
+exits 0 iris uninstall --dry-run
+exists home/.claude
+exists book/config/book.yaml
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000008
+name: Golden Machine
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}

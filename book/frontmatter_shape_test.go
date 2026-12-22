@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // TestParse_AttachmentAsString_ReportsShape locks in the user-reported
@@ -80,8 +82,8 @@ func TestFrontmatterShapeIssue_ToIssue_LocalizesDescriptors(t *testing.T) {
 		Example:   "attachments:\n  - path: raw/x.pdf",
 	}
 	iss := si.ToIssue("journals/x.md")
-	if iss.Code != MsgFrontmatterFieldShape {
-		t.Fatalf("Code = %q; want %q", iss.Code, MsgFrontmatterFieldShape)
+	if iss.MsgCode != bookmsg.FrontmatterFieldShape {
+		t.Fatalf("Code = %q; want %q", iss.MsgCode, bookmsg.FrontmatterFieldShape)
 	}
 	// EN Message is pre-rendered at construction and must equal Localize(en).
 	if iss.Message != iss.Localize("en") {

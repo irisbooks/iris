@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -39,7 +40,7 @@ func fieldValueText(raw jsontext.Value) (jsontext.Value, error) {
 			if err := jsonv2.Unmarshal(raw, &object); err != nil {
 				return err
 			}
-			for key, value := range object {
+			for key, value := range bykey.All(object) {
 				key = strings.ReplaceAll(strings.ReplaceAll(key, "~", "~0"), "/", "~1")
 				if err := visit(value, pointer+"/"+key, depth+1); err != nil {
 					return err

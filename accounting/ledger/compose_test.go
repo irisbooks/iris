@@ -8,20 +8,21 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestComposedInvestmentAndDepreciationLedger(t *testing.T) {
 	for _, tc := range []struct {
 		names                      []string
-		policy                     book.ViewConflictPolicy
+		policy                     booktext.ViewConflictPolicy
 		cost, depreciation, profit int64
 	}{
 		{[]string{"assets-management", "inventory-average"}, "", 75000, 360000, -315000},
 		{[]string{"inventory-average", "assets-management"}, "", 75000, 360000, -315000},
 		{[]string{"assets-tax", "inventory-fifo"}, "", 50000, 216000, -146000},
-		{[]string{"assets-management", "assets-tax", "inventory-average"}, book.ViewConflictsFirstWins, 75000, 360000, -315000},
-		{[]string{"assets-tax", "assets-management", "inventory-average"}, book.ViewConflictsFirstWins, 75000, 216000, -171000},
-		{[]string{"inventory-fifo", "inventory-average", "assets-tax"}, book.ViewConflictsFirstWins, 50000, 216000, -146000},
+		{[]string{"assets-management", "assets-tax", "inventory-average"}, booktext.ViewConflictsFirstWins, 75000, 360000, -315000},
+		{[]string{"assets-tax", "assets-management", "inventory-average"}, booktext.ViewConflictsFirstWins, 75000, 216000, -171000},
+		{[]string{"inventory-fifo", "inventory-average", "assets-tax"}, booktext.ViewConflictsFirstWins, 50000, 216000, -146000},
 	} {
 		t.Run(strings.Join(tc.names, "+"), func(t *testing.T) {
 			in := fixture(t)
@@ -83,7 +84,7 @@ func TestFirstWinsCannotMaskInvalidDeclaredView(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.Assets[0] = invalid
-	if _, err := Build(in, Selection{Views: []string{"assets-management", "assets-tax"}, ViewConflicts: book.ViewConflictsFirstWins, Mode: accounting.Comparison}); err == nil {
+	if _, err := Build(in, Selection{Views: []string{"assets-management", "assets-tax"}, ViewConflicts: booktext.ViewConflictsFirstWins, Mode: accounting.Comparison}); err == nil {
 		t.Fatal("first-wins hid an invalid declared view")
 	}
 }
@@ -120,7 +121,7 @@ func TestComposedLedgerChecksCrossRecordInvariants(t *testing.T) {
 		}
 		in.Journals[i] = updated
 	}
-	if _, err := Build(in, Selection{Views: []string{"inventory-average", "assets-tax"}, ViewConflicts: book.ViewConflictsFirstWins, Mode: accounting.Comparison}); err == nil || !strings.Contains(err.Error(), "neither capitalization nor full acquisition expense reconciles") || !strings.HasPrefix(err.Error(), "views ") {
+	if _, err := Build(in, Selection{Views: []string{"inventory-average", "assets-tax"}, ViewConflicts: booktext.ViewConflictsFirstWins, Mode: accounting.Comparison}); err == nil || !strings.Contains(err.Error(), "neither capitalization nor full acquisition expense reconciles") || !strings.HasPrefix(err.Error(), "views ") {
 		t.Fatalf("combined ledger must fail accounting validation: %v", err)
 	}
 }

@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func inventoryInput(t *testing.T, method, otherAccount string, journals ...string) Inputs {
@@ -27,13 +30,13 @@ inventory:
     accounts: {exact: [Assets:Investments, %s]}
     gain_account: Income:Gain
 `, method, otherAccount)
-	d, err := book.ParseDocument(book.FileBook, []byte(config))
+	d, err := booktext.ParseDocument(book.FileBook, []byte(config))
 	if err != nil {
 		t.Fatal(err)
 	}
 	in := Inputs{Config: d}
 	for i, text := range journals {
-		d, err := book.ParseDocument(fmt.Sprintf("journals/%02d.md", i), []byte(text))
+		d, err := booktext.ParseDocument(fmt.Sprintf("journals/%02d.md", i), []byte(text))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,9 +79,9 @@ lines:
   - {account: Income:Gain, credit: 90000, memo: recorded aggregate gain}
 ---
 `, otherAccount))
-			before := make([][]byte, len(in.Journals))
+			before := make([]*yaml.Node, len(in.Journals))
 			for i, d := range in.Journals {
-				before[i], _ = d.Serialize()
+				before[i] = d.Root()
 			}
 			r, err := Build(in, Selection{Mode: accounting.Comparison})
 			if err != nil {
@@ -99,8 +102,7 @@ lines:
 				t.Fatal("selected ledger does not balance")
 			}
 			for i, d := range in.Journals {
-				after, _ := d.Serialize()
-				if !reflect.DeepEqual(before[i], after) {
+				if !reflect.DeepEqual(before[i], d.Root()) {
 					t.Fatal("source changed")
 				}
 			}
@@ -293,5 +295,49 @@ func TestGainCorrectionsPreserveSignAndAmbiguousBreakdowns(t *testing.T) {
 	}
 	if _, err := correctGain([]book.JournalLine{{Account: "Gain", Credit: math.MaxInt64}}, "Gain", 1); err == nil {
 		t.Fatal("gain overflow accepted")
+	}
+}
+
+// B2's repro: a moving average buys 10 for 1000 and 10 for 3000 and sells 10
+// on one day. A day's movements are calculated in file-name order, so a
+// number after the date puts the sale between the purchases (cost 1000) or
+// after both (2000); the payee part of the names takes no part.
+func TestSameDayCostFollowsNumberedNames(t *testing.T) {
+	entry := func(lines string) string {
+		return "---\nschema_version: 1\ndate: 2026-03-02\nstatus: posted\nlines:\n" + lines + "---\n"
+	}
+	buy := func(amount int) string {
+		return fmt.Sprintf("  - {account: Assets:Investments, debit: %d, quantity: 10, unit: FUND-A}\n  - {account: Assets:Bank, credit: %d}\n", amount, amount)
+	}
+	sell := "  - {account: Assets:Investments, credit: 1500, quantity: 10, unit: FUND-A}\n  - {account: Assets:Bank, debit: 2500}\n  - {account: Income:Gain, credit: 1000}\n"
+	cost := func(sale string) int64 {
+		t.Helper()
+		in := inventoryInput(t, "moving-average", "Assets:Other")
+		for path, text := range map[string]string{
+			"journals/2026-03/2026-03-02-01-zeta-01.md":  entry(buy(1000)),
+			"journals/2026-03/2026-03-02-03-alpha-01.md": entry(buy(3000)),
+			sale: entry(sell),
+		} {
+			d, err := booktext.ParseDocument(path, []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Journals = append(in.Journals, d)
+		}
+		r, err := Build(in, Selection{Mode: accounting.Comparison})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Inventory["Assets:Investments"]["FUND-A"].Disposals[0].Cost
+	}
+	for sale, want := range map[string]int64{
+		"journals/2026-03/2026-03-02-02-broker-01.md": 1000,
+		"journals/2026-03/2026-03-02-02-aaa-01.md":    1000,
+		"journals/2026-03/2026-03-02-02-zzz-01.md":    1000,
+		"journals/2026-03/2026-03-02-04-aaa-01.md":    2000,
+	} {
+		if got := cost(sale); got != want {
+			t.Errorf("%s: cost %d, want %d", sale, got, want)
+		}
 	}
 }

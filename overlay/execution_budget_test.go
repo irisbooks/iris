@@ -11,6 +11,7 @@ import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestPrivateComprehensionsShareCallerCostAndLexicalScope(t *testing.T) {
@@ -27,7 +28,7 @@ func TestPrivateComprehensionsShareCallerCostAndLexicalScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, program, err := compileWithHelpers(env, "scoped(values, 7, 10)", o.functionExprs)
+	_, program, err := o.compiler("published").program(env, "scoped(values, 7, 10)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestValidationSessionCannotResetBudgetBetweenRecords(t *testing.T) {
 		}
 		issues = append(issues, checks.ValidateAsset(a)...)
 	}
-	if !errors.Is(checks.Err(), errExecutionLimit) || len(issues) != 1 || issues[0].Severity != "error" || issues[0].Code != book.MsgOverlayChecksIncomplete || len(checks.PendingIssues()) != 0 {
+	if !errors.Is(checks.Err(), errExecutionLimit) || len(issues) != 1 || issues[0].Severity != "error" || issues[0].MsgCode != bookmsg.OverlayChecksIncomplete || len(checks.PendingIssues()) != 0 {
 		t.Fatal("aggregate exhaustion was skipped/repeated", checks.Err(), issues)
 	}
 }
@@ -175,7 +176,7 @@ func TestOutputExhaustionIsAnErrorAndSubstitutionsAreLiteral(t *testing.T) {
 		t.Fatal(err)
 	}
 	issues := o.ValidateJournal(book.Config{}, book.Journal{Lines: []book.JournalLine{{Memo: strings.Repeat("x", 16385)}}}, "journals/large.md")
-	if len(issues) != 1 || issues[0].Code != book.MsgOverlayChecksIncomplete || issues[0].Severity != "error" {
+	if len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayChecksIncomplete || issues[0].Severity != "error" {
 		t.Fatal("output exhaustion passed as skipped warning", issues)
 	}
 	checks := NewValidation(o, book.Config{}, nil)

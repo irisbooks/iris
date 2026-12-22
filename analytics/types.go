@@ -7,9 +7,10 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
-const SchemaVersion = 6
+const SchemaVersion = 7
 
 type Book struct {
 	Config   book.Config
@@ -79,11 +80,11 @@ type State struct {
 	Contra bool `json:"contra"`
 }
 type Price struct {
-	Unit       string `json:"unit"`
-	Currency   string `json:"currency"`
-	Date       string `json:"date"`
-	ValueMicro int64  `json:"value_micro"`
-	Source     string `json:"source"`
+	Unit     string        `json:"unit"`
+	Currency string        `json:"currency"`
+	Date     string        `json:"date"`
+	Price    money.Decimal `json:"price"`
+	Source   string        `json:"source"`
 }
 type Coverage struct {
 	BookID  string `json:"book_id"`

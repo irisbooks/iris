@@ -1,0 +1,46 @@
+# The functions the oss edition doesn't call, by what does. The test fails on
+# an unused function without a line here, and on a line whose function is
+# called now or is gone. A method is package.Type.Method.
+
+# The server, which builds on the engine's packages.
+accounting.CarriedFromAmounts
+accounting.ChartNotReprojected
+book.Layout.BookFile
+book.Layout.ChartFile
+idgen.NewAccessHistoryID
+idgen.NewFileHistoryID
+idgen.NewPATID
+idgen.NewQuarantineID
+validate.ParseJournalViewMetadata
+
+# The online edition: iris view and the MCP server.
+book.KnownCurrencies
+book.Regions
+cmd/iris.filterByFiscalYear
+cmd/iris.jsonResult
+cmd/iris.setFolderSetting
+cmd/iris.truncate
+
+# The online edition: its commands' places in the command table.
+cmd/iris.findCommand
+cmd/iris.registerOnline
+
+# The online edition: sync, conflicts and the cloud API.
+cmd/iris.addCloudBookFlag
+cmd/iris.cloudBookFlag
+cmd/iris.refuseIfArchiveCWD
+cmd/iris.resolveConflictFiles
+internal/pricestore.Store.Bind
+internal/pricestore.Store.LockSync
+internal/pricestore.Store.Resolve
+internal/pricestore.Store.ResolveAll
+internal/pricestore.Store.syncEdits
+
+# The online edition's tests.
+cmd/iris.copyFundBook
+cmd/iris.fundCLIWorth
+cmd/iris.newestVendored
+cmd/iris.postJournalFile
+cmd/iris.rsuWorkflowBook
+cmd/iris.rsuWorkflowBookKey
+cmd/iris.signedCopy

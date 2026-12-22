@@ -8,6 +8,7 @@ import (
 
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 func indexEntry(t *testing.T, id, version string) (overlay.CatalogEntry, []byte) {
@@ -58,10 +59,10 @@ func TestPackageIndexSignedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.Latest("journal-balance"); got != "journal-balance@2099.02.1" {
+	if got := c.Newest("journal-balance", release.Filter{}); got != "journal-balance@2099.02.1" {
 		t.Fatal("withdrawn or older version chosen", got)
 	}
-	if c.Latest("absent") != "" {
+	if c.Newest("absent", release.Filter{}) != "" {
 		t.Fatal("an unlisted package has a latest version")
 	}
 	if _, err := overlay.LoadCatalog(data, key.Sign(data, overlay.CatalogComment(2)), key.PublicKey()); !errors.Is(err, overlay.ErrBadSignature) {

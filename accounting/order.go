@@ -117,9 +117,6 @@ func (k orderKey) less(m orderKey) bool {
 	return len(k.segs) < len(m.segs)
 }
 
-// Less reports whether account a comes before account b.
-func (o ChartOrder) Less(a, b string) bool { return o.key(a).less(o.key(b)) }
-
 // Sort puts paths in chart order, in place.
 func (o ChartOrder) Sort(paths []string) {
 	keys := make(map[string]orderKey, len(paths))

@@ -15,11 +15,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/autocomplete"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booksync"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 type autocompletePreview struct {
@@ -83,8 +87,8 @@ func completionReason(err error) string {
 			return known.reason
 		}
 	}
-	var invalid accounting.ValidationError
-	if errors.As(err, &invalid) && invalid.Code == book.MsgAccountMissing {
+	var invalid book.Issue
+	if errors.As(err, &invalid) && invalid.MsgCode == bookmsg.AccountMissing {
 		return "completeAccount"
 	}
 	return "completeOther"
@@ -133,17 +137,11 @@ func (s autocompleteSnapshot) complete(choice string) (autocompletePreview, *aut
 // validation warns. Matching the exact identity in the text is enough, since
 // retaining is additive and immutable.
 func retainReferencedLocalOverlay(root string, source []byte) error {
-	if !bookLayerPresent(root) {
-		return nil
-	}
-	sha, _, err := overlay.RetainBookLayer(os.DirFS(root))
-	if err != nil {
+	identity, err := lifecycle.LayerIdentity(root)
+	if err != nil || identity == "" || !bytes.Contains(source, []byte(identity)) {
 		return err
 	}
-	if !bytes.Contains(source, []byte("book:"+sha)) {
-		return nil
-	}
-	return retainLocalOverlay(root, "book:"+sha)
+	return lifecycle.RetainLocal(lifecycleBook(root), identity)
 }
 
 // previewPolicy is the inventory policy a completion applied, in its own words.
@@ -154,16 +152,16 @@ type previewPolicy struct {
 
 type autocompleteSnapshot struct {
 	input    autocomplete.Input
-	doc      *book.Document
+	doc      *booktext.Document
 	ov       *overlay.Overlay
 	view     string
 	files    map[string]string
 	raw      []byte
-	set      book.ViewSet
+	set      booktext.ViewSet
 	archived bool
 }
 
-func cmdAutocomplete(args []string) int { return cmdAutocompleteAt(args, "") }
+func cmdAutocomplete(e *env, args []string) int { return cmdAutocompleteAt(e, args, "") }
 
 // journalCompleteFlags are the flags of `iris journal complete`. The group's
 // `iris journal --help` prints them too, so both stay the same list.
@@ -219,21 +217,21 @@ func printJournalCompleteHelp(w io.Writer, usage string) {
 	fmt.Fprintln(w, "  iris journal complete --apply --revision <revision> journals/2026-10/2026-10-21-sale.md")
 }
 
-func cmdAutocompleteAt(args []string, pinnedRoot string) int {
+func cmdAutocompleteAt(e *env, args []string, pinnedRoot string) int {
 	const command = "iris journal complete"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	opts := addJournalCompleteFlags(flags, pinnedRoot)
 	rootFlag, view, apply, revision, choice, asJSON := opts.root, opts.view, opts.apply, opts.revision, opts.choice, opts.asJSON
 	flags.Usage = func() { printJournalCompleteHelp(flags.Output(), journalCompleteSynopsis) }
-	if err := parseFlags(flags, args); err != nil {
+	if err := parseFlags(e, flags, args); err != nil {
 		return flagExitCode(err)
 	}
 	if flags.NArg() != 1 {
 		flags.Usage()
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintln(os.Stderr, command+":", err); return 1 }
-	root, code := resolveBookPath(command, *rootFlag, os.Stderr)
+	fail := func(err error) int { return failed(e, command, err) }
+	root, code := resolveBookPath(command, *rootFlag, e.Err)
 	if code != 0 {
 		return code
 	}
@@ -243,7 +241,7 @@ func cmdAutocompleteAt(args []string, pinnedRoot string) int {
 	}
 	rel := filepath.ToSlash(filepath.Clean(flags.Arg(0)))
 	if filepath.IsAbs(rel) || !strings.HasPrefix(rel, book.DirJournals+"/") || !strings.HasSuffix(rel, ".md") {
-		return fail(fmt.Errorf("journal must be a book-relative journals/*.md path"))
+		return fail(usagef("journal must be a book-relative journals/*.md path"))
 	}
 	if err := checkBookSymlinks(root); err != nil {
 		return fail(err)
@@ -257,7 +255,7 @@ func cmdAutocompleteAt(args []string, pinnedRoot string) int {
 		return fail(err)
 	}
 	if refusal != nil {
-		emitOutput(refusal, nil, *asJSON, textOptions{})
+		emitOutput(e, refusal, nil, *asJSON, textOptions{})
 		return 1
 	}
 	if *revision != "" && *revision != preview.Revision {
@@ -269,7 +267,7 @@ func cmdAutocompleteAt(args []string, pinnedRoot string) int {
 		}
 		preview.Applied = true
 	}
-	return emitOutput(preview, nil, *asJSON, textOptions{})
+	return emitOutput(e, preview, nil, *asJSON, textOptions{})
 }
 
 func loadAutocompleteSnapshot(root, target, view string) (autocompleteSnapshot, error) {
@@ -281,19 +279,23 @@ func loadAutocompleteSnapshot(root, target, view string) (autocompleteSnapshot, 
 // local page completes an entry before it writes one.
 func loadAutocompleteCandidate(root, target, view string, candidate []byte) (autocompleteSnapshot, error) {
 	s := autocompleteSnapshot{files: map[string]string{}}
-	content := func(rel string) ([]byte, error) {
-		if candidate != nil && rel == target {
-			return candidate, nil
-		}
-		return os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+	snapshot, err := book.ReadSnapshot(root, book.DirJournals)
+	if err != nil {
+		return s, err
 	}
-	read := func(rel string) (*book.Document, error) {
-		raw, err := content(rel)
+	read := func(rel string) (*booktext.Document, error) {
+		raw, err := candidate, error(nil)
+		if candidate == nil || rel != target {
+			raw, err = snapshot.Read(rel)
+		}
 		if err != nil {
 			return nil, err
 		}
+		if rel == target {
+			s.raw = raw
+		}
 		s.files[rel] = book.HashBytes(raw)
-		return book.ParseDocument(rel, raw)
+		return booktext.ParseDocument(rel, raw)
 	}
 	config, err := read(book.FileBook)
 	if err != nil {
@@ -322,7 +324,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	}
 	s.view = names[0]
 	s.set = set
-	resolved, err := config.ResolveViews(set, names, book.ViewConflictsError)
+	resolved, err := config.ResolveViews(set, names, booktext.ViewConflictsError)
 	if err != nil {
 		return s, err
 	}
@@ -335,7 +337,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	if err != nil {
 		return s, err
 	}
-	resolved, err = chart.ResolveViews(set, names, book.ViewConflictsError)
+	resolved, err = chart.ResolveViews(set, names, booktext.ViewConflictsError)
 	if err != nil {
 		return s, err
 	}
@@ -348,7 +350,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 		if err != nil {
 			return err
 		}
-		resolved, err := doc.ResolveViews(set, names, book.ViewConflictsError)
+		resolved, err := doc.ResolveViews(set, names, booktext.ViewConflictsError)
 		if err != nil {
 			return err
 		}
@@ -358,27 +360,18 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 		}
 		if rel == target {
 			s.doc, s.input.Journal = doc, j
-			s.raw, err = content(rel)
-			if err != nil {
-				return err
-			}
-			if book.HashBytes(s.raw) != s.files[rel] {
-				return fmt.Errorf("journal changed while reading; preview again")
-			}
 		} else {
 			s.input.Journals = append(s.input.Journals, j)
 		}
 		return nil
 	}
-	err = filepathWalkMD(filepath.Join(root, book.DirJournals), func(path string) error {
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
+	for _, record := range snapshot.Records(book.DirJournals) {
+		if record.Err != nil && (candidate == nil || record.Path != target) {
+			return s, record.Err
 		}
-		return visit(filepath.ToSlash(rel))
-	})
-	if err != nil {
-		return s, err
+		if err := visit(record.Path); err != nil {
+			return s, err
+		}
 	}
 	if s.doc == nil && candidate != nil {
 		if err := visit(target); err != nil {
@@ -388,7 +381,10 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	if s.doc == nil {
 		return s, fmt.Errorf("journal %s not found", target)
 	}
-	dependencies, err := overlayDependencyHashes(root)
+	if err := snapshot.Verify(); err != nil {
+		return s, err
+	}
+	dependencies, err := lifecycle.StoreHashes(root)
 	if err != nil {
 		return s, err
 	}
@@ -396,7 +392,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 		s.files[path] = hash
 	}
 	var issues []book.Issue
-	s.ov, issues = resolveBookOverlay(root, s.input.Config, false)
+	s.ov, issues = resolveBookOverlay(root, s.input.Config, nil)
 	if len(issues) > 0 {
 		return s, fmt.Errorf("resolve autocomplete overlays: %s", issues[0].Message)
 	}
@@ -418,20 +414,17 @@ func (s autocompleteSnapshot) previewOf(completion overlay.JournalCompletion) (a
 	var err error
 	prepared := s.doc
 	if len(completion.Preparation.Edits) > 0 {
-		prepared, err = s.doc.PrepareJournalFields(s.view, completion.Preparation.Edits, s.doc.Hash())
+		prepared, err = bookedit.PrepareJournalFields(s.doc, s.view, completion.Preparation.Edits, s.doc.Hash())
 		if err != nil {
 			return out, err
 		}
 	}
-	updated, err := prepared.CompleteJournalLines(s.view, completion.Result.Journal.Lines, s.input.Config.Scale, s.input.Config.UnitTable(), prepared.Hash())
+	updated, err := bookedit.CompleteJournalLines(prepared, s.view, completion.Result.Journal.Lines, s.input.Config.Scale, s.input.Config.UnitTable(), prepared.Hash())
 	if err != nil {
 		return out, err
 	}
-	raw, err := updated.Serialize()
-	if err != nil {
-		return out, err
-	}
-	resolved, err := updated.ResolveViews(s.set, []string{s.view}, book.ViewConflictsError)
+	raw := updated.Bytes()
+	resolved, err := updated.ResolveViews(s.set, []string{s.view}, booktext.ViewConflictsError)
 	if err != nil {
 		return out, err
 	}
@@ -492,7 +485,7 @@ func (s autocompleteSnapshot) previewOf(completion overlay.JournalCompletion) (a
 }
 
 func applyAutocomplete(root, rel, view string, expected autocompletePreview) error {
-	unlock, err := book.LockSync(root)
+	unlock, err := booksync.Lock(root)
 	if err != nil {
 		return err
 	}
@@ -509,11 +502,11 @@ func applyAutocomplete(root, rel, view string, expected autocompletePreview) err
 	if fresh.archived {
 		return book.ErrArchiveReadOnly
 	}
-	if closedFYsForLockedBook(root)[fresh.input.Config.FiscalYear] {
+	if edition.closedFYsLocked(root)[fresh.input.Config.FiscalYear] {
 		return fmt.Errorf("the fiscal year is sealed; reopen it before applying completion")
 	}
 	// The same refusal the local page gives: the server would refuse it at sync.
-	if fresh.input.Journal.Status == book.StatusPosted && postApprovalForLockedBook(root) {
+	if fresh.input.Journal.Status == book.StatusPosted && edition.postApproval(root) {
 		return errors.New(viewPostRefusals["en"]["approvalEdit"])
 	}
 	checked, refusal, err := fresh.complete(expected.Completion)
@@ -579,5 +572,5 @@ func applyAutocomplete(root, rel, view string, expected autocompletePreview) err
 			return fmt.Errorf("autocomplete inputs changed while retaining sources; preview again")
 		}
 	}
-	return book.WriteTextFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(checked.Proposal))
+	return book.WriteTextFile(root, rel, []byte(checked.Proposal))
 }

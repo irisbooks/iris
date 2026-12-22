@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestDocumentedReceiptDetailExamples(t *testing.T) {
@@ -42,7 +42,7 @@ func TestDocumentedReceiptDetailExamples(t *testing.T) {
 				t.Fatal(err)
 			}
 			if spec.frontmatter {
-				want, _, err = book.SplitFrontmatter(book.Canonicalize(want))
+				want, _, err = booktext.SplitFrontmatter(booktext.Canonicalize(want))
 				if err != nil {
 					t.Fatal(err)
 				}

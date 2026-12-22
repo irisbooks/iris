@@ -10,6 +10,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // Target names what one rule is evaluated against.
@@ -61,7 +63,7 @@ type ruleSpec struct {
 	Message  map[string]string `yaml:"message"`
 }
 
-func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) (*Rule, error) {
+func compileRule(h envHandle, spec ruleSpec, c exprCompiler) (*Rule, error) {
 	if spec.ID == "" {
 		return nil, fmt.Errorf("id is required")
 	}
@@ -85,7 +87,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 	}
 	r.Params = params
 	if strings.TrimSpace(spec.When) != "" {
-		if r.when, err = compileBoolWithHelpers(env, spec.When, helpers); err != nil {
+		if r.when, err = c.boolean(env, spec.When); err != nil {
 			return nil, fmt.Errorf("when: %w", err)
 		}
 	}
@@ -94,7 +96,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 		return nil, fmt.Errorf("let: %w", err)
 	}
 	for _, p := range lets {
-		ast, prg, err := compileWithHelpers(env, p.expr, helpers)
+		ast, prg, err := c.program(env, p.expr)
 		if err != nil {
 			return nil, fmt.Errorf("let %s: %w", p.name, err)
 		}
@@ -103,7 +105,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 		}
 		r.lets = append(r.lets, namedProgram{p.name, prg})
 	}
-	if r.assert, err = compileBoolWithHelpers(env, spec.Assert, helpers); err != nil {
+	if r.assert, err = c.boolean(env, spec.Assert); err != nil {
 		return nil, fmt.Errorf("assert: %w", err)
 	}
 	args, err := orderedPairs(spec.Args)
@@ -111,7 +113,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 		return nil, fmt.Errorf("args: %w", err)
 	}
 	for _, p := range args {
-		_, prg, err := compileWithHelpers(env, p.expr, helpers)
+		_, prg, err := c.program(env, p.expr)
 		if err != nil {
 			return nil, fmt.Errorf("args %s: %w", p.name, err)
 		}
@@ -216,7 +218,7 @@ func (o *Overlay) run(t Target, act map[string]any, file string, budget *executi
 		activation["params"] = params
 		fired, args, err := r.eval(activation, budget)
 		if err != nil {
-			ruleError := book.NewIssue("warning", file, book.MsgOverlayRuleError,
+			ruleError := book.NewIssue("warning", file, bookmsg.OverlayRuleError,
 				map[string]any{"rule": r.ID, "err": err.Error()})
 			ruleError.Source = r.Owner
 			budget.addIssue(&out, ruleError)
@@ -236,7 +238,7 @@ func (o *Overlay) run(t Target, act map[string]any, file string, budget *executi
 
 func (o *Overlay) issue(r *Rule, file string, args map[string]any) (book.Issue, error) {
 	texts := make(map[string]string, len(r.Messages))
-	for lang, tpl := range r.Messages {
+	for lang, tpl := range bykey.All(r.Messages) {
 		var err error
 		texts[lang], err = render(tpl, args)
 		if err != nil {
@@ -250,7 +252,7 @@ func (o *Overlay) issue(r *Rule, file string, args map[string]any) (book.Issue, 
 	return book.Issue{
 		Severity: r.Severity,
 		FilePath: file,
-		Code:     book.MsgCode(r.ID),
+		MsgCode:  bookmsg.Code(r.ID),
 		Args:     args,
 		Message:  texts["en"],
 		Texts:    texts,

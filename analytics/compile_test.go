@@ -11,6 +11,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
+	"github.com/irisbooks/iris/money"
 )
 
 func day(s string) book.Date { d, _ := time.Parse("2006-01-02", s); return book.Date{Time: d} }
@@ -37,7 +38,7 @@ func goldenInput() Input {
 		journal("journals/opening.md", "2026-01-01", true, book.JournalLine{Account: "Assets:Fund", Debit: 1200000, Quantity: 100, Unit: "FUND"}, book.JournalLine{Account: "Equity", Credit: 1200000}),
 		journal("journals/sale.md", "2026-01-15", false, book.JournalLine{Account: "Assets:Fund", Credit: 300000, Quantity: 25, Unit: "FUND"}, book.JournalLine{Account: "Assets:Cash", Debit: 325000}, book.JournalLine{Account: "Income", Credit: 25000}),
 	}}
-	return Input{Books: []Book{next, old}, Currency: "JPY", GeneratedAt: day("2026-01-15").Time, Prices: []Price{{"FUND", "JPY", "2025-11-01", 12000000000, "fixture"}, {"FUND", "JPY", "2026-01-15", 13000000000, "fixture"}}}
+	return Input{Books: []Book{next, old}, Currency: "JPY", GeneratedAt: day("2026-01-15").Time, Prices: []Price{{"FUND", "JPY", "2025-11-01", money.NewDecimal(12000000000, 6), "fixture"}, {"FUND", "JPY", "2026-01-15", money.NewDecimal(13000000000, 6), "fixture"}}}
 }
 func TestCompileRolloverBasisAndCarrying(t *testing.T) {
 	d, err := Compile(goldenInput())
@@ -322,12 +323,12 @@ func TestCompileRefusesContradictoryAcquisitionOpening(t *testing.T) {
 	wrong := int64(1200000)
 	in.Books[0].Config.OpeningInventory[0].AcquisitionCostMinor = &wrong
 
-	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not reconcile") {
+	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not add up") {
 		t.Fatalf("%v", err)
 	}
 	in.Books = []Book{in.Books[0]}
 	in.Books[0].Config.OpeningInventory[0].Lots[0].Quantity = 99
-	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not reconcile") {
+	if _, err = Compile(in); err == nil || !strings.Contains(err.Error(), "lots do not add up") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -337,7 +338,7 @@ func TestCompileHistoricalFXCostAndNoFutureValuation(t *testing.T) {
 	in.Books = []Book{in.Books[1]}
 	in.Currency = "USD"
 	in.Scale = 2
-	in.Prices = []Price{{"JPY", "USD", "2025-01-01", 10000, "fixture"}, {"JPY", "USD", "2025-12-01", 20000, "fixture"}, {"FUND", "USD", "2025-11-01", 120000000, "fixture"}, {"FUND", "USD", "2026-01-01", 999000000, "future"}}
+	in.Prices = []Price{{"JPY", "USD", "2025-01-01", money.NewDecimal(10000, 6), "fixture"}, {"JPY", "USD", "2025-12-01", money.NewDecimal(20000, 6), "fixture"}, {"FUND", "USD", "2025-11-01", money.NewDecimal(120000000, 6), "fixture"}, {"FUND", "USD", "2026-01-01", money.NewDecimal(999000000, 6), "future"}}
 	data, err := Compile(in)
 	if err != nil {
 		t.Fatal(err)

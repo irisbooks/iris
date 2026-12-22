@@ -27,7 +27,7 @@ func TestValidateNote_WrongExtension(t *testing.T) {
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if iss.Code == "NOTE_EXTENSION" {
+		if iss.Class == "NOTE_EXTENSION" {
 			found = true
 		}
 	}
@@ -85,7 +85,7 @@ func TestValidateRaw_Valid(t *testing.T) {
 
 func TestValidateRaw_Empty(t *testing.T) {
 	// Empty raw files now succeed with an EMPTY_RAW warning rather than a
-	// hard reject — the file syncs and the user can delete it later. See architecture/2026-05-06-conventions-over-validators.md.
+	// hard reject — the file syncs and the user can delete it later.
 	pp, err := ValidatePath("raw/empty.pdf", nil, "application/pdf", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -96,8 +96,8 @@ func TestValidateRaw_Empty(t *testing.T) {
 	if len(pp.Warnings) != 1 {
 		t.Fatalf("expected 1 warning, got %+v", pp.Warnings)
 	}
-	if pp.Warnings[0].Code != "EMPTY_RAW" {
-		t.Fatalf("expected EMPTY_RAW code, got %q", pp.Warnings[0].Code)
+	if pp.Warnings[0].Class != "EMPTY_RAW" {
+		t.Fatalf("expected EMPTY_RAW code, got %q", pp.Warnings[0].Class)
 	}
 	if pp.Warnings[0].Severity != SeverityWarning {
 		t.Fatalf("expected warning severity, got %q", pp.Warnings[0].Severity)

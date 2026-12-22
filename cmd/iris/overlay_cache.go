@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/internal/neterr"
 	"github.com/irisbooks/iris/overlay"
 )
@@ -55,19 +56,36 @@ func overlayCacheDir() (string, error) {
 type cliOverlaySource struct{ dir string }
 
 func (s cliOverlaySource) Lookup(pin string) (*overlay.Overlay, error) {
-	tarGz, err := os.ReadFile(filepath.Join(s.dir, overlay.BundleName(pin)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-	}
+	tarGz, sig, err := readCachedBundle(s.dir, pin)
 	if err != nil {
 		return nil, err
 	}
-	sig, err := os.ReadFile(filepath.Join(s.dir, overlay.BundleName(pin)+".minisig"))
-	if err != nil {
-		return nil, fmt.Errorf("overlay cache %s: %w", pin, err)
-	}
 	o, _, err := overlay.LoadBundle(tarGz, sig, pin, overlayReleaseKey)
-	return o, err
+	return o, notDownloaded(pin, err)
+}
+
+// readCachedBundle reads pin's bundle and signature from the cache at dir.
+// fetchOverlay writes the signature last, so an entry missing either half
+// was never finished: it is ErrPinUnavailable, and fetched again.
+func readCachedBundle(dir, pin string) (tarGz, sig []byte, err error) {
+	name := filepath.Join(dir, overlay.BundleName(pin))
+	if tarGz, err = os.ReadFile(name); err == nil {
+		sig, err = os.ReadFile(name + ".minisig")
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
+	}
+	return tarGz, sig, err
+}
+
+// notDownloaded makes a cached copy whose signature doesn't verify count as
+// not downloaded (ErrPinUnavailable), so the next fetch replaces it with a
+// verified one. Every other error stands.
+func notDownloaded(pin string, err error) error {
+	if errors.Is(err, overlay.ErrBadSignature) {
+		return fmt.Errorf("%w: %s: the copy in the download cache does not verify: %w", overlay.ErrPinUnavailable, pin, err)
+	}
+	return err
 }
 
 func overlaySource() overlay.Source {
@@ -76,26 +94,6 @@ func overlaySource() overlay.Source {
 		return nil
 	}
 	return cliOverlaySource{dir: dir}
-}
-
-// firstSource looks a pin up in each source in turn; a source that answers
-// with an error other than "not here" stops the lookup.
-type firstSource []overlay.Source
-
-func (s firstSource) Lookup(pin string) (*overlay.Overlay, error) {
-	for _, src := range s {
-		if src == nil {
-			continue
-		}
-		o, err := src.Lookup(pin)
-		if err == nil && o != nil {
-			return o, nil
-		}
-		if err != nil && !errors.Is(err, overlay.ErrPinUnavailable) {
-			return nil, err
-		}
-	}
-	return nil, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
 }
 
 // publishedOverlay resolves exact Book copies; every CLI runtime path uses
@@ -174,44 +172,15 @@ func fetchOverlay(pin string) (*overlay.Overlay, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
 	// Signature last: a cache entry counts only once both halves are down.
-	if err := writeFileAtomic(filepath.Join(dir, name), tarGz); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, name), tarGz, 0o644); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, name+".minisig"), sig); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, name+".minisig"), sig, 0o644); err != nil {
 		return nil, err
 	}
 	return o, nil
 }
-
-func writeFileAtomic(path string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".overlay-write-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Chmod(0o644); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
-// errNoOverlayReleases: the overlays repo has no release of the id —
-// either the region has no overlay yet, or its versions are all built
-// into this iris and none has been released as a bundle since.
-var errNoOverlayReleases = errors.New("no published releases")
 
 // The releases API returns at most 100 per page, newest first; a package
 // that hasn't released lately sits on a later page. maxReleasePages bounds
@@ -227,37 +196,33 @@ const (
 type releaseListing struct {
 	listed bool
 	index  *overlay.Catalog
-	tags   []string
 	err    error
 }
 
-func (r *releaseListing) latest(id string) (string, error) {
+// newest is the newest version of package id an upgrade can move to: what
+// the published index lists or this iris carries, through the same filter
+// as every other offer (overlay.Catalog.Newest). Without a published index
+// it reads the release tags, which say nothing of withdrawal or bindings: a
+// release that needs a newer iris then stops the upgrade's preview.
+func (r *releaseListing) newest(id string) (string, error) {
 	if !r.listed {
 		r.index, r.err = fetchPackageIndex()
 		if errors.Is(r.err, errNoPackageIndex) {
-			r.tags, r.err = listOverlayReleaseTags()
+			var tags []string
+			tags, r.err = listOverlayReleaseTags()
+			r.index = &overlay.Catalog{}
+			for _, tag := range tags {
+				if overlay.ValidPin(tag) {
+					r.index.Packages = append(r.index.Packages, overlay.CatalogEntry{Pin: tag})
+				}
+			}
 		}
 		r.listed = true
 	}
 	if r.err != nil {
 		return "", r.err
 	}
-	if r.index != nil {
-		if pin := r.index.Latest(id); pin != "" {
-			return pin, nil
-		}
-		return "", fmt.Errorf("%w: the package index lists no release of %s", errNoOverlayReleases, id)
-	}
-	best := ""
-	for _, tag := range r.tags {
-		if rid, v := overlay.ParsePin(tag); rid == id && v != "" && (best == "" || overlay.CompareVersions(v, best) > 0) {
-			best = v
-		}
-	}
-	if best == "" {
-		return "", fmt.Errorf("%w: %s has no releases of %s", errNoOverlayReleases, overlaysRepoURL, id)
-	}
-	return id + "@" + best, nil
+	return r.index.Newest(id, packageOffer()), nil
 }
 
 // listOverlayReleaseTags pages through the releases list and returns every
@@ -338,19 +303,12 @@ func cachedSnapshot(pin string) (overlay.Snapshot, error) {
 	if err != nil {
 		return overlay.Snapshot{}, err
 	}
-	data, err := os.ReadFile(filepath.Join(dir, overlay.BundleName(pin)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return overlay.Snapshot{}, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-	} else if err != nil {
+	data, sig, err := readCachedBundle(dir, pin)
+	if err != nil {
 		return overlay.Snapshot{}, err
 	}
-	sig, err := os.ReadFile(filepath.Join(dir, overlay.BundleName(pin)+".minisig"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return overlay.Snapshot{}, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-	} else if err != nil {
-		return overlay.Snapshot{}, err
-	}
-	return overlay.SignedSnapshot(data, sig, pin, overlayReleaseKey)
+	snapshot, err := overlay.SignedSnapshot(data, sig, pin, overlayReleaseKey)
+	return snapshot, notDownloaded(pin, err)
 }
 
 type distributionSource struct{}

@@ -1,0 +1,338 @@
+# Fixed assets: the year's schedule, the depreciation drafts a year-end book
+# and a monthly book are offered, the drafts written, and the schedule
+# export. Depreciation is only ever drafted, never posted.
+
+exits 0 iris asset schedule --json book
+cmp stdout want/schedule.json
+
+exits 0 iris asset depreciate --json book
+cmp stdout want/depreciate-year.json
+! exists book/journals/2026-12/auto/dep-annual-laptop.md
+exits 0 iris asset depreciate --apply --json book
+cmp stdout want/depreciate-year-apply.json
+cmp book/journals/2026-12/auto/dep-annual-laptop.md want/dep-annual-laptop.md
+cmp book/journals/2026-12/auto/dep-annual-desk.md want/dep-annual-desk.md
+
+# A draft already on disk is left as it is.
+exits 0 iris asset depreciate --apply --json book
+cmp stdout want/depreciate-year-again.json
+
+mkdir book/export
+exits 0 iris export assets --out book/export/assets.csv --json book
+cmp stdout want/export-assets.json
+cmp book/export/assets.csv want/assets.csv
+
+exits 0 iris asset depreciate --month 2026-12 --json monthly
+cmp stdout want/depreciate-month.json
+exits 0 iris asset depreciate --month 2026-12 --apply --json monthly
+cmp monthly/journals/2026-12/auto/dep-laptop.md want/dep-laptop-december.md
+
+# Outside the book's fiscal year, and a month that isn't one.
+exits 1 iris asset depreciate --month 2027-01 --json monthly
+exits 2 iris asset depreciate --month 2026-13 --json monthly
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000004
+name: Golden Assets
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Assets:Equipment', type: asset, section: non_current}
+  - {path: 'Assets:EquipmentAccumulatedDepreciation', type: asset, section: non_current, contra: 'Assets:Equipment'}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Expenses:Depreciation', type: expense, section: operating}
+-- book/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "10000.00"}
+  - {account: Equity:Owner, credit: "10000.00"}
+---
+Opening capital.
+-- book/journals/2026-03/laptop.md --
+---
+schema_version: 1
+date: 2026-03-15
+payee: Example Computers
+status: posted
+lines:
+  - {account: Assets:Equipment, debit: "2400.00"}
+  - {account: Assets:Bank, credit: "2400.00"}
+---
+A laptop.
+-- book/journals/2026-07/desk.md --
+---
+schema_version: 1
+date: 2026-07-01
+payee: Example Furniture
+status: posted
+lines:
+  - {account: Assets:Equipment, debit: "1250.00"}
+  - {account: Assets:Bank, credit: "1250.00"}
+---
+A desk.
+-- book/assets/2026/laptop.md --
+---
+schema_version: 1
+name: Laptop
+acquisition_date: 2026-03-15
+acquisition_cost: "2400.00"
+salvage_value: 0
+useful_life_months: 36
+method: straight_line
+asset_account: Assets:Equipment
+depreciation_expense_account: Expenses:Depreciation
+accumulated_depreciation_account: Assets:EquipmentAccumulatedDepreciation
+acquisition_journal: "[[laptop]]"
+---
+-- book/assets/2026/desk.md --
+---
+schema_version: 1
+name: Desk
+acquisition_date: 2026-07-01
+acquisition_cost: "1250.00"
+salvage_value: "50.00"
+useful_life_months: 60
+method: straight_line
+asset_account: Assets:Equipment
+depreciation_expense_account: Expenses:Depreciation
+accumulated_depreciation_account: Assets:EquipmentAccumulatedDepreciation
+acquisition_journal: "[[desk]]"
+---
+-- monthly/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000005
+name: Golden Monthly Assets
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- monthly/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Assets:Equipment', type: asset, section: non_current}
+  - {path: 'Assets:EquipmentAccumulatedDepreciation', type: asset, section: non_current, contra: 'Assets:Equipment'}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Expenses:Depreciation', type: expense, section: operating}
+-- monthly/assets/2026/laptop.md --
+---
+schema_version: 1
+name: Laptop
+acquisition_date: 2026-03-15
+acquisition_cost: "2400.00"
+salvage_value: 0
+useful_life_months: 36
+method: straight_line
+asset_account: Assets:Equipment
+depreciation_expense_account: Expenses:Depreciation
+accumulated_depreciation_account: Assets:EquipmentAccumulatedDepreciation
+---
+-- want/schedule.json --
+{
+  "asOf": "2026-12-31",
+  "assets": [
+    {
+      "accumulatedDepreciation": "666.60",
+      "acquired": "2026-03-15",
+      "closingBookValue": "1733.40",
+      "cost": "2400.00",
+      "file": "assets/2026/laptop.md",
+      "lifeMonths": 36,
+      "method": "straight_line",
+      "name": "Laptop",
+      "openingBookValue": "0.00",
+      "periodDepreciation": "666.60"
+    },
+    {
+      "accumulatedDepreciation": "120.00",
+      "acquired": "2026-07-01",
+      "closingBookValue": "1130.00",
+      "cost": "1250.00",
+      "file": "assets/2026/desk.md",
+      "lifeMonths": 60,
+      "method": "straight_line",
+      "name": "Desk",
+      "openingBookValue": "0.00",
+      "periodDepreciation": "120.00"
+    }
+  ],
+  "currency": "USD",
+  "fiscalYear": 2026,
+  "periodStart": "2026-01-01",
+  "totals": {
+    "acquired": "3650.00",
+    "closingBookValue": "2863.40",
+    "cost": "3650.00",
+    "depreciation": "786.60",
+    "disposedBookValue": "0.00",
+    "openingBookValue": "0.00"
+  }
+}
+-- want/depreciate-year.json --
+{
+  "applied": false,
+  "cadence": "annual",
+  "currency": "USD",
+  "date": "2026-12-31",
+  "failed": [],
+  "fiscalYear": 2026,
+  "noActivity": 0,
+  "proposals": [
+    {
+      "amount": "120.00",
+      "asset": "assets/2026/desk.md",
+      "path": "journals/2026-12/auto/dep-annual-desk.md"
+    },
+    {
+      "amount": "666.60",
+      "asset": "assets/2026/laptop.md",
+      "path": "journals/2026-12/auto/dep-annual-laptop.md"
+    }
+  ],
+  "skipped": []
+}
+-- want/depreciate-year-apply.json --
+{
+  "applied": true,
+  "cadence": "annual",
+  "currency": "USD",
+  "date": "2026-12-31",
+  "failed": [],
+  "fiscalYear": 2026,
+  "noActivity": 0,
+  "proposals": [
+    {
+      "amount": "120.00",
+      "asset": "assets/2026/desk.md",
+      "path": "journals/2026-12/auto/dep-annual-desk.md"
+    },
+    {
+      "amount": "666.60",
+      "asset": "assets/2026/laptop.md",
+      "path": "journals/2026-12/auto/dep-annual-laptop.md"
+    }
+  ],
+  "skipped": []
+}
+-- want/dep-annual-laptop.md --
+---
+schema_version: 1
+date: "2026-12-31"
+status: draft
+tags:
+  - auto-depreciation
+lines:
+  - account: Expenses:Depreciation
+    debit: 666.60
+    memo: Laptop — FY2026
+  - account: Assets:EquipmentAccumulatedDepreciation
+    credit: 666.60
+    memo: Laptop — FY2026
+---
+
+Annual depreciation for [[laptop]] (FY2026).
+
+Auto-generated by `iris asset depreciate`; review and promote to `posted` when satisfied.
+-- want/dep-annual-desk.md --
+---
+schema_version: 1
+date: "2026-12-31"
+status: draft
+tags:
+  - auto-depreciation
+lines:
+  - account: Expenses:Depreciation
+    debit: 120.00
+    memo: Desk — FY2026
+  - account: Assets:EquipmentAccumulatedDepreciation
+    credit: 120.00
+    memo: Desk — FY2026
+---
+
+Annual depreciation for [[desk]] (FY2026).
+
+Auto-generated by `iris asset depreciate`; review and promote to `posted` when satisfied.
+-- want/depreciate-year-again.json --
+{
+  "applied": true,
+  "cadence": "annual",
+  "currency": "USD",
+  "date": "2026-12-31",
+  "failed": [],
+  "fiscalYear": 2026,
+  "noActivity": 0,
+  "proposals": [],
+  "skipped": [
+    {
+      "asset": "assets/2026/desk.md",
+      "path": "journals/2026-12/auto/dep-annual-desk.md"
+    },
+    {
+      "asset": "assets/2026/laptop.md",
+      "path": "journals/2026-12/auto/dep-annual-laptop.md"
+    }
+  ]
+}
+-- want/export-assets.json --
+{
+  "assetCount": 2,
+  "files": [
+    "export/assets.csv"
+  ]
+}
+-- want/assets.csv --
+﻿# scope,FY 2026-01-01 — 2026-12-31
+name,acquired,method,useful_life_months,cost,salvage_value,opening_nbv,period_dep,closing_nbv,accumulated,disposal_date,disposal_proceeds,disposal_nbv,asset_account,depreciation_expense_account,accumulated_depreciation_account
+Laptop,2026-03-15,straight_line,36,2400.00,0.00,0.00,666.60,1733.40,666.60,,,,Assets:Equipment,Expenses:Depreciation,Assets:EquipmentAccumulatedDepreciation
+Desk,2026-07-01,straight_line,60,1250.00,50.00,0.00,120.00,1130.00,120.00,,,,Assets:Equipment,Expenses:Depreciation,Assets:EquipmentAccumulatedDepreciation
+-- want/depreciate-month.json --
+{
+  "applied": false,
+  "cadence": "monthly",
+  "currency": "USD",
+  "date": "2026-12-31",
+  "failed": [],
+  "fiscalYear": 2026,
+  "month": "2026-12",
+  "noActivity": 0,
+  "proposals": [
+    {
+      "amount": "66.66",
+      "asset": "assets/2026/laptop.md",
+      "path": "journals/2026-12/auto/dep-laptop.md"
+    }
+  ],
+  "skipped": []
+}
+-- want/dep-laptop-december.md --
+---
+schema_version: 1
+date: "2026-12-31"
+status: draft
+tags:
+  - auto-depreciation
+lines:
+  - account: Expenses:Depreciation
+    debit: 66.66
+    memo: Laptop — December 2026
+  - account: Assets:EquipmentAccumulatedDepreciation
+    credit: 66.66
+    memo: Laptop — December 2026
+---
+
+Monthly depreciation for [[laptop]] (December 2026).
+
+Auto-generated by `iris asset depreciate`; review and promote to `posted` when satisfied.

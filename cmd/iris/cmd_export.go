@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,10 +20,10 @@ import (
 // form: journals, trial balance and ledgers (`iris export ./book`).
 var exportSubcommands = []cmd{{name: "assets", run: cmdExportAssets}}
 
-func cmdExport(args []string) int {
+func cmdExport(e *env, args []string) int {
 	if len(args) > 0 {
 		if sub := findSubcommand(exportSubcommands, args[0]); sub != nil {
-			return sub.run(args[1:])
+			return sub.run(e, args[1:])
 		}
 	}
 	fs := flag.NewFlagSet("iris export", flag.ContinueOnError)
@@ -40,7 +43,7 @@ func cmdExport(args []string) int {
 		fmt.Fprintln(fs.Output(), "Flags (default form):")
 		fs.PrintDefaults()
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() > 1 {
@@ -51,49 +54,47 @@ func cmdExport(args []string) int {
 	if fs.NArg() == 1 {
 		arg = fs.Arg(0)
 	}
-	bookPath, rc := resolveBookPath("iris export", arg, os.Stderr)
+	asOf, code := parseDateFlag(e, "iris export", "--as-of", *asOfStr)
+	if code != 0 {
+		return code
+	}
+	bookPath, rc := resolveBookPath("iris export", arg, e.Err)
 	if rc != 0 {
 		return rc
 	}
 
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "iris export: %s is not an IrisBooks book\n", bookPath)
-		return 1
-	}
-
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: load book: %v\n", err)
-		return 1
+		return failed(e, "iris export", fmt.Errorf("load book: %w", err))
 	}
-	book.PrintArchiveBanner(exportBannerOutput(*asJSON), cfg)
+	book.PrintArchiveBanner(exportBannerOutput(e, *asJSON), cfg)
+	// Read before anything is written: a chart that can't be read stops
+	// the export, as it stops the reports, rather than writing a trial
+	// balance classified by path prefix.
+	accounts, err := loadChartAccounts(bookPath)
+	if err != nil {
+		return failed(e, "iris export", err)
+	}
 
+	today := book.Today(cfg.Region)
 	if *out == "" {
-		*out = fmt.Sprintf("./%s-export-%s", cfg.BookID, time.Now().Format("2006-01-02"))
-	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: create out dir: %v\n", err)
-		return 1
+		if *out, err = defaultExportPath(cfg, "export", today, ""); err != nil {
+			return failed(e, "iris export", err)
+		}
 	}
 
 	// The window every report lens covers by default: the book's fiscal
 	// year up to today, or the whole year once it is over.
-	window := defaultWindow(cfg.FiscalYear, cfg.FiscalStartMonth, book.Today(cfg.Region))
-	var asOf time.Time
-	if *asOfStr != "" {
-		t, err := time.Parse("2006-01-02", *asOfStr)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "iris export: invalid --as-of date %q\n", *asOfStr)
-			return 1
-		}
-		asOf = t
-	}
+	window := defaultWindow(cfg.FiscalYear, cfg.FiscalStartMonth, today)
 	asOf = window.AsOf(asOf)
 
 	journals, err := loadAllJournals(bookPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: load journals: %v\n", err)
-		return 1
+		return failed(e, "iris export", fmt.Errorf("load journals: %w", err))
+	}
+	// The files name journals with slashes on every system.
+	for i := range journals {
+		journals[i].FilePath = filepath.ToSlash(journals[i].FilePath)
 	}
 	// journals.csv + ledgers document the window; the trial balance always
 	// sees the whole book so it states BALANCES as of the cutoff — the
@@ -103,27 +104,26 @@ func cmdExport(args []string) int {
 
 	// journals.csv
 	jPath := filepath.Join(*out, "journals.csv")
-	if err := writeFile(jPath, func(f *os.File) error {
+	if err := writeExport(bookPath, jPath, func(f io.Writer) error {
 		return export.WriteJournals(f, journals, cfg.Scale)
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: journals.csv: %v\n", err)
-		return 1
+		return failed(e, "iris export", fmt.Errorf("journals.csv: %w", err))
 	}
 
 	// trial-balance.csv
 	tbPath := filepath.Join(*out, "trial-balance.csv")
-	if err := writeFile(tbPath, func(f *os.File) error {
-		return export.WriteTrialBalance(f, all, loadChartAccounts(bookPath), asOf, cfg.Scale)
+	if err := writeExport(bookPath, tbPath, func(f io.Writer) error {
+		return export.WriteTrialBalance(f, all, accounts, asOf, cfg.Scale)
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: trial-balance.csv: %v\n", err)
-		return 1
+		return failed(e, "iris export", fmt.Errorf("trial-balance.csv: %w", err))
 	}
 
 	// per-account ledger-<slug>.csv
-	ledgerFiles, err := export.WriteAllLedgers(*out, journals, cfg.Language, cfg.Scale)
+	ledgerFiles, err := export.WriteAllLedgers(func(name string, fill func(io.Writer) error) error {
+		return writeExport(bookPath, filepath.Join(*out, name), fill)
+	}, journals, asOf, cfg.Language, cfg.Scale)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris export: ledgers: %v\n", err)
-		return 1
+		return failed(e, "iris export", fmt.Errorf("ledgers: %w", err))
 	}
 
 	if *asJSON {
@@ -133,13 +133,13 @@ func cmdExport(args []string) int {
 		}
 		result.From = window.From.Format("2006-01-02")
 		result.AsOf = asOf.Format("2006-01-02")
-		return emitJSON(result)
+		return emitJSON(e, result)
 	}
-	fmt.Printf("Exported to %s\n", *out)
-	fmt.Printf("  journals.csv       (%d entries, %s to %s)\n", len(journals), window.From.Format("2006-01-02"), asOf.Format("2006-01-02"))
-	fmt.Printf("  trial-balance.csv  (as of %s)\n", asOf.Format("2006-01-02"))
+	fmt.Fprintf(e.Out, "Exported to %s\n", *out)
+	fmt.Fprintf(e.Out, "  journals.csv       (%d entries, %s to %s)\n", len(journals), window.From.Format("2006-01-02"), asOf.Format("2006-01-02"))
+	fmt.Fprintf(e.Out, "  trial-balance.csv  (as of %s)\n", asOf.Format("2006-01-02"))
 	for _, name := range ledgerFiles {
-		fmt.Printf("  %s\n", name)
+		fmt.Fprintf(e.Out, "  %s\n", termSafeLine(name))
 	}
 	return 0
 }
@@ -156,11 +156,11 @@ type exportResultJSON struct {
 }
 
 // exportBannerOutput keeps stdout for the one JSON document under --json.
-func exportBannerOutput(asJSON bool) io.Writer {
+func exportBannerOutput(e *env, asJSON bool) io.Writer {
 	if asJSON {
-		return os.Stderr
+		return e.Err
 	}
-	return os.Stdout
+	return e.Out
 }
 
 // exportPathJSON names an exported path for --json: book-relative with
@@ -186,18 +186,70 @@ func exportPathJSON(bookPath, target string) string {
 	return filepath.ToSlash(rel)
 }
 
-// writeFile opens path for writing, invokes fn, closes, and returns any
-// error. Ensures file is closed on error.
-func writeFile(path string, fn func(*os.File) error) error {
+// defaultExportPath is where an export goes without --out: a name in the
+// current folder made of the book's id, kind and the day. That folder is
+// usually the book, which someone else may have made. An id that isn't one
+// plain file name is left out, and a path that already exists is refused.
+func defaultExportPath(cfg book.Config, kind string, day time.Time, ext string) (string, error) {
+	id := cfg.BookID
+	if !book.IsPortableSegment(id) || strings.ContainsAny(id, `/\`) {
+		id = "book"
+	}
+	path := fmt.Sprintf("./%s-%s-%s%s", id, kind, day.Format("2006-01-02"), ext)
+	if _, err := os.Lstat(path); err == nil {
+		return "", fmt.Errorf("%s already exists; remove it, or name another place with --out", path)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	return path, nil
+}
+
+// writeExport writes one exported file at path. Inside the book no link is
+// followed, since whoever made the book could have put it there; anywhere else
+// the person named the path, and it is written as named (/dev/stdout too).
+func writeExport(bookPath, path string, fill func(io.Writer) error) error {
+	if rel, ok := pathInBook(bookPath, path); ok {
+		var buf bytes.Buffer
+		if err := fill(&buf); err != nil {
+			return err
+		}
+		return book.WriteRecord(bookPath, rel, buf.Bytes())
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := fn(f); err != nil {
+	if err := fill(f); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
+}
+
+// pathInBook is path relative to the book, with forward slashes, when one of
+// the folders it is written under is the book's. Links on the way count as
+// folders of the book, not as the places they point to.
+func pathInBook(bookPath, path string) (string, bool) {
+	root, err := os.Stat(bookPath)
+	if err != nil {
+		return "", false
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	for dir := filepath.Dir(abs); ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(root, info) {
+			rel, err := filepath.Rel(dir, abs)
+			return filepath.ToSlash(rel), err == nil
+		}
+		if dir == filepath.Dir(dir) {
+			return "", false
+		}
+	}
 }
 
 // journalsBetween returns the journals dated from from to to, inclusive.

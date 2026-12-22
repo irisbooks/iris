@@ -6,7 +6,7 @@
 // This is the declarative counterpart to the Go-native flows in
 // integration_test.go — prefer it for journeys that cross commands.
 //
-// `iris` runs IN-PROCESS via realMain (RunMain intercepts the exec), so
+// `iris` runs IN-PROCESS via realMain (testscript.Main intercepts the exec), so
 // these keep coverage and are debuggable like any other test.
 //
 // Regenerate golden output (files compared with `cmp`) after an
@@ -32,13 +32,41 @@ var update = flag.Bool("update", false, "update testscript golden files")
 
 // TestMain registers `iris` as a testscript command. When a script runs
 // `exec iris …`, testscript re-enters this binary and dispatches here
-// instead of shelling out to a built binary.
+// instead of shelling out to a built binary. Both run inside
+// withTestStores: the test run with stores it removes at the end, each
+// scripted iris with its script's stores, in the script's temporary folder,
+// which testscript removes. So a script's iris runs share a trust store and
+// package cache, as runs on one computer do.
 func TestMain(m *testing.M) {
+	testscript.Main(testRun{m}, map[string]func(){
+		"iris": func() {
+			dir := filepath.Join(os.TempDir(), "iris-test-stores")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				panic(err)
+			}
+			os.Exit(withTestStores(dir, func() int { return realMain(stdio(), os.Args[1:]) }))
+		},
+	})
+}
+
+// testRun is the go test run of this binary, inside withTestStores.
+type testRun struct{ m *testing.M }
+
+func (r testRun) Run() int {
 	dir, err := os.MkdirTemp("", "iris-trust-")
 	if err != nil {
 		panic(err)
 	}
+	defer os.RemoveAll(dir)
+	return withTestStores(dir, r.m.Run)
+}
+
+// withTestStores runs fn with the trust store and package cache in dir and
+// the vendored packages as the catalog, then puts everything back:
+// testscript.Main exits as soon as fn returns.
+func withTestStores(dir string, fn func() int) int {
 	trustStoreOverride = filepath.Join(dir, "trusted-overlays")
+	defer func() { trustStoreOverride = "" }()
 	// The binary carries only the every-region starter packages; these tests
 	// also use region packages and older versions, so they read every
 	// vendored version as carried. Scripted iris runs re-enter here first.
@@ -52,8 +80,8 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	restoreIndex := overlay.UseIndexForTests(data, sig)
-	restore := overlay.UseCatalogForTests(overlays.Vendored(vendored))
+	defer overlay.UseIndexForTests(data, sig)()
+	defer overlay.UseCatalogForTests(overlays.Vendored(vendored))()
 	// Never the person's package cache (~/.config/irisbooks/overlays): a
 	// cached index at least as new as the test index replaces it
 	// (knownPackageIndex), and its downloads are offered as releases. Tests
@@ -62,14 +90,9 @@ func TestMain(m *testing.M) {
 		if err := os.Setenv(overlaysDirEnv, filepath.Join(dir, "overlays")); err != nil {
 			panic(err)
 		}
+		defer os.Unsetenv(overlaysDirEnv)
 	}
-	code := testscript.RunMain(m, map[string]func() int{
-		"iris": func() int { return realMain(os.Args[1:], os.Stdout, os.Stderr) },
-	})
-	restore()
-	restoreIndex()
-	os.RemoveAll(dir)
-	os.Exit(code)
+	return fn()
 }
 
 func TestScripts(t *testing.T) {

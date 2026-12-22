@@ -1,12 +1,14 @@
 package accounting
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 func priorFixture() []book.Journal {
@@ -60,6 +62,20 @@ func TestPriorYearVersion1StillReadsMinorUnits(t *testing.T) {
 	v2 := []byte("schema_version: 2\nfiscal_year: 2025\nfrom: 2025-01-01\nto: 2025-12-31\naccounts:\n  - {account: 資産:現金, opening: {debit: 5}}\n")
 	if p, err := book.ParsePriorYearBytes(v2, 2); err != nil || p.Accounts[0].Opening.Debit != 500 {
 		t.Fatalf("version 2 reads decimals at the scale: %v %+v", err, p)
+	}
+}
+
+// Every comparison adds these amounts up, so a file whose amounts don't add
+// up is refused where it is read.
+func TestPriorYearAmountsAddUp(t *testing.T) {
+	file := func(credit string) []byte {
+		return []byte("schema_version: 2\nfiscal_year: 2025\nfrom: 2025-01-01\nto: 2025-12-31\naccounts:\n  - {account: A, opening: {debit: 9223372036854775806}}\n  - {account: B, opening: {credit: " + credit + "}}\n")
+	}
+	if _, err := book.ParsePriorYearBytes(file("1"), 0); err != nil {
+		t.Errorf("amounts that fit: %v", err)
+	}
+	if _, err := book.ParsePriorYearBytes(file("2"), 0); !errors.Is(err, money.ErrOverflow) {
+		t.Errorf("amounts that don't: %v", err)
 	}
 }
 

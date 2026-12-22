@@ -3,9 +3,8 @@ package book
 import (
 	"bytes"
 	"fmt"
-	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Filings — recorded return artifacts.
@@ -55,13 +54,13 @@ func ParseFilingBytes(filePath string, content []byte) (Filing, error) {
 	if err := checkConfigSize(filePath, content); err != nil {
 		return Filing{}, err
 	}
-	fm, body, err := SplitFrontmatter(Canonicalize(content))
+	fm, body, err := booktext.SplitFrontmatter(booktext.Canonicalize(content))
 	if err != nil {
-		return Filing{}, fmt.Errorf("%s: %w", filePath, err)
+		return Filing{}, &booktext.ParseError{Path: filePath, Err: err}
 	}
 	var f Filing
-	if err := yaml.Unmarshal(fm, &f); err != nil {
-		return Filing{}, fmt.Errorf("%s: yaml: %w", filePath, err)
+	if err := decodeWhole(fm, &f); err != nil {
+		return Filing{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("yaml: %w", err)}
 	}
 	f.Body = string(body)
 	f.FilePath = filePath
@@ -70,7 +69,7 @@ func ParseFilingBytes(filePath string, content []byte) (Filing, error) {
 
 // ParseFilingFile reads and parses a filing file.
 func ParseFilingFile(path string) (Filing, error) {
-	b, err := os.ReadFile(path)
+	b, err := readFileUpTo(path, path, booktext.MaxConfigBytes, ErrConfigTooLarge)
 	if err != nil {
 		return Filing{}, err
 	}
@@ -82,19 +81,19 @@ func ParseFilingFile(path string) (Filing, error) {
 func SerializeFiling(f Filing) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("---\n")
-	if err := encodeYAML(&buf, f); err != nil {
+	if err := booktext.EncodeYAML(&buf, f); err != nil {
 		return nil, fmt.Errorf("encode frontmatter: %w", err)
 	}
 	buf.WriteString("---\n")
-	writeBody(&buf, f.Body)
-	return Canonicalize(buf.Bytes()), nil
+	booktext.WriteBody(&buf, f.Body)
+	return booktext.Canonicalize(buf.Bytes()), nil
 }
 
-// WriteFiling writes a filing atomically.
-func WriteFiling(path string, f Filing) error {
+// WriteFiling writes a filing to rel in the book at root (WriteRecord).
+func WriteFiling(root, rel string, f Filing) error {
 	content, err := SerializeFiling(f)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, content)
+	return WriteRecord(root, rel, content)
 }

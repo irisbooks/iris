@@ -7,13 +7,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Standard subdirectories within a book.
 const (
 	DirConfig   = "config"
 	DirRaw      = "raw"
-	DirJournals = "journals"
+	DirJournals = booktext.JournalsDir
 	DirAssets   = "assets"
 	DirSeals    = "seals"
 	DirNotes    = "notes"
@@ -31,13 +33,23 @@ const (
 	// DirIris is per-machine runtime state (sync queue and snapshot, local
 	// id, overlay trust). Not in AllStandardDirs — created on demand by the
 	// component that needs it, always through EnsureRuntimeDir (or
-	// LockSync), which also keeps it out of git.
+	// booksync.Lock), which also keeps it out of git.
 	DirIris = ".iris"
+)
+
+// The package store, DirOverlays and DirOverlayPackages together: the book's
+// own layer and every package copy it keeps, active or retained. Each limit
+// holds for the store as a whole, so a write that would cross one is refused
+// before any file of it lands.
+const (
+	MaxPackageStoreFiles     = 1024
+	MaxPackageStoreBytes     = 64 << 20
+	MaxPackageStoreFileBytes = 4 << 20
 )
 
 // Standard file names within a book.
 const (
-	FileBook      = "config/book.yaml"
+	FileBook      = booktext.ConfigFile
 	FileChart     = "config/chart-of-accounts.yaml"
 	FileRules     = "config/rules.yaml"
 	FileClaude    = "CLAUDE.md"
@@ -76,14 +88,8 @@ func (l Layout) Journals() string { return l.Abs(DirJournals) }
 // Assets returns the path to the assets directory.
 func (l Layout) Assets() string { return l.Abs(DirAssets) }
 
-// Seals returns the path to the seals directory.
-func (l Layout) Seals() string { return l.Abs(DirSeals) }
-
 // Notes returns the path to the notes directory.
 func (l Layout) Notes() string { return l.Abs(DirNotes) }
-
-// Compiled returns the path to the compiled directory.
-func (l Layout) Compiled() string { return l.Abs(DirCompiled) }
 
 // Filings returns the absolute path to filings/ (recorded return
 // artifacts — see Filing). Created on demand, like .iris/.
@@ -94,9 +100,6 @@ func (l Layout) BookFile() string { return l.Abs(FileBook) }
 
 // ChartFile returns the path to config/chart-of-accounts.yaml.
 func (l Layout) ChartFile() string { return l.Abs(FileChart) }
-
-// RulesFile returns the path to config/rules.yaml.
-func (l Layout) RulesFile() string { return l.Abs(FileRules) }
 
 // SyncRoots returns where every syncable file lives: the root AGENTS.md
 // (a file) and the subtrees IsSyncable admits files from. IsSyncable
@@ -365,8 +368,7 @@ var localNoiseNames = map[string]struct{}{
 // "journals/2026-05-01.md" -> "journals/2026-05-01.md.conflicted".
 //
 // Deliberately NOT ".md". IsSyncable, every file-mode ".md" walker
-// (filepathWalkMD, used by balance/report/validate/search/show + the
-// index builder), and the server's write-boundary all key on the ".md"
+// (Snapshot, which every calculation reads through), and the server's write-boundary all key on the ".md"
 // suffix, so a ".conflicted" file is inert everywhere — it never syncs,
 // never projects into DSQL, and is never parsed as a journal/note/asset.
 // That makes "a conflict sidecar can't be mistaken for a real journal"

@@ -1,52 +1,18 @@
 package book
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
 	"os"
-	"strings"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
-
-// Canonicalize returns the deterministic byte form of a book text file.
-//
-// The canonical form guarantees stable hashes across operating systems and
-// editors. Rules:
-//
-//  1. Line endings normalized to LF (\n); CRLF and old Mac CR both become LF
-//  2. Trailing whitespace (spaces, tabs) on each line removed
-//  3. Exactly one trailing newline at the end of the file
-//
-// The YAML frontmatter is NOT re-serialized — it's treated as opaque text
-// bytes. This preserves user formatting (comments, key order, quoting style)
-// while still producing stable hashes.
-//
-// Binary files (PDFs, images) in raw/ should NOT be canonicalized; hash the
-// raw bytes directly.
-func Canonicalize(content []byte) []byte {
-	// Normalize line endings.
-	s := string(content)
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-
-	// Trim trailing whitespace on each line.
-	lines := strings.Split(s, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " \t")
-	}
-	s = strings.Join(lines, "\n")
-
-	// Exactly one trailing newline.
-	s = strings.TrimRight(s, "\n") + "\n"
-
-	return []byte(s)
-}
 
 // HashBytes returns the canonical SHA-256 hash of the given content as
 // "sha256:<hex>".
 func HashBytes(content []byte) string {
-	canonical := Canonicalize(content)
+	canonical := booktext.Canonicalize(content)
 	sum := sha256.Sum256(canonical)
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
@@ -101,19 +67,4 @@ func HashRawFile(path string) (string, error) {
 		return "", err
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// CanonicalizeReader canonicalizes content read from r.
-func CanonicalizeReader(r io.Reader) ([]byte, error) {
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
-	}
-	return Canonicalize(b), nil
-}
-
-// IsCanonical reports whether content is already in canonical form
-// (byte-identical to Canonicalize(content)).
-func IsCanonical(content []byte) bool {
-	return bytes.Equal(content, Canonicalize(content))
 }

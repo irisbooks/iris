@@ -107,14 +107,14 @@ func TestStoredLocalReferenceRetainsIdentityWithoutTrustOrParentExecution(t *tes
 		book.DirOverlays + "/functions.yaml": {Data: []byte("this cannot compile [")},
 		book.DirOverlays + "/guides/help.md": {Data: []byte("# Saved help\n")},
 	}
-	reference, err := ReadStoredBookLayer(tree, book.DirOverlays)
+	reference, err := ReadStoredBookLayer(tree, book.DirOverlays, nil)
 	if err != nil || !strings.HasPrefix(reference.Source, "book:") {
 		t.Fatal(reference, err)
 	}
 	if len(reference.Extends) != 1 || reference.Extends[0] != "missing@1" {
 		t.Fatal("stored parents were resolved or discarded", reference.Extends)
 	}
-	hash, files, err := RetainBookLayer(tree)
+	hash, files, err := RetainBookLayer(tree, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

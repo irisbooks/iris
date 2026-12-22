@@ -2,17 +2,18 @@ package main
 
 import (
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"sort"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/ledger"
 	"github.com/irisbooks/iris/amountjson"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -32,22 +33,21 @@ func addReportSelectionFlags(fs *flag.FlagSet) *reportSelection {
 		s.Views = append(s.Views, value)
 		return nil
 	})
-	fs.StringVar(&s.ViewConflicts, "view-conflicts", string(book.ViewConflictsError), "error or first-wins (earlier --view overrides later views).")
+	fs.StringVar(&s.ViewConflicts, "view-conflicts", string(booktext.ViewConflictsError), "error or first-wins (earlier --view overrides later views).")
 	fs.StringVar(&s.Mode, "mode", "", "approved or comparison (read-only, unapproved calculations). Defaults to approved, or comparison with --include-drafts.")
 	fs.BoolVar(&s.IncludeDrafts, "include-drafts", false, "Include draft source events; selects comparison mode when --mode is omitted.")
 	unlistFlags(fs, "view", "view-conflicts")
 	return s
 }
 
-func loadSelectedReportContext(cmd, arg string, selection reportSelection) (*reportCtx, int) {
-	root, code := resolveBookPath(cmd, arg, os.Stderr)
+func loadSelectedReportContext(e *env, cmd, arg string, selection reportSelection) (*reportCtx, int) {
+	root, code := resolveBookPath(cmd, arg, e.Err)
 	if code != 0 {
 		return nil, code
 	}
-	rc, err := buildReportContext(root, selection, os.Stderr)
+	rc, err := buildReportContext(root, selection, e.Err)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
-		return nil, 1
+		return nil, failed(e, cmd, err)
 	}
 	return rc, 0
 }
@@ -62,46 +62,40 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 		}
 	}
 	fail := func(err error) (*reportCtx, error) { return nil, err }
-	if !book.IsBook(root) {
-		return fail(fmt.Errorf("%s is not an IrisBooks book", root))
+	snapshot, err := book.ReadSnapshot(root, book.DirJournals, book.DirAssets)
+	if err != nil {
+		return fail(err)
 	}
-	read := func(path string) (*book.Document, error) {
-		content, err := os.ReadFile(filepath.Join(root, path))
+	if err := snapshot.Err(); err != nil {
+		return fail(err)
+	}
+	read := func(path string) (*booktext.Document, error) {
+		content, err := snapshot.Read(path)
 		if err != nil {
 			return nil, err
 		}
-		return book.ParseDocument(path, content)
+		return booktext.ParseDocument(path, content)
 	}
 	config, err := read(book.FileBook)
 	if err != nil {
 		return fail(err)
 	}
 	in := ledger.Inputs{Config: config}
-	for _, dir := range []string{book.DirJournals, book.DirAssets} {
-		err := filepathWalkMD(filepath.Join(root, dir), func(path string) error {
-			rel, err := filepath.Rel(root, path)
+	for _, input := range []struct {
+		dir  string
+		docs *[]*booktext.Document
+	}{{book.DirJournals, &in.Journals}, {book.DirAssets, &in.Assets}} {
+		for _, record := range snapshot.Records(input.dir) {
+			doc, err := booktext.ParseDocument(record.Path, record.Raw)
 			if err != nil {
-				return err
+				return fail(err)
 			}
-			doc, err := read(filepath.ToSlash(rel))
-			if err != nil {
-				return err
-			}
-			if dir == book.DirJournals {
-				in.Journals = append(in.Journals, doc)
-			} else {
-				in.Assets = append(in.Assets, doc)
-			}
-			return nil
-		})
-		if err != nil {
-			return fail(err)
+			*input.docs = append(*input.docs, doc)
 		}
 	}
-	var chartDoc *book.Document
 	var accounts []book.Account
-	if data, err := os.ReadFile(filepath.Join(root, book.FileChart)); err == nil {
-		chartDoc, err = book.ParseDocument(book.FileChart, data)
+	if data, err := snapshot.Read(book.FileChart); err == nil {
+		chartDoc, err := booktext.ParseDocument(book.FileChart, data)
 		if err != nil {
 			return fail(err)
 		}
@@ -117,61 +111,20 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 			return fail(err)
 		}
 		accounts = chart.Accounts
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fail(err)
 	}
 
 	if selection.Mode != string(accounting.Comparison) {
 		in.Chart = nil
 	}
-	result, err := ledger.Build(in, ledger.Selection{Views: selection.Views, ViewConflicts: book.ViewConflictPolicy(selection.ViewConflicts), Mode: accounting.ReportMode(selection.Mode), IncludeDrafts: selection.IncludeDrafts})
+	result, err := ledger.Build(in, ledger.Selection{Views: selection.Views, ViewConflicts: booktext.ViewConflictPolicy(selection.ViewConflicts), Mode: accounting.ReportMode(selection.Mode), IncludeDrafts: selection.IncludeDrafts})
 	if err != nil {
 		return fail(err)
 	}
 	// A comparison never publishes or caches mixed inputs read during an edit.
-	docs := append([]*book.Document{config}, in.Journals...)
-	docs = append(docs, in.Assets...)
-	if chartDoc != nil {
-		docs = append(docs, chartDoc)
-	}
-	for _, doc := range docs {
-		current, err := read(doc.Path)
-		if err != nil {
-			return fail(err)
-		}
-		if current.Hash() != doc.Hash() {
-			return fail(fmt.Errorf("%s changed during report calculation; retry", doc.Path))
-		}
-	}
-	// Re-enumerate membership as well as content: a newly added journal must
-	// not be omitted from a report that claims to have read the whole book.
-	expected := map[string]bool{}
-	for _, d := range append(append([]*book.Document{}, in.Journals...), in.Assets...) {
-		expected[d.Path] = true
-	}
-	for _, dir := range []string{book.DirJournals, book.DirAssets} {
-		if err := filepathWalkMD(filepath.Join(root, dir), func(path string) error {
-			rel, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			if !expected[rel] {
-				return fmt.Errorf("book membership changed during report calculation; retry")
-			}
-			delete(expected, rel)
-			return nil
-		}); err != nil {
-			return fail(err)
-		}
-	}
-	if len(expected) != 0 {
-		return fail(fmt.Errorf("book membership changed during report calculation; retry"))
-	}
-	if chartDoc == nil {
-		if _, err := os.Stat(filepath.Join(root, book.FileChart)); !os.IsNotExist(err) {
-			return fail(fmt.Errorf("chart changed during report calculation; retry"))
-		}
+	if err := snapshot.Verify(); err != nil {
+		return fail(err)
 	}
 	cfg := result.Config
 	book.PrintArchiveBanner(banner, cfg)
@@ -192,23 +145,21 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 		mode: result.Mode, views: result.Views, viewConflicts: result.ViewConflicts, horizon: result.Horizon, includeDrafts: selection.IncludeDrafts, inventoryMethods: methods}, nil
 }
 
-func (rc *reportCtx) emit(statement any) int {
+func (rc *reportCtx) emit(e *env, statement any) int {
 	// Amounts are decimal strings in the book currency, as journal files
 	// write them ("1234.56"); currencyScale is how many places the book uses.
 	data, err := amountjson.Marshal(statement, amountjson.At(rc.scale))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return failed(e, "iris report", err)
 	}
 	var response map[string]any
 	if err := jsonv2.Unmarshal(data, &response, jsonx.ExactNumbers); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return failed(e, "iris report", err)
 	}
 	response["currency"] = rc.currency
 	response["currencyScale"] = rc.scale
 	response["selection"] = map[string]any{"views": rc.views, "viewConflicts": rc.viewConflicts, "mode": rc.mode, "inputHorizon": rc.horizon.Format("2006-01-02"), "draftSourcesIncluded": rc.includeDrafts, "inventoryMethods": rc.inventoryMethods}
-	return emitOutput(response, nil, rc.json, textOptions{order: statement, columns: reportColumns(statement)})
+	return emitOutput(e, response, nil, rc.json, textOptions{order: statement, columns: reportColumns(statement)})
 }
 
 // reportColumns names the figures a statement spreads across a row: a

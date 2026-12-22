@@ -3,16 +3,15 @@ package book
 import (
 	"bytes"
 	"fmt"
-	"math/rand/v2"
-	"os"
-	"path/filepath"
-	"strconv"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
-// WriteJournal writes a journal entry to the given path as markdown + YAML
-// frontmatter in canonical form. Creates parent directories as needed.
+// WriteJournal writes a journal entry to rel in the book at root (WriteRecord)
+// as markdown + YAML frontmatter in canonical form.
 //
 // scale is the book's minor-unit exponent — emitted amounts use exactly
 // `scale` fractional digits (so JPY/scale=0 emits `1234`, USD/scale=2
@@ -30,12 +29,12 @@ import (
 //
 // The written content is guaranteed to be canonical (Canonicalize(content)
 // == content), so subsequent reads hash to the same value.
-func WriteJournal(path string, j Journal, scale int, units Units) error {
+func WriteJournal(root, rel string, j Journal, scale int, units Units) error {
 	content, err := SerializeJournal(j, scale, units)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, content)
+	return WriteRecord(root, rel, content)
 }
 
 // SerializeJournal renders a Journal as canonical markdown + YAML frontmatter
@@ -45,12 +44,21 @@ func SerializeJournal(j Journal, scale int, units Units) ([]byte, error) {
 	out := journalForWrite(j, scale, units)
 	var buf bytes.Buffer
 	buf.WriteString("---\n")
-	if err := encodeYAML(&buf, out); err != nil {
+	if err := booktext.EncodeYAML(&buf, out); err != nil {
 		return nil, fmt.Errorf("encode frontmatter: %w", err)
 	}
 	buf.WriteString("---\n")
-	writeBody(&buf, j.Body)
-	return Canonicalize(buf.Bytes()), nil
+	booktext.WriteBody(&buf, j.Body)
+	return booktext.Canonicalize(buf.Bytes()), nil
+}
+
+// JournalLinesNode writes journal lines as a journal file lists them.
+func JournalLinesNode(lines []JournalLine, scale int, units Units) (*yaml.Node, error) {
+	var node yaml.Node
+	if err := node.Encode(journalForWrite(Journal{Lines: lines}, scale, units).Lines); err != nil {
+		return nil, err
+	}
+	return &node, nil
 }
 
 // journalForWrite builds a yaml-friendly shadow of Journal with amounts
@@ -174,79 +182,36 @@ func WriteYAML(path string, v interface{}) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, b)
+	return WriteFileAtomic(path, b)
 }
 
 // marshalYAMLCanonical renders v as canonical YAML bytes — the exact
 // bytes WriteYAML puts on disk (2-space indent, canonical text form).
 func marshalYAMLCanonical(v interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := encodeYAML(&buf, v); err != nil {
+	if err := booktext.EncodeYAML(&buf, v); err != nil {
 		return nil, fmt.Errorf("encode yaml: %w", err)
 	}
-	return Canonicalize(buf.Bytes()), nil
+	return booktext.Canonicalize(buf.Bytes()), nil
 }
 
-// WriteTextFile writes arbitrary text content to path in canonical form.
-func WriteTextFile(path string, content []byte) error {
-	return writeFileAtomic(path, Canonicalize(content))
+// WriteTextFile writes text to rel in the book at root (WriteRecord) in
+// canonical form.
+func WriteTextFile(root, rel string, content []byte) error {
+	return WriteRecord(root, rel, booktext.Canonicalize(content))
 }
 
-// writeFileAtomic writes to path via a temp file + rename so a reader
-// (iris view, an editor, an AI client) never sees a partial write.
-func writeFileAtomic(path string, content []byte) error {
-	return WriteFileAtomic(path, content)
-}
-
-// WriteFileAtomic replaces a working-tree file via a hidden temp sibling and
-// rename, creating parent directories. A rewrite keeps the file's mode, so git
-// sees no mode change; a new file gets 0644 less the umask, like os.WriteFile.
+// WriteFileAtomic replaces a working-tree file so a reader (iris view, an
+// editor, an AI client) never sees a partial write, and a power cut leaves the
+// old file or the new one. It creates parent directories. A rewrite keeps the
+// file's mode, so git sees no mode change; a new file gets 0644 less the umask.
 func WriteFileAtomic(path string, content []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	var keep os.FileMode
-	if info, err := os.Stat(path); err == nil {
-		keep = info.Mode().Perm()
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	tmp, err := createSibling(path)
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	fail := func(err error) error {
-		tmp.Close()
-		os.Remove(tmpName)
-		return err
-	}
-	if keep != 0 {
-		if err := tmp.Chmod(keep); err != nil {
-			return fail(err)
-		}
-	}
-	if _, err := tmp.Write(content); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
-		return err
-	}
-	return os.Rename(tmpName, path)
+	return atomicfile.Write(path, content, 0o644)
 }
 
-// createSibling is os.CreateTemp with 0644 instead of 0600, so the umask
-// decides a new file's mode.
-func createSibling(path string) (*os.File, error) {
-	dir, base := filepath.Split(path)
-	for range 10000 {
-		name := filepath.Join(dir, "."+base+".tmp."+strconv.FormatUint(rand.Uint64(), 36))
-		f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
-		if os.IsExist(err) {
-			continue
-		}
-		return f, err
-	}
-	return nil, &os.PathError{Op: "createtemp", Path: filepath.Join(dir, "."+base+".tmp.*"), Err: os.ErrExist}
+// WriteRecord is WriteFileAtomic for the file at rel, a slash-separated path
+// inside the book at root. The book may be someone else's: a folder in it that
+// is a link is refused, so nothing is written outside the book.
+func WriteRecord(root, rel string, content []byte) error {
+	return atomicfile.WriteUnder(root, rel, content, 0o644)
 }

@@ -180,7 +180,7 @@ func TestPreparationExplicitFallbackAndHelperSubset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := compilePoint(base, "hidden()", nil); err == nil {
+	if _, _, err := (exprCompiler{}).point(base, "hidden()"); err == nil {
 		t.Fatal("unknown private helper accepted")
 	}
 	loop := mini("", "functions:\n- name: hidden\n  params: []\n  returns: bool\n  expr: '[1,2,3].exists(x, x > 0)'\n")
@@ -188,7 +188,7 @@ func TestPreparationExplicitFallbackAndHelperSubset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := compilePoint(loaded.env, "hidden()", loaded.functionExprs); err == nil || !strings.Contains(err.Error(), "comprehensions") {
+	if _, _, err := loaded.compiler("published").point(loaded.env, "hidden()"); err == nil || !strings.Contains(err.Error(), "comprehensions") {
 		t.Fatal("helper hid an iterative field program", err)
 	}
 	// Ordinary validation does not invoke point preparation or rewrite the file.

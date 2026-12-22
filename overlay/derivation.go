@@ -9,13 +9,15 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // Derivations are editing support: when this holds and this field is
 // absent, propose it from this expression. They never reject and never
 // write on their own — `iris validate` reports each proposal as a hint
-// and `iris validate --fix` records it, riding the K-class convention
-// channel (architecture/2026-05-06-conventions-over-validators.md).
+// and `iris validate --fix` records it, so a book follows
+// a convention without being refused for missing it.
 // The first inhabitant is the JP 税抜経理 仮払消費税 amount, so the LLM
 // never computes a per-line tax split by hand.
 //
@@ -68,7 +70,7 @@ type Proposal struct {
 	Value any
 }
 
-func compileDerivation(h envHandle, spec derivationSpec, helpers map[string][]functionSpec) (*Derivation, error) {
+func compileDerivation(h envHandle, spec derivationSpec, c exprCompiler) (*Derivation, error) {
 	if spec.ID == "" {
 		return nil, fmt.Errorf("id is required")
 	}
@@ -97,17 +99,17 @@ func compileDerivation(h envHandle, spec derivationSpec, helpers map[string][]fu
 	}
 	d.Params = params
 	if spec.Point != "" {
-		d.when, err = compilePointBool(env, spec.When, helpers)
+		d.when, err = c.pointBoolean(env, spec.When)
 	} else {
-		d.when, err = compileBoolWithHelpers(env, spec.When, helpers)
+		d.when, err = c.boolean(env, spec.When)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("when: %w", err)
 	}
 	if spec.Point != "" {
-		_, d.expr, err = compilePoint(env, spec.Expr, helpers)
+		_, d.expr, err = c.point(env, spec.Expr)
 	} else {
-		_, d.expr, err = compileWithHelpers(env, spec.Expr, helpers)
+		_, d.expr, err = c.program(env, spec.Expr)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("expr: %w", err)
@@ -144,7 +146,7 @@ func loadDerivations(fsys interface {
 				}
 				h = envHandle{pointEnv}
 			}
-			d, err := compileDerivation(h, spec, o.functionExprs)
+			d, err := compileDerivation(h, spec, o.compiler(layer))
 			if err != nil {
 				return fmt.Errorf("overlay %s: %s: derivation %q: %w", o.ID, file, spec.ID, err)
 			}
@@ -209,7 +211,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 	activation["params"] = params
 	ok, err := budget.bool(d.when, activation)
 	if err != nil {
-		iss := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		iss := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		iss.Source = d.Owner
 		return nil, &iss
 	}
@@ -218,7 +220,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 	}
 	v, err := budget.eval(d.expr, activation)
 	if err != nil {
-		iss := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		iss := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		iss.Source = d.Owner
 		return nil, &iss
 	}
@@ -227,19 +229,19 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 		if errors.Is(err, errExecutionLimit) {
 			budget.fail("derivation result allocation")
 		}
-		issue := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		issue := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		issue.Source = d.Owner
 		return nil, &issue
 	}
 	parts := strings.Split(d.Field, ".")
 	if err := checkWorkflowValue(value, parts[len(parts)-1]); err != nil {
-		iss := book.NewIssue("warning", file, book.MsgOverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
+		iss := book.NewIssue("warning", file, bookmsg.OverlayRuleError, map[string]any{"rule": d.ID, "err": err.Error()})
 		iss.Source = d.Owner
 		return nil, &iss
 	}
 	args := map[string]any{"field": d.Field, "value": value, "line": line}
 	texts := make(map[string]string, len(d.Messages))
-	for lang, tpl := range d.Messages {
+	for lang, tpl := range bykey.All(d.Messages) {
 		texts[lang], err = render(tpl, args)
 		if err != nil {
 			budget.fail("rendered derivation output")
@@ -247,7 +249,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 		}
 	}
 	return &Proposal{
-		Issue: book.Issue{Severity: "hint", FilePath: file, Code: book.MsgCode(d.ID), Args: args, Message: texts["en"], Texts: texts, Source: d.Owner},
+		Issue: book.Issue{Severity: "hint", FilePath: file, MsgCode: bookmsg.Code(d.ID), Args: args, Message: texts["en"], Texts: texts, Source: d.Owner},
 		File:  file, Line: line, Field: d.Field, Value: value,
 	}, nil
 }

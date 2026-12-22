@@ -28,8 +28,8 @@ func TestInitAndStatusGuideTheSameOfflineTaskWithoutChangingTheBook(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	status := captureStdout(t, func() int { return cmdStatus([]string{root}) })
-	initialized := captureStdout(t, func() int { printInitResult(root, cfg); return 0 })
+	status := captureStdout(t, func(e *env) int { return cmdStatus(e, []string{root}) })
+	initialized := captureStdout(t, func(e *env) int { printInitResult(e, root, cfg); return 0 })
 	for _, output := range []string{status, initialized} {
 		if !strings.Contains(output, "jp.equipment") || !strings.Contains(output, "jp@2026.10.1-dev") || !strings.Contains(output, "does not establish eligibility") {
 			t.Fatal("task help lost the exact source or its limits", output)
@@ -45,7 +45,7 @@ func TestInitAndStatusGuideTheSameOfflineTaskWithoutChangingTheBook(t *testing.T
 		}
 	}
 	var result statusBody
-	raw := captureStdout(t, func() int { return cmdStatus([]string{"--json", root}) })
+	raw := captureStdout(t, func(e *env) int { return cmdStatus(e, []string{"--json", root}) })
 	if err := jsonv2.Unmarshal([]byte(raw), &result); err != nil || result.PackageContext == nil || len(result.PackageContext.Tasks) != 1 || result.PackageContext.Tasks[0].ID != "jp.equipment" || result.PackageContext.DiagnosticCount != 0 {
 		t.Fatal("structured status does not use the shared task catalog", raw, err)
 	}
@@ -78,7 +78,7 @@ func TestStatusHintsKeepMissingAndOffSourcesExplicit(t *testing.T) {
 	}
 	markBookAsArchive(t, root)
 	var archived statusBody
-	text := captureStdout(t, func() int { return cmdStatus([]string{"--json", root}) })
+	text := captureStdout(t, func(e *env) int { return cmdStatus(e, []string{"--json", root}) })
 	if err := jsonv2.Unmarshal([]byte(text), &archived); err != nil || !archived.Archived || archived.PackageContext != nil {
 		t.Fatal("archive status ran a live task lookup", text, err)
 	}

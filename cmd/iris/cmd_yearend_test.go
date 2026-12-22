@@ -3,6 +3,7 @@ package main
 import (
 	jsonv2 "encoding/json/v2"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,30 +15,13 @@ import (
 	"github.com/irisbooks/iris/book"
 )
 
-// silenceCapture runs fn with stdout discarded and stderr captured into
-// *errOut, for tests asserting on error guidance text.
-func silenceCapture(t *testing.T, errOut *string, fn func() int) int {
+// silenceCapture runs fn with its output discarded and its diagnostics
+// kept in *errOut, for tests asserting on error guidance text.
+func silenceCapture(t *testing.T, errOut *string, fn func(*env) int) int {
 	t.Helper()
-	oldOut, oldErr := os.Stdout, os.Stderr
-	nullW, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatalf("open devnull write: %v", err)
-	}
-	r, w, err := os.Pipe()
-	if err != nil {
-		nullW.Close()
-		t.Fatalf("pipe: %v", err)
-	}
-	os.Stdout = nullW
-	os.Stderr = w
-	code := fn()
-	os.Stdout = oldOut
-	os.Stderr = oldErr
-	w.Close()
-	buf, _ := io.ReadAll(r)
-	r.Close()
-	nullW.Close()
-	*errOut = string(buf)
+	var diagnostics strings.Builder
+	code := fn(captured(io.Discard, &diagnostics))
+	*errOut = diagnostics.String()
 	return code
 }
 
@@ -47,8 +31,8 @@ func silenceCapture(t *testing.T, errOut *string, fn func() int) int {
 func yearendTestBook(t *testing.T) string {
 	t.Helper()
 	bookPath := filepath.Join(t.TempDir(), "acme-2025")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--name", "Acme", "--fiscal-year", "2025", bookPath})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--name", "Acme", "--fiscal-year", "2025", bookPath})
 	}); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
@@ -120,7 +104,7 @@ func readOpeningEntry(t *testing.T, bookPath string) (book.Journal, []byte) {
 
 func runYearend(t *testing.T, args ...string) int {
 	t.Helper()
-	return silence(t, func() int { return cmdYearend(args) })
+	return silence(t, func(e *env) int { return cmdYearend(e, args) })
 }
 
 func TestYearend_CreatesNextBook(t *testing.T) {
@@ -209,16 +193,45 @@ func TestYearend_CreatesNextBook(t *testing.T) {
 	}
 }
 
-func TestOpeningPayeeFollowsBookLanguage(t *testing.T) {
-	for lang, want := range map[string]string{
-		"ja": "期首残高（FY2025 から繰越）",
-		"en": "Opening balances (carried forward from FY2025)",
-		"":   "Opening balances (carried forward from FY2025)",
-	} {
-		if got := openingPayee(lang, 2025); got != want {
-			t.Errorf("openingPayee(%q) = %q; want %q", lang, got, want)
+// Everything that can stop the run is found before either book changes: a
+// preview writes nothing, and an asset that can't be carried stops the run
+// before any entry has moved.
+func TestYearend_ChangesNothingUnlessItCanFinish(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	writeJournal(t, filepath.Join(bookPath, "journals/2026-01/2026-01-10-cafe-j001.md"), `---
+schema_version: 1
+date: 2026-01-10
+payee: Cafe
+status: draft
+lines:
+  - account: 費用:消耗品費
+    debit: 800
+  - account: 資産:普通預金
+    credit: 800
+---
+`)
+	before := receiptSourceSnapshot(t, bookPath)
+	unchanged := func(when string) {
+		t.Helper()
+		if after := receiptSourceSnapshot(t, bookPath); !maps.Equal(before, after) {
+			t.Fatalf("%s changed this year's book", when)
+		}
+		if _, err := os.Stat(nextBook(bookPath)); !os.IsNotExist(err) {
+			t.Fatalf("%s made the next book: %v", when, err)
 		}
 	}
+	if code := runYearend(t, "--dry-run", bookPath); code != 0 {
+		t.Fatalf("dry run: exit %d", code)
+	}
+	unchanged("a preview")
+
+	writeJournal(t, filepath.Join(bookPath, "assets/broken.md"), "---\nname: Broken\n---\n")
+	before = receiptSourceSnapshot(t, bookPath)
+	var stderr string
+	if code := silenceCapture(t, &stderr, func(e *env) int { return cmdYearend(e, []string{bookPath}) }); code != 1 || !strings.Contains(stderr, "broken.md") {
+		t.Fatalf("a broken asset: exit %d, %q", code, stderr)
+	}
+	unchanged("a refused run")
 }
 
 func TestYearend_MovesNewYearEntries(t *testing.T) {
@@ -279,6 +292,32 @@ lines:
 	for _, l := range j.Lines {
 		if l.Account == "資産:普通預金" && l.Debit != 130000 {
 			t.Errorf("bank carried = %d; want 130000", l.Debit)
+		}
+	}
+}
+
+// An entry whose place the next book has already filled with a different file
+// stays here, and the run says so and fails.
+func TestYearend_KeepsAnEntryTheNextBookHasDifferently(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	if code := runYearend(t, bookPath); code != 0 {
+		t.Fatalf("yearend: exit %d", code)
+	}
+	rel := "journals/2026-01/2026-01-10-cafe-j001.md"
+	entry := func(amount string) string {
+		return "---\nschema_version: 1\ndate: 2026-01-10\npayee: Cafe\nstatus: posted\nlines:\n  - account: 費用:消耗品費\n    debit: " + amount +
+			"\n  - account: 資産:普通預金\n    credit: " + amount + "\n---\n"
+	}
+	here, there := filepath.Join(bookPath, rel), filepath.Join(nextBook(bookPath), rel)
+	writeJournal(t, here, entry("800"))
+	writeJournal(t, there, entry("900"))
+	var stderr string
+	if code := silenceCapture(t, &stderr, func(e *env) int { return cmdYearend(e, []string{bookPath}) }); code != 1 || !strings.Contains(stderr, "not moved: "+rel) {
+		t.Fatalf("exit %d, %q", code, stderr)
+	}
+	for path, want := range map[string]string{here: entry("800"), there: entry("900")} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Errorf("%s changed: %v\n%s", path, err, got)
 		}
 	}
 }
@@ -451,6 +490,60 @@ Dollars.
 	}
 }
 
+// A sale credited at its proceeds on the holding's own line leaves units
+// with no money on their side. An opening entry can't carry them (validate
+// refuses a unit line without money), so the close stops and names them.
+func TestYearend_RefusesUnitsWithoutTheirCost(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	cfgFile, err := os.OpenFile(filepath.Join(bookPath, book.FileBook), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, writeErr := cfgFile.WriteString("\nunits:\n  - symbol: USD\n    scale: 2\n")
+	closeErr := cfgFile.Close()
+	if writeErr != nil || closeErr != nil {
+		t.Fatalf("declare USD: write=%v close=%v", writeErr, closeErr)
+	}
+	writeJournal(t, filepath.Join(bookPath, "journals/2025-03/j004.md"), `---
+schema_version: 1
+date: 2025-03-01
+payee: Exchange
+status: posted
+lines:
+  - account: 資産:普通預金
+    debit: 15000
+    quantity: 100.00
+    unit: USD
+  - account: 資本:元入金
+    credit: 15000
+---
+`)
+	writeJournal(t, filepath.Join(bookPath, "journals/2025-09/j005.md"), `---
+schema_version: 1
+date: 2025-09-01
+payee: Exchange
+status: posted
+lines:
+  - account: 資産:普通預金
+    debit: 20000
+  - account: 資産:普通預金
+    credit: 20000
+    quantity: 50.00
+    unit: USD
+---
+`)
+	var stderr string
+	if code := silenceCapture(t, &stderr, func(e *env) int { return cmdYearend(e, []string{bookPath}) }); code != 1 {
+		t.Fatalf("yearend: exit %d; want 1\n%s", code, stderr)
+	}
+	if want := "資産:普通預金 holds 50.00 USD on the debit side, but its lines with that unit carry a credit of 5000"; !strings.Contains(stderr, want) {
+		t.Fatalf("stderr = %q; want it to contain %q", stderr, want)
+	}
+	if _, err := os.Stat(nextBook(bookPath)); !os.IsNotExist(err) {
+		t.Fatalf("the refused close made the next book: %v", err)
+	}
+}
+
 func TestYearend_RequiresFiscalYear(t *testing.T) {
 	bookPath := yearendTestBook(t)
 	cfgPath := filepath.Join(bookPath, book.FileBook)
@@ -474,8 +567,8 @@ func TestYearend_RequiresFiscalYear(t *testing.T) {
 func TestYearend_RefusesWrongTarget(t *testing.T) {
 	bookPath := yearendTestBook(t)
 	other := filepath.Join(t.TempDir(), "other")
-	if code := silence(t, func() int {
-		return cmdInit([]string{"--region", "JP", "--fiscal-year", "2024", other})
+	if code := silence(t, func(e *env) int {
+		return cmdInit(e, []string{"--region", "JP", "--fiscal-year", "2024", other})
 	}); code != 0 {
 		t.Fatalf("init other: %d", code)
 	}
@@ -485,20 +578,6 @@ func TestYearend_RefusesWrongTarget(t *testing.T) {
 	// yearend takes no year: a book covers one. A year argument is refused.
 	if code := runYearend(t, "2024", bookPath); code != 2 {
 		t.Errorf("yearend 2024 on the FY2025 book: exit %d; want 2", code)
-	}
-}
-
-func TestDefaultNextBookPath(t *testing.T) {
-	cases := map[string]string{
-		"/books/acme-2025": "/books/acme-2026",
-		"/books/2025-acme": "/books/2026-acme",
-		"/books/acme":      "/books/acme-2026",
-		"/books/2025/acme": "/books/2025/acme-2026",
-	}
-	for in, want := range cases {
-		if got := defaultNextBookPath(in, 2025, 2026); got != want {
-			t.Errorf("defaultNextBookPath(%s) = %s; want %s", in, got, want)
-		}
 	}
 }
 
@@ -541,8 +620,8 @@ lines:
 Sale.
 `)
 	var code int
-	out := captureStdout(t, func() int {
-		code = cmdReport([]string{"pl", "--json", "--from", "2026-01-01", "--to", "2026-12-31", "--compare", "prior-year", next})
+	out := captureStdout(t, func(e *env) int {
+		code = cmdReport(e, []string{"pl", "--json", "--from", "2026-01-01", "--to", "2026-12-31", "--compare", "prior-year", next})
 		return code
 	})
 	var pl map[string]any
@@ -554,8 +633,8 @@ Sale.
 	if row["net"] != "45000" || row["prior"] != "30000" || priorTotals["totalIncome"] != "30000" || priorTotals["from"] != "2025-01-01" {
 		t.Fatalf("comparison: %s", out)
 	}
-	out = captureStdout(t, func() int {
-		code = cmdReport([]string{"bs", "--json", "--as-of", "2026-12-31", "--compare", "prior-year", next})
+	out = captureStdout(t, func(e *env) int {
+		code = cmdReport(e, []string{"bs", "--json", "--as-of", "2026-12-31", "--compare", "prior-year", next})
 		return code
 	})
 	var bs map[string]any
@@ -601,7 +680,7 @@ func TestYearend_PriorYearTiesToOpeningEntry(t *testing.T) {
 // config/prior-year.yaml: code, severity and message.
 func validatePriorYear(t *testing.T, bookPath string) []string {
 	t.Helper()
-	output := captureStdout(t, func() int { cmdValidate([]string{"--json", bookPath}); return 0 })
+	output := captureStdout(t, func(e *env) int { cmdValidate(e, []string{"--json", bookPath}); return 0 })
 	var validation validateBody
 	if err := jsonv2.Unmarshal([]byte(output), &validation); err != nil {
 		t.Fatal(err, output)
@@ -705,4 +784,24 @@ lines:
 	if issues := validatePriorYear(t, next); len(issues) != 0 {
 		t.Fatalf("prior-year file against a carried opening: %q", issues)
 	}
+}
+
+// scaffoldNextBook makes the FY fiscalYear book of the book at source, as
+// `iris yearend --local` does.
+func scaffoldNextBook(source, target string, fiscalYear int, o nextBookOptions) error {
+	cfg, err := book.ParseConfigFile(filepath.Join(source, book.FileBook))
+	if err != nil {
+		return err
+	}
+	journals, chart, entry, ok, err := yearendClosing(source, cfg, fiscalYear-1)
+	if err != nil {
+		return err
+	}
+	o.to, o.offline = target, true
+	p, err := planYearend(source, cfg, journals, chart, fiscalYear-1, entry, ok, o)
+	if err != nil {
+		return err
+	}
+	_, err = p.Apply()
+	return err
 }

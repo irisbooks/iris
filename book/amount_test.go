@@ -4,6 +4,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestParseDecimalAmount(t *testing.T) {
@@ -17,7 +19,6 @@ func TestParseDecimalAmount(t *testing.T) {
 		{"jpy_integer", "1000", 0, 1000},
 		{"jpy_zero", "0", 0, 0},
 		{"jpy_negative", "-1000", 0, -1000},
-		{"jpy_empty", "", 0, 0},
 
 		// scale=2 (USD-like): integer = whole dollars; decimal ≤ 2 frac digits.
 		{"usd_integer_is_whole", "12", 2, 1200},
@@ -56,6 +57,8 @@ func TestParseDecimalAmount_Errors(t *testing.T) {
 		scale int
 	}{
 		{"jpy_decimal_rejected", "12.5", 0},
+		{"empty", "", 0},
+		{"blank", "  ", 2},
 		{"too_many_frac_digits_usd", "12.345", 2},
 		{"trailing_dot", "12.", 2},
 		{"non_digit", "12a", 2},
@@ -142,18 +145,40 @@ func TestAmountRoundTrip(t *testing.T) {
 
 func TestMessageAmountArgs(t *testing.T) {
 	args := map[string]any{"debits": int64(3240), "credits": int64(2340), "diff": int64(900)}
-	got := FormatMessage(MsgLineImbalance, MessageAmountArgs(MsgLineImbalance, args, 2), "en")
+	got := bookmsg.Format(bookmsg.LineImbalance, MessageAmountArgs(bookmsg.LineImbalance, args, 2), "en")
 	if want := "double-entry imbalance: debits=32.40, credits=23.40 (diff=9.00)"; got != want {
 		t.Errorf("scale 2: got %q, want %q", got, want)
 	}
-	if got := MessageAmountArgs(MsgLineImbalance, args, 0)["debits"]; got != "3240" {
+	if got := MessageAmountArgs(bookmsg.LineImbalance, args, 0)["debits"]; got != "3240" {
 		t.Errorf("scale 0 debits = %v, want 3240", got)
 	}
 	if args["debits"] != int64(3240) {
 		t.Error("MessageAmountArgs changed its input")
 	}
 	other := map[string]any{"path": "x"}
-	if got := MessageAmountArgs(MsgAccountNotInChart, other, 2); fmt.Sprint(got) != fmt.Sprint(other) {
+	if got := MessageAmountArgs(bookmsg.AccountNotInChart, other, 2); fmt.Sprint(got) != fmt.Sprint(other) {
 		t.Errorf("other message changed: %v", got)
+	}
+}
+
+// A rule's amount_min and amount_max are written as journal amounts are, in
+// the book's currency: kept as written, and refused where a journal amount
+// would be, instead of a fraction cut off (49.99 read as 49).
+func TestRuleAmountsReadAsJournalAmounts(t *testing.T) {
+	rules := func(value string) []byte {
+		return []byte("schema_version: 1\ncategorization:\n  - when:\n      payee_matches: Amazon\n      amount_max: " + value + "\n    propose:\n      account: 費用:消耗品費\n")
+	}
+	for value, want := range map[string]string{"50000": "50000", "49.99": "49.99", `"1234.5"`: "1234.5", "0.000000000000000001": "0.000000000000000001", "null": ""} {
+		r, err := ParseRulesBytes(rules(value))
+		if err != nil {
+			t.Errorf("amount_max: %s: %v", value, err)
+		} else if got := r.Categorization[0].When.AmountMax; got != want {
+			t.Errorf("amount_max: %s read as %q; want %q", value, got, want)
+		}
+	}
+	for _, value := range []string{"1e3", "12.", "abc", "[5]", "{amount: 5}", "true"} {
+		if _, err := ParseRulesBytes(rules(value)); err == nil {
+			t.Errorf("amount_max: %s read; want it refused", value)
+		}
 	}
 }

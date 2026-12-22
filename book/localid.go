@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/idgen"
 )
 
@@ -34,9 +35,7 @@ const FileLocalID = ".iris/local-id"
 // disjoint by prefix from server-minted `bk_*` ids, so a caller can
 // tell the two apart without consulting any other state.
 //
-// Callers: desktop opens and any other local tooling that needs a
-// stable per-book key (primarily index.Open for the SQLite filename
-// and cmd/desktop/sync.go for the sync queue dir).
+// Callers: local tooling that needs a stable per-book key.
 //
 // Self-heal cases (in priority order):
 //
@@ -89,7 +88,7 @@ func EnsureLocalID(bookRoot string) (string, error) {
 }
 
 func readTrimmedFile(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	b, err := ReadFileUpTo(path, booktext.MaxConfigBytes)
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +99,7 @@ func writeLocalIDFile(bookRoot, id string) error {
 	if err := EnsureRuntimeDir(bookRoot); err != nil {
 		return fmt.Errorf("create .iris dir: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(bookRoot, FileLocalID), []byte(id+"\n"), 0o644); err != nil {
+	if err := WriteRecord(bookRoot, FileLocalID, []byte(id+"\n")); err != nil {
 		return fmt.Errorf("write local-id: %w", err)
 	}
 	return nil

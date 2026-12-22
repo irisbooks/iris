@@ -50,8 +50,10 @@ here: `docs/` and `bundleddocs/content/`. Report a problem in them as an issue.
   nothing on first use. The network is only for features whose purpose it is,
   run on the person's request. Every function that uses it directly is listed,
   with the reason, in [internal/netpolicy/declared.txt](internal/netpolicy/declared.txt),
-  and `go test ./internal/netpolicy` fails on one that isn't. Before adding a line
-  there, make the feature work without the network.
+  every command that can get to one is listed in
+  [internal/netpolicy/commands.txt](internal/netpolicy/commands.txt), and
+  `go test ./internal/netpolicy` fails on one that isn't. Before adding a line
+  to either, make the feature work without the network.
 - **No jurisdiction logic in Go.** Region rules, recipes and calculations are
   package data in [irisbooks/overlays](https://github.com/irisbooks/overlays).
 - **The book is the user's files.** iris reads and writes plain Markdown and YAML;
@@ -60,6 +62,10 @@ here: `docs/` and `bundleddocs/content/`. Report a problem in them as an issue.
   goes through the `jsonx` package so the bytes stay stable.
 - **Amounts cross boundaries as decimal strings**, never as floating-point numbers
   or integer minor units.
+- **A command reads and writes only its `env`**: `e.In`, `e.Out` and `e.Err`,
+  never `os.Stdin`, `os.Stdout` or `os.Stderr`, so commands can run side by side
+  and tests can read what one printed. `go test ./cmd/iris` fails on a command
+  that doesn't.
 - **Comments describe the code as it is now**: why it is the way it is, and any
   trap. Leave the history to the commit messages.
 

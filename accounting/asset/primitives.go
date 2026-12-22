@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -15,8 +16,7 @@ import (
 // Recipes in region overlays and the MCP calculator tools both call the
 // primitives through here, by name with named arguments, so the Go
 // signatures above can change freely while the public contract stays
-// put. The contract's rules (bindings compatibility, see
-// architecture/2026-09-16-cel-region-overlays.md §2):
+// put. The contract's rules:
 //
 //   - every added argument has a default that reproduces prior output
 //     bit-for-bit, and defaults are frozen forever;
@@ -93,9 +93,6 @@ var primitives = []Primitive{
 		},
 	},
 }
-
-// Primitives lists the calculators, in a stable order.
-func Primitives() []Primitive { return primitives }
 
 // PrimitiveByName looks one up.
 func PrimitiveByName(name string) (Primitive, bool) {
@@ -221,7 +218,7 @@ func (p Primitive) decode(args map[string]any) (primitiveArgs, error) {
 			out[spec.Name] = r
 		}
 	}
-	for k := range args {
+	for k := range bykey.All(args) {
 		if !known[k] {
 			return nil, fmt.Errorf("unknown argument %q", k)
 		}

@@ -274,8 +274,8 @@ func runCase(ov *Overlay, s suite, c gcase, rc RunContext) (failures []string) {
 			} else {
 				for i, e := range c.Propose {
 					g := props[i]
-					if string(g.Issue.Code) != e.ID || g.Line != e.Line || g.Field != e.Field || fmt.Sprint(g.Value) != e.Value {
-						fail("proposal %d: got %s line %d %s=%v, want %s line %d %s=%s", i, g.Issue.Code, g.Line, g.Field, g.Value, e.ID, e.Line, e.Field, e.Value)
+					if string(g.Issue.MsgCode) != e.ID || g.Line != e.Line || g.Field != e.Field || fmt.Sprint(g.Value) != e.Value {
+						fail("proposal %d: got %s line %d %s=%v, want %s line %d %s=%s", i, g.Issue.MsgCode, g.Line, g.Field, g.Value, e.ID, e.Line, e.Field, e.Value)
 					}
 					if g.Issue.Severity != "hint" || g.Issue.Texts["en"] == "" || g.Issue.Localize("ja") == g.Issue.Localize("en") {
 						fail("proposal %d: hint incomplete or not localized: %+v", i, g.Issue)
@@ -291,8 +291,8 @@ func runCase(ov *Overlay, s suite, c gcase, rc RunContext) (failures []string) {
 	}
 	for i, e := range c.Expect {
 		g := got[i]
-		if string(g.Code) != e.Rule {
-			fail("issue %d: rule %s, want %s", i, g.Code, e.Rule)
+		if string(g.MsgCode) != e.Rule {
+			fail("issue %d: rule %s, want %s", i, g.MsgCode, e.Rule)
 		}
 		if g.Severity == "" || g.Message == "" || g.Texts["en"] == "" {
 			fail("issue %d: incomplete: %+v", i, g)
@@ -420,7 +420,7 @@ func runRecipeCase(ov *Overlay, c gcase, rc RunContext) (failures []string) {
 func dumpIssues(issues []book.Issue) string {
 	var b strings.Builder
 	for _, i := range issues {
-		fmt.Fprintf(&b, "  %s %s %s\n", i.Severity, i.Code, i.Message)
+		fmt.Fprintf(&b, "  %s %s %s\n", i.Severity, i.MsgCode, i.Message)
 	}
 	return b.String()
 }

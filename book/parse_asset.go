@@ -1,11 +1,15 @@
 package book
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // MaxAssetScheduleRows bounds native depreciation work, including recorded
@@ -35,37 +39,40 @@ func ParseAssetBytes(filePath string, content []byte, scale int) (Asset, error) 
 	if err := checkConfigSize(filePath, content); err != nil {
 		return Asset{}, err
 	}
-	canonical := Canonicalize(content)
-	fm, body, err := SplitFrontmatter(canonical)
+	canonical := booktext.Canonicalize(content)
+	fm, body, err := booktext.SplitFrontmatter(canonical)
 	if err != nil {
-		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: err}
 	}
 
 	var source yaml.Node
 	if err := yaml.Unmarshal(fm, &source); err != nil {
-		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: err}
 	}
 	if err := rejectAccountingViewNode(&source, "an asset"); err != nil {
-		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: err}
 	}
-	if err := rejectYAMLReferences(&source); err != nil {
-		return Asset{}, fmt.Errorf("%s: %w", filePath, err)
+	if err := booktext.RejectReferences(&source); err != nil {
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: err}
+	}
+	if err := rejectFractions(&source, reflect.TypeFor[rawAsset]()); err != nil {
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: err}
 	}
 	var raw rawAsset
 	if err := yaml.Unmarshal(fm, &raw); err != nil {
-		return Asset{}, fmt.Errorf("%s: yaml: %w", filePath, err)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("yaml: %w", err)}
 	}
 	if len(raw.Schedule) > MaxAssetScheduleRows {
-		return Asset{}, fmt.Errorf("%s: schedule exceeds %d rows", filePath, MaxAssetScheduleRows)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("schedule exceeds %d rows", MaxAssetScheduleRows)}
 	}
 
 	cost, err := parseAmountNode(raw.AcquisitionCost, scale)
 	if err != nil {
-		return Asset{}, fmt.Errorf("%s: acquisition_cost: %w", filePath, err)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("acquisition_cost: %w", err)}
 	}
 	salvage, err := parseAmountNode(raw.SalvageValue, scale)
 	if err != nil {
-		return Asset{}, fmt.Errorf("%s: salvage_value: %w", filePath, err)
+		return Asset{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("salvage_value: %w", err)}
 	}
 
 	a := Asset{
@@ -92,7 +99,7 @@ func ParseAssetBytes(filePath string, content []byte, scale int) (Asset, error) 
 		for i, r := range raw.Schedule {
 			amount, err := parseAmountNode(r.Amount, scale)
 			if err != nil {
-				return Asset{}, fmt.Errorf("%s: schedule[%d].amount: %w", filePath, i, err)
+				return Asset{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("schedule[%d].amount: %w", i, err)}
 			}
 			a.Schedule = append(a.Schedule, ScheduleRow{Period: r.Period, Amount: amount})
 		}
@@ -101,7 +108,7 @@ func ParseAssetBytes(filePath string, content []byte, scale int) (Asset, error) 
 	if raw.Disposal != nil {
 		proceeds, err := parseAmountNode(raw.Disposal.Proceeds, scale)
 		if err != nil {
-			return Asset{}, fmt.Errorf("%s: disposal.proceeds: %w", filePath, err)
+			return Asset{}, &booktext.ParseError{Path: filePath, Err: fmt.Errorf("disposal.proceeds: %w", err)}
 		}
 		a.Disposal = &Disposal{
 			Date:     raw.Disposal.Date,
@@ -131,14 +138,14 @@ func ReadAssetFile(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: asset must be a regular file", path)
+		return nil, &booktext.ParseError{Path: path, Err: errors.New("asset must be a regular file")}
 	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, MaxConfigBytes+1))
+	b, err := io.ReadAll(io.LimitReader(f, booktext.MaxConfigBytes+1))
 	if err != nil {
 		return nil, err
 	}

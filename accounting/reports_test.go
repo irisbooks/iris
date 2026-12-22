@@ -8,7 +8,7 @@ import (
 )
 
 func TestAccountLedger_RunningBalanceAndTotals(t *testing.T) {
-	led := AccountLedger(reportBook(), "Assets:Bank", time.Time{}, time.Time{})
+	led := AccountLedger(reportBook(), "Assets:Bank", time.Time{}, mustTime(t, "2026-12-31"))
 	if len(led.Entries) != 4 {
 		t.Fatalf("entries = %d; want 4 (draft entry excluded)", len(led.Entries))
 	}
@@ -31,7 +31,7 @@ func TestAccountLedger_AsOfCutoffAndEmpty(t *testing.T) {
 		t.Errorf("as-of 2026-04-30: entries=%d balance=%d; want 2/150000", len(led.Entries), led.ClosingBalance)
 	}
 	// Unknown account → empty (non-nil) entries, zero balance.
-	empty := AccountLedger(reportBook(), "Assets:Nope", time.Time{}, time.Time{})
+	empty := AccountLedger(reportBook(), "Assets:Nope", time.Time{}, mustTime(t, "2026-12-31"))
 	if empty.Entries == nil || len(empty.Entries) != 0 || empty.ClosingBalance != 0 {
 		t.Errorf("unknown account should be empty non-nil, got %+v", empty)
 	}
@@ -97,7 +97,7 @@ func TestNativeSign(t *testing.T) {
 }
 
 func TestProfitAndLoss_AllDates(t *testing.T) {
-	pl := ProfitAndLoss(reportBook(), nil, time.Time{}, time.Time{})
+	pl := ProfitAndLoss(reportBook(), nil, time.Time{}, mustTime(t, "2026-12-31"))
 	if pl.TotalIncome != 30000 {
 		t.Errorf("TotalIncome = %d; want 30000", pl.TotalIncome)
 	}

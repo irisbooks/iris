@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
 )
@@ -119,7 +122,7 @@ func TestPreparationLocalProviderRetainedBeforeReferencingIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := book.ParseDocument(book.FileBook, config)
+	doc, err := booktext.ParseDocument(book.FileBook, config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,10 +130,7 @@ func TestPreparationLocalProviderRetainedBeforeReferencingIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := doc.Serialize()
-	if err != nil {
-		t.Fatal(err)
-	}
+	updated := doc.Bytes()
 	if err := os.WriteFile(filepath.Join(root, book.FileBook), updated, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -148,8 +148,8 @@ func TestPreparationLocalProviderRetainedBeforeReferencingIt(t *testing.T) {
 	if issues := overlay.ReplayPreparedFieldsFrom(bookOverlaySource(root), j, rel); len(issues) != 0 {
 		t.Fatal("disabled local source could not replay with its original parents and params", issues)
 	}
-	output, code := captureBoth(t, func() int { return cmdValidate([]string{root}) })
-	if code != 0 || strings.Contains(output, string(book.MsgPreparationReplayInvalid)) || strings.Contains(output, string(book.MsgPreparationReplayUnavailable)) {
+	output, code := captureBoth(t, func(e *env) int { return cmdValidate(e, []string{root}) })
+	if code != 0 || strings.Contains(output, string(bookmsg.PreparationReplayInvalid)) || strings.Contains(output, string(bookmsg.PreparationReplayUnavailable)) {
 		t.Fatal("ordinary validation lost inactive preparation replay", code, output)
 	}
 }
@@ -162,7 +162,7 @@ func TestPreparationAppliesToAPostedSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	posted, err := book.ApproveJournalSource(rel, raw, book.HashBytes(raw))
+	posted, err := bookedit.ApproveJournalSource(rel, raw, book.HashBytes(raw))
 	if err != nil {
 		t.Fatal(err)
 	}

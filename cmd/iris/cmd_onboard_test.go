@@ -59,7 +59,7 @@ func TestOnboard_RemovesEarlierMCPRegistrations(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
 	registerEarlierMCP(t, bookPath)
-	out := captureStdout(t, func() int { return cmdOnboard([]string{"--book-path", bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath}) })
 	if !strings.Contains(out, "removed MCP server") || !strings.Contains(out, "drops the removed MCP server") {
 		t.Errorf("onboard did not report the removal:\n%s", out)
 	}
@@ -86,7 +86,7 @@ func TestOnboard_RemovesEarlierMCPRegistrations(t *testing.T) {
 func TestOnboard_WritesNoMCPConfig(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
-	out := captureStdout(t, func() int { return cmdOnboard([]string{"--book-path", bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath}) })
 	if _, err := os.Stat(filepath.Join(bookPath, ".mcp.json")); !os.IsNotExist(err) {
 		t.Errorf(".mcp.json written (err=%v)", err)
 	}
@@ -103,7 +103,7 @@ func TestOnboard_DryRunWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := captureStdout(t, func() int { return cmdOnboard([]string{"--book-path", bookPath, "--dry-run"}) })
+	out := captureStdout(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath, "--dry-run"}) })
 	if !strings.Contains(out, "would remove MCP server") {
 		t.Errorf("dry run reported no pending removals:\n%s", out)
 	}
@@ -121,7 +121,7 @@ func TestOnboard_RejectsRegistrationFlags(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
 	for _, flag := range []string{"--claude-desktop", "--codex", "--cursor", "--gemini", "--vscode", "--status", "--json"} {
-		if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", bookPath, flag}) }); code != 2 {
+		if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath, flag}) }); code != 2 {
 			t.Errorf("%s: exit = %d; want 2", flag, code)
 		}
 	}
@@ -131,7 +131,7 @@ func TestOnboard_RemovesCodexRegistration(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
 	logPath := offboardCodexStub(t)
-	if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 		t.Fatalf("onboard exit = %d", code)
 	}
 	data, err := os.ReadFile(logPath)
@@ -146,8 +146,8 @@ func TestOnboard_RemovesCodexRegistration(t *testing.T) {
 func TestOnboard_RejectsNonBook(t *testing.T) {
 	isolateOnboardEnv(t)
 	dir := t.TempDir() // not a book
-	if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", dir}) }); code != 1 {
-		t.Errorf("onboard on non-book exit = %d; want 1", code)
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", dir}) }); code != 2 {
+		t.Errorf("onboard on non-book exit = %d; want 2", code)
 	}
 }
 
@@ -161,13 +161,13 @@ func TestOnboardPreservesLegacyContractAndDryRunDoesNotInstallIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "LLM-GUIDE.md"), []byte(legacy), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", root, "--dry-run"}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", root, "--dry-run"}) }); code != 0 {
 		t.Fatal(code)
 	}
 	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
 		t.Fatal("dry run installed a guide")
 	}
-	if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", root, "--no-skill"}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", root, "--no-skill"}) }); code != 0 {
 		t.Fatal(code)
 	}
 	for _, name := range []string{"AGENTS.md", "LLM-GUIDE.md"} {

@@ -3,14 +3,10 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
-	"io"
-	"os"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // helpPaths returns every command's path, walking the command tree:
@@ -131,7 +127,7 @@ func parseHelpRequest(args []string) (helpRequest, bool) {
 	return req, help && (req.full || req.json)
 }
 
-func runHelpRequest(req helpRequest, stdout, stderr io.Writer) int {
+func runHelpRequest(e *env, req helpRequest) int {
 	paths := []string{req.path}
 	if req.full {
 		paths = helpSubtree(req.path)
@@ -140,24 +136,24 @@ func runHelpRequest(req helpRequest, stdout, stderr io.Writer) int {
 	for _, path := range paths {
 		page, err := captureHelpPage(path)
 		if err != nil {
-			fmt.Fprintln(stderr, "iris:", err)
+			fmt.Fprintln(e.Err, "iris:", err)
 			return 1
 		}
 		catalog.Pages = append(catalog.Pages, page)
 	}
 	if req.json {
-		if err := writeOutputJSON(stdout, catalog); err != nil {
-			fmt.Fprintln(stderr, "iris:", err)
+		if err := writeOutputJSON(e.Out, catalog); err != nil {
+			fmt.Fprintln(e.Err, "iris:", err)
 			return 1
 		}
 		return 0
 	}
-	fmt.Fprintf(stdout, "IrisBooks command help · iris %s · %d pages\n", catalog.Version, len(catalog.Pages))
-	fmt.Fprintln(stdout, `Each page starts with a "## iris <command>" line; add --json for the pages with their flags as data.`)
+	fmt.Fprintf(e.Out, "IrisBooks command help · iris %s · %d pages\n", catalog.Version, len(catalog.Pages))
+	fmt.Fprintln(e.Out, `Each page starts with a "## iris <command>" line; add --json for the pages with their flags as data.`)
 	for _, page := range catalog.Pages {
-		fmt.Fprintf(stdout, "\n## %s\n%s", strings.TrimSpace("iris "+page.Command), page.Text)
+		fmt.Fprintf(e.Out, "\n## %s\n%s", strings.TrimSpace("iris "+page.Command), page.Text)
 		if !strings.HasSuffix(page.Text, "\n") {
-			fmt.Fprintln(stdout)
+			fmt.Fprintln(e.Out)
 		}
 	}
 	return 0
@@ -183,43 +179,11 @@ func captureHelpPage(path string) (helpPage, error) {
 		})
 	}
 	defer func() { helpFlagRecorder = nil }()
-	text, diagnostics, code := captureStdio(func(stdout, stderr io.Writer) int {
-		return realMain(append(strings.Fields(path), "--help"), stdout, stderr)
-	})
-	if code != 0 || diagnostics != "" {
-		return page, fmt.Errorf("%s --help exited %d: %s", strings.TrimSpace("iris "+path), code, strings.TrimSpace(diagnostics))
+	var text, diagnostics strings.Builder
+	code := realMain(captured(&text, &diagnostics), append(strings.Fields(path), "--help"))
+	if code != 0 || diagnostics.Len() != 0 {
+		return page, fmt.Errorf("%s --help exited %d: %s", strings.TrimSpace("iris "+path), code, strings.TrimSpace(diagnostics.String()))
 	}
-	page.Text = text
+	page.Text = text.String()
 	return page, nil
-}
-
-// captureStdio runs fn with os.Stdout and os.Stderr redirected, since most
-// commands print their help to os.Stdout rather than a writer they are given.
-func captureStdio(fn func(stdout, stderr io.Writer) int) (string, string, int) {
-	outR, outW, err := os.Pipe()
-	if err != nil {
-		return "", err.Error(), 1
-	}
-	errR, errW, err := os.Pipe()
-	if err != nil {
-		outR.Close()
-		outW.Close()
-		return "", err.Error(), 1
-	}
-	var out, diagnostics bytes.Buffer
-	var wg sync.WaitGroup
-	wg.Go(func() { _, _ = io.Copy(&out, outR) })
-	wg.Go(func() { _, _ = io.Copy(&diagnostics, errR) })
-	code := func() int {
-		oldOut, oldErr := os.Stdout, os.Stderr
-		os.Stdout, os.Stderr = outW, errW
-		defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
-		return fn(outW, errW)
-	}()
-	outW.Close()
-	errW.Close()
-	wg.Wait()
-	outR.Close()
-	errR.Close()
-	return out.String(), diagnostics.String(), code
 }

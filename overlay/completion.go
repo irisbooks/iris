@@ -120,11 +120,6 @@ func loadCompletions(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer str
 		if spec.With == "" {
 			spec.With = "{}"
 		}
-		for _, expr := range []string{spec.When, spec.With} {
-			if err := bookExprChecker(layer)(expr); err != nil {
-				return err
-			}
-		}
 		h, err := targetEnv(env, TargetJournal)
 		if err != nil {
 			return err
@@ -137,11 +132,12 @@ func loadCompletions(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer str
 		if err != nil {
 			return err
 		}
-		when, err := compileBoolWithHelpers(ce, spec.When, o.functionExprs)
+		compiler := o.compiler(layer)
+		when, err := compiler.boolean(ce, spec.When)
 		if err != nil {
 			return err
 		}
-		_, input, err := compileWithHelpers(ce, spec.With, o.functionExprs)
+		_, input, err := compiler.program(ce, spec.With)
 		if err != nil {
 			return err
 		}

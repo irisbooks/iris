@@ -2,14 +2,10 @@
 // user-scope location and registers it on PATH so terminals and
 // LLM-driven tools (Claude Code) can resolve it by name.
 //
-// The desktop app embeds the iris binary for its own host platform via
-// a //go:embed directive in cmd/desktop, then hands the bytes to this
-// package's Install. We keep extraction + PATH editing out of cmd/desktop
-// so the logic is independently testable and so the Windows registry
-// path doesn't pollute the macOS / Linux build.
-//
-// See features/CLI Distribution.md (Wave 10 Slice 1) for the user
-// story this serves.
+// `iris onboard` hands its own binary to Install; `iris offboard` and
+// `iris uninstall` remove what it installed. The code is apart from cmd/iris
+// so it can be tested by itself, and so the Windows registry path stays out
+// of the macOS and Linux builds.
 package iriscli
 
 import (
@@ -19,6 +15,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
 // Status describes the current installed state of the bundled CLI.
@@ -32,8 +30,8 @@ type Status struct {
 	// Installed is true iff a file exists at BinaryPath.
 	Installed bool `json:"installed"`
 	// VersionMatch is true iff the installed file's hash matches the
-	// embedded binary's hash. False when the GUI shipped a newer
-	// iris than what's on disk and Install hasn't run since. Always
+	// Bundle's hash. False when the running iris is another version
+	// than what's on disk and Install hasn't run since. Always
 	// false when Installed is false.
 	VersionMatch bool `json:"versionMatch"`
 	// OnPath is true iff the user-scope PATH already contains the
@@ -44,17 +42,15 @@ type Status struct {
 	OnPath bool `json:"onPath"`
 }
 
-// Bundle is what the desktop app hands to this package: the embedded
-// iris binary's bytes plus a label identifying the version baked into
-// the desktop build. The label feeds disclosure messages — "We installed
+// Bundle is what a caller hands to this package: the iris binary's bytes
+// plus a label identifying its version. The label feeds disclosure messages — "We installed
 // iris vX.Y.Z to ~/..." — and isn't used for compatibility checks.
 type Bundle struct {
 	// Bytes is the raw binary content (Mach-O / PE / ELF, depending on
-	// host). Empty Bytes means the desktop binary was built without a
-	// real iris embedded — Install returns an error rather than writing
-	// a placeholder file.
+	// host). Install refuses empty Bytes rather than write an empty
+	// file.
 	Bytes []byte
-	// Label is a free-form version tag (e.g. "0.1.0+desktop-build-123").
+	// Label is a free-form version tag (e.g. "2026.12.1").
 	// Surfaced in user-facing disclosures and logs.
 	Label string
 }
@@ -64,13 +60,12 @@ type Bundle struct {
 // case) → use the platform default.
 var targetDirEnv = "IRISBOOKS_CLI_INSTALL_DIR"
 
-// binaryName is the on-disk filename. Per spec the user-visible command
-// is `iris`, so even on Windows the dropped binary is iris.exe (which
+// binaryName is the on-disk filename. The user-visible command is `iris`, so even on Windows the dropped binary is iris.exe (which
 // shells resolve as `iris`) — see binaryFilename.
 const binaryName = "iris"
 
 // installSubdir is the subfolder beneath the per-OS app data root.
-// Matches the spec: %LOCALAPPDATA%\IrisBooks\bin on Windows;
+// The result is %LOCALAPPDATA%\IrisBooks\bin on Windows;
 // ~/Library/Application Support/IrisBooks/bin on macOS;
 // ~/.local/share/IrisBooks/bin on Linux.
 const installSubdir = "bin"
@@ -92,9 +87,7 @@ func appDir() (string, error) {
 	return platformAppDir()
 }
 
-// CurrentStatus reports what's on disk for this host. Cheap — does not
-// touch the embedded bundle at all, so the desktop can poll this from
-// any UI without paying for repeated hashing of the bundled bytes.
+// CurrentStatus reports what's on disk for this host.
 //
 // embedded.Bytes is consulted only when computing VersionMatch (so the
 // caller can hand in an empty Bundle if it just wants installed/path
@@ -162,13 +155,13 @@ func Install(b Bundle) (Status, error) {
 	binPath := filepath.Join(binDir, binaryFilename())
 
 	// Skip the write when the on-disk file already matches the bundle
-	// — saves a few MB of churn each desktop launch.
+	// — saves writing a few MB each time `iris onboard` runs.
 	already, err := sameContents(binPath, b.Bytes)
 	if err != nil {
 		return Status{}, fmt.Errorf("compare existing binary: %w", err)
 	}
 	if !already {
-		if err := writeAtomic(binPath, b.Bytes, 0o755); err != nil {
+		if err := atomicfile.WriteMode(binPath, b.Bytes, 0o755); err != nil {
 			return Status{}, fmt.Errorf("write binary: %w", err)
 		}
 	}
@@ -228,33 +221,4 @@ func sameContents(path string, want []byte) (bool, error) {
 	wantSum := sha256.Sum256(want)
 	curSum := sha256.Sum256(cur)
 	return hex.EncodeToString(curSum[:]) == hex.EncodeToString(wantSum[:]), nil
-}
-
-// writeAtomic writes data to path via a same-directory temp + rename.
-// On the rare crash mid-write, the install dir keeps the previous
-// binary intact rather than ending up with a half-written executable
-// that the OS happily tries to load and explodes on.
-func writeAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".iris-bin-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() {
-		// best-effort; if the rename succeeds the temp file is gone.
-		_ = os.Remove(tmpName)
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
 }

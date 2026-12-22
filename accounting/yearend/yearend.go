@@ -15,9 +15,9 @@
 // entries: cash-flow views exclude it (a carried balance is not a
 // movement).
 //
-// The builder is pure: it turns a closing position into a book.Journal.
-// Computing the position and writing the file live in the CLI
-// (`iris yearend`).
+// Close works out the closing position of a book's journals and Build turns
+// it into the entry. Both are pure; internal/nextbook makes the next year's
+// book around the entry.
 package yearend
 
 import (
@@ -78,6 +78,21 @@ type UnitPosition struct {
 	Net      int64
 }
 
+// Uncarried returns the first position the opening entry cannot carry:
+// units with no money on their side, that is a debit-side quantity whose
+// lines net to zero or a credit, or the reverse. A line that holds units
+// must carry money on its own side (accounting.ValidateJournal), and a
+// made-up cost would carry a wrong figure into the next year, so the close
+// stops on such a position.
+func Uncarried(positions []UnitPosition) (UnitPosition, bool) {
+	for _, p := range positions {
+		if p.Quantity > 0 && p.Net <= 0 || p.Quantity < 0 && p.Net >= 0 {
+			return p, true
+		}
+	}
+	return UnitPosition{}, false
+}
+
 // Input is the closing position to carry forward into the new year.
 type Input struct {
 	// Balances is every balance-sheet account (asset/liability/equity)
@@ -126,6 +141,9 @@ type Input struct {
 // Returns ok=false when there is nothing to carry (every net is zero and
 // there are no retained earnings) so the caller can skip writing an empty
 // entry — e.g. the first close of a brand-new book.
+//
+// Build expects positions Uncarried accepts: a position it refuses gets a
+// unit line with no money, which accounting.ValidateJournal rejects.
 func Build(in Input) (book.Journal, bool) {
 	// Accumulate raw nets per account so the retained-earnings fold
 	// merges into the account's own posted balance when they coincide.

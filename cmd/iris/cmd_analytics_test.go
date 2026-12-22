@@ -30,8 +30,8 @@ func TestAnalyticsLocalExportIndependentAnnualBooks(t *testing.T) {
 		t.Fatal("annual relationship written")
 	}
 	output := filepath.Join(t.TempDir(), "portfolio.duckdb")
-	if code := silence(t, func() int {
-		return cmdAnalytics([]string{"export", "--books-dir", filepath.Dir(previous), "--out", output})
+	if code := silence(t, func(e *env) int {
+		return cmdAnalytics(e, []string{"export", "--books-dir", filepath.Dir(previous), "--out", output})
 	}); code != 0 {
 		t.Fatalf("export=%d", code)
 	}
@@ -48,7 +48,7 @@ func TestAnalyticsLocalExportIndependentAnnualBooks(t *testing.T) {
 	}
 	// Exporting the new year alone must preserve the same opening amounts.
 	standalone := filepath.Join(t.TempDir(), "standalone.duckdb")
-	if code := silence(t, func() int { return cmdAnalytics([]string{"export", "--out", standalone, next}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdAnalytics(e, []string{"export", "--out", standalone, next}) }); code != 0 {
 		t.Fatal(code)
 	}
 	alone, err := exec.Command("duckdb", "-readonly", "-json", standalone, "-c", "SELECT sum(valuation)::BIGINT AS value, sum(cost)::BIGINT AS cost FROM portfolio_at('2026-01-01','JPY',0)").CombinedOutput()

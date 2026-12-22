@@ -5,23 +5,29 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
-	"cel.dev/cel-go/cel"
 	"gopkg.in/yaml.v3"
 )
 
 // The book layer.
 //
 // A book may carry its own overlay under config/overlays/ — synced,
-// sealed, git-tracked, and possibly written by the user's LLM. It
-// `extends` the published overlay the book pins and carries only
-// additions and overrides: its rules, recipes and derivations are
-// evaluated alongside the published ones (an id that matches a
-// published item replaces it), and its functions are declared on top
-// of the published functions so a book rule can call `regime(asset)`.
+// sealed, git-tracked, and possibly written by the user's LLM. It runs on
+// the packages the book pins, which its `extends` records (onParents), and
+// carries only additions and overrides: its rules, recipes and derivations are
+// evaluated alongside the published ones. A rule or derivation whose id
+// matches a published one replaces it; a recipe replaces a package's only
+// by naming it in full (`jp-tax-filing.shouhizei-general`), and the book's
+// own recipe `id: x` is `book.x`. Its expressions call its own functions
+// by name, and every selected package's functions by the package's
+// namespace (FunctionNamespace): `jp_rsu.regime(asset)`. Which other
+// packages are selected, or which of them the composition is based on,
+// never changes what a name means.
 //
 // Provenance distinguishes the layers: a book recipe records
 // `overlay: book:<sha>`, where the sha covers every file under
@@ -30,17 +36,18 @@ import (
 //
 // Safety for LLM-authored files rests on the language (no I/O, no
 // recursion, a cost ceiling) plus these caps, applied to the book layer
-// only: file count and size, expression length, comprehension nesting.
+// only: file count and size, and the length and
+// comprehensions of every expression (exprCompiler).
 // A book-layer rule that errors at runtime is skipped with a warning,
 // never a rejected write; it cannot target config/* writes at all,
 // because rules have no such target — so a corrected overlay always
 // lands.
 
 const (
-	maxBookLayerFiles     = 64
-	maxBookLayerFileBytes = 64 * 1024
-	maxBookLayerExprLen   = 2000
-	maxBookLayerNesting   = 3
+	maxBookLayerFiles          = 64
+	maxBookLayerFileBytes      = 64 * 1024
+	maxBookLayerExprLen        = 2000
+	maxBookLayerComprehensions = 3
 )
 
 type layerManifest struct {
@@ -51,12 +58,17 @@ type layerManifest struct {
 }
 
 // LoadBookLayer compiles the book layer at dir (config/overlays) inside
-// fsys on top of parent, returning the merged overlay. It fails on any
-// malformed file, an `extends` that does not name the parent's pin, or
-// a cap violation — never partially.
+// fsys on top of parent, the packages the book selects, returning the
+// merged overlay. Its identity covers those packages (onParents), whatever
+// its `extends` records. It fails on any malformed file or a cap
+// violation — never partially.
 func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 	if parent == nil {
 		return nil, fmt.Errorf("book layer: the book has no published overlay to extend")
+	}
+	fsys, err := onParents(fsys, dir, ParentPins(parent))
+	if err != nil {
+		return nil, err
 	}
 	raw, err := fs.ReadFile(fsys, path.Join(dir, "overlay.yaml"))
 	if err != nil {
@@ -66,17 +78,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 	if err := yaml.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("book layer: overlay.yaml: %w", err)
 	}
-	var pins []string
-	if m.Extends.Kind == yaml.ScalarNode {
-		pins = []string{m.Extends.Value}
-	} else if err := m.Extends.Decode(&pins); err != nil {
-		return nil, fmt.Errorf("book layer: extends must be a pin or list of pins: %w", err)
-	}
-	sort.Strings(pins)
-	if strings.Join(pins, "+") != parent.Pin() {
-		return nil, fmt.Errorf("book layer: extends %v, but the book resolves %s", pins, parent.Pin())
-	}
-	sha, _, err := layerSHA(fsys, dir)
+	sha, files, err := layerSHA(fsys, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +88,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 
 	o := &Overlay{
 		ID: parent.ID, Version: parent.Version, Description: parent.Description,
-		RequiresBindings: parent.RequiresBindings, BookSHA: sha, BookName: m.Name,
+		RequiresBindings: parent.RequiresBindings, BookSHA: sha, BookFiles: files, BookName: m.Name,
 		SnapshotSHA: parent.SnapshotSHA,
 		source:      parent.source,
 		components:  parent.components, Region: parent.Region, RequiresOverlays: parent.RequiresOverlays, Fixes: parent.Fixes,
@@ -100,13 +102,25 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		Derivations:       append([]*Derivation(nil), parent.Derivations...),
 		Completions:       append([]*Completion(nil), parent.Completions...),
 	}
-	for name, expr := range parent.functionExprs {
-		o.functionExprs[name] = expr
-	}
 	if _, err := fs.Stat(fsys, path.Join(dir, "points.yaml")); err == nil {
 		return nil, fmt.Errorf("book-local layers may implement/override published points, but cannot export points.yaml")
 	}
-	env := parent.env
+	env, err := baseEnv()
+	if err != nil {
+		return nil, fmt.Errorf("book layer: %w", err)
+	}
+	for _, member := range parent.Members() {
+		namespace := FunctionNamespace(member.ID)
+		names := slices.Sorted(maps.Keys(member.functionExprs))
+		var specs []functionSpec
+		for _, name := range names {
+			specs = append(specs, member.functionExprs[name]...)
+			o.functionExprs[namespace+"."+name] = member.functionExprs[name]
+		}
+		if env, err = declareSignatures(env, namespace, specs); err != nil {
+			return nil, fmt.Errorf("book layer: %s's functions: %w", member.ID, err)
+		}
+	}
 	if raw, err := fs.ReadFile(fsys, path.Join(dir, "functions.yaml")); err == nil {
 		var f struct {
 			Functions []functionSpec `yaml:"functions"`
@@ -114,12 +128,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		if err := yaml.Unmarshal(raw, &f); err != nil {
 			return nil, fmt.Errorf("book layer: functions.yaml: %w", err)
 		}
-		for _, fn := range f.Functions {
-			if err := checkBookExpr(fn.Expr); err != nil {
-				return nil, fmt.Errorf("book layer: functions.yaml: function %q: %w", fn.Name, err)
-			}
-		}
-		if env, err = declareFunctions(env, f.Functions); err != nil {
+		if env, err = declareFunctions(env, f.Functions, o.compiler("book")); err != nil {
 			return nil, fmt.Errorf("book layer: functions.yaml: %w", err)
 		}
 		for _, fn := range f.Functions {
@@ -131,7 +140,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		return nil, err
 	}
 	if err := loadItems(fsys, dir, env, o, "book"); err != nil {
-		return nil, fmt.Errorf("book layer: %w", err)
+		return nil, fmt.Errorf("book layer: %w%s", err, packageFunctionHint(err, parent))
 	}
 	if _, err := o.PreparationPlan(); err != nil {
 		return nil, err
@@ -159,11 +168,11 @@ func layerSHA(fsys fs.FS, dir string) (string, []string, error) {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("book layer: %s is not a regular file", p)
-		}
 		if strings.ContainsAny(p, "\r\n") {
 			return fmt.Errorf("book layer: %q has a line break in its name", p)
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("book layer: %s is not a regular file", p)
 		}
 		info, err := d.Info()
 		if err != nil {
@@ -196,40 +205,6 @@ func layerSHA(fsys fs.FS, dir string) (string, []string, error) {
 	return hex.EncodeToString(h.Sum(nil)), files, nil
 }
 
-// CheckBookLayerFileLimits checks the complete file set before a server admits
-// an individually compiled repair to a layer broken by a pin upgrade.
-func CheckBookLayerFileLimits(fsys fs.FS, dir string) error {
-	_, _, err := layerSHA(fsys, dir)
-	return err
-}
-
-// checkBookExpr applies the static caps to one book-layer expression:
-// length and comprehension nesting (each macro is a loop; three nested
-// over assets × journals × lines is the O(n³) ceiling the runtime cost
-// limit then bounds).
-func checkBookExpr(expr string) error {
-	if len(expr) > maxBookLayerExprLen {
-		return fmt.Errorf("expression is %d characters, at most %d", len(expr), maxBookLayerExprLen)
-	}
-	n := 0
-	for _, macro := range []string{".filter(", ".map(", ".exists(", ".all(", ".exists_one(", ".transformList(", ".transformMap("} {
-		n += strings.Count(expr, macro)
-	}
-	if n > maxBookLayerNesting {
-		return fmt.Errorf("expression uses %d comprehensions, at most %d", n, maxBookLayerNesting)
-	}
-	return nil
-}
-
-// bookExprChecker returns the check applied to every expression of a
-// layer: the caps for the book layer, nothing for the published one.
-func bookExprChecker(layer string) func(string) error {
-	if layer == "book" {
-		return checkBookExpr
-	}
-	return func(string) error { return nil }
-}
-
 // SourceFor is the provenance label a recipe of this overlay records:
 // the published pin, or `book:<sha>` for a book-layer recipe.
 func (o *Overlay) SourceFor(r *Recipe) string {
@@ -246,7 +221,33 @@ func (o *Overlay) SourceFor(r *Recipe) string {
 	return o.ID + "@" + o.Version
 }
 
-// envForTarget is the compiled environment rules of target t compile in.
-func (o *Overlay) envForTarget(env *cel.Env, t Target) (envHandle, error) {
-	return targetEnv(env, t)
+// packageFunctionHint points a book layer whose expression calls a
+// package's function without the package's namespace, as book layers did
+// before namespaces, to the name that works.
+func packageFunctionHint(err error, parent *Overlay) string {
+	var hints []string
+	for _, member := range parent.Members() {
+		for _, name := range slices.Sorted(maps.Keys(member.functionExprs)) {
+			if strings.Contains(err.Error(), "undeclared reference to '"+name+"'") {
+				hints = append(hints, name+" is "+member.ID+"'s: call it "+FunctionNamespace(member.ID)+"."+name)
+			}
+		}
+	}
+	if len(hints) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(hints, "; ") + ")"
+}
+
+// ParentPins are the pins of the packages parent composes, sorted: the
+// parents a book layer on parent runs on.
+func ParentPins(parent *Overlay) []string {
+	if parent == nil {
+		return nil
+	}
+	var pins []string
+	for _, member := range parent.Members() {
+		pins = append(pins, member.Pin())
+	}
+	return sortedPins(pins)
 }

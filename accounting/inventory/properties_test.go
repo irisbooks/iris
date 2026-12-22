@@ -8,7 +8,6 @@ package inventory_test
 
 import (
 	"fmt"
-	"math"
 	"math/big"
 	"reflect"
 	"slices"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/internal/testgen"
+	exact "github.com/irisbooks/iris/money"
 )
 
 const seedCount = 300
@@ -502,7 +502,7 @@ func FuzzReplayBasisConserves(f *testing.F) {
 				if m.Acquire {
 					from, to = to, from
 				}
-				want, err := inventory.MulDiv(total(before, from, false), m.Quantity, quantityOf(before, from, false), false)
+				want, err := exact.MulDiv(total(before, from, false), m.Quantity, quantityOf(before, from, false), exact.Down)
 				if moved := total(holdings, to, false) - total(before, to, false); err != nil || moved != want {
 					t.Fatalf("transfer %s moved %d of basis, its share is %d (%v)", m.Transfer, moved, want, err)
 				}
@@ -564,37 +564,4 @@ func nonNil(d []inventory.BasisDisposal) []inventory.BasisDisposal {
 		return []inventory.BasisDisposal{}
 	}
 	return d
-}
-
-// FuzzMulDiv checks the ratio every basis calculation uses: the result is
-// a × b / d rounded down, or up when asked, and it is refused only for
-// negative inputs, a zero denominator or a result beyond int64.
-func FuzzMulDiv(f *testing.F) {
-	for _, v := range [][3]int64{{0, 0, 1}, {7, 3, 2}, {10, 1, 3}, {math.MaxInt64, 2, 2}, {math.MaxInt64, 2, 1}, {math.MaxInt64, math.MaxInt64, math.MaxInt64}, {-1, 1, 1}, {1, 1, 0}} {
-		f.Add(v[0], v[1], v[2], false)
-		f.Add(v[0], v[1], v[2], true)
-	}
-	f.Fuzz(func(t *testing.T, a, b, d int64, up bool) {
-		q, err := inventory.MulDiv(a, b, d, up)
-		product := new(big.Int).Mul(big.NewInt(a), big.NewInt(b))
-		if a < 0 || b < 0 || d <= 0 {
-			if err == nil {
-				t.Fatalf("MulDiv(%d, %d, %d) accepted", a, b, d)
-			}
-			return
-		}
-		want, rem := new(big.Int).QuoRem(product, big.NewInt(d), new(big.Int))
-		if up && rem.Sign() != 0 {
-			want.Add(want, big.NewInt(1))
-		}
-		if !want.IsInt64() {
-			if err == nil {
-				t.Fatalf("MulDiv(%d, %d, %d, %v) = %d, the ratio is %s", a, b, d, up, q, want)
-			}
-			return
-		}
-		if err != nil || q != want.Int64() {
-			t.Fatalf("MulDiv(%d, %d, %d, %v) = %d (%v), want %s", a, b, d, up, q, err, want)
-		}
-	})
 }

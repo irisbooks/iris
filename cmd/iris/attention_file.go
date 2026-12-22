@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/irisbooks/iris/book"
 )
 
 // The sync engine keeps the files the server refused, with its reasons, in
@@ -14,10 +16,9 @@ import (
 // and prints the current reasons; `iris validate` names them from this file
 // without contacting the server.
 
-// attentionRecord is the on-disk shape — kept in sync with
-// internal/syncclient/attention.go::AttentionRecord. Duplicating the
-// struct here lets cmd/iris read the file without pulling in the full
-// sync client (HTTP, auth) just to look at JSON.
+// attentionRecord is the on-disk shape, the same as the online
+// edition's sync client writes. A copy here lets this edition read the file
+// without the sync client.
 type attentionRecord struct {
 	Path       string           `json:"path"`
 	LocalFS    string           `json:"local_fs,omitempty"`
@@ -38,6 +39,10 @@ type attentionFile struct {
 	Records []attentionRecord `json:"records"`
 }
 
+// maxAttentionBytes is far more than a sync records. The file is in the book
+// folder, so it may have come with the book rather than from a sync.
+const maxAttentionBytes = 4 << 20
+
 // attentionPath returns <bookRoot>/.iris/sync/attention.json.
 func attentionPath(bookRoot string) string {
 	return filepath.Join(bookRoot, ".iris", "sync", "attention.json")
@@ -47,7 +52,7 @@ func attentionPath(bookRoot string) string {
 // (nil, nil) when the file does not exist — sync may not be configured
 // or the engine has never run for this book. Empty file → empty slice.
 func readAttentionFile(bookRoot string) ([]attentionRecord, error) {
-	b, err := os.ReadFile(attentionPath(bookRoot))
+	b, err := book.ReadFileUpTo(attentionPath(bookRoot), maxAttentionBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -62,18 +67,6 @@ func readAttentionFile(bookRoot string) ([]attentionRecord, error) {
 		return nil, fmt.Errorf("parse attention.json: %w", err)
 	}
 	return f.Records, nil
-}
-
-// attentionRecordCount returns how many records are in attention.json.
-// Used by `iris validate`'s footer; silently returns 0 on any read /
-// parse error so a corrupt or missing file doesn't pollute validate's
-// otherwise-pure exit semantics.
-func attentionRecordCount(bookRoot string) int {
-	rs, err := readAttentionFile(bookRoot)
-	if err != nil {
-		return 0
-	}
-	return len(rs)
 }
 
 // ruleSuffix names the overlay rule behind an issue, when there is one.

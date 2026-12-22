@@ -6,28 +6,27 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
-	"os"
 	"reflect"
 	"strings"
 	"unicode"
 
 	"github.com/irisbooks/iris/amountjson"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
-// emitJSON writes v to stdout as indented JSON and returns a process exit
+// emitJSON writes v to the command's output as indented JSON and returns a process exit
 // code (0 on success, 1 on encode failure). It is the shared `--json`
 // output path for command results, with one field-naming convention. Text
 // rendering stays per-command; storage and network encoding stay separate.
-func emitJSON(v any) int { return emitJSONAt(v, nil) }
+func emitJSON(e *env, v any) int { return emitJSONAt(e, v, nil) }
 
 // emitJSONAt is emitJSON for a result with amounts: scope gives the scales
 // its minor-unit fields are written at (amountjson.At(cfg.Scale) for one
 // book). A result states amounts as decimal strings or fails to encode.
-func emitJSONAt(v any, scope amountjson.Scope) int {
-	if err := writeOutputJSONAt(os.Stdout, v, scope); err != nil {
-		fmt.Fprintf(os.Stderr, "iris: encode json: %v\n", err)
-		return 1
+func emitJSONAt(e *env, v any, scope amountjson.Scope) int {
+	if err := writeOutputJSONAt(e.Out, v, scope); err != nil {
+		return failed(e, "iris", fmt.Errorf("encode json: %w", err))
 	}
 	return 0
 }
@@ -102,7 +101,7 @@ func outputJSONFields(raw jsontext.Value, value reflect.Value) (jsontext.Value, 
 			}
 		}
 		out := make(map[string]jsontext.Value, len(object))
-		for name, child := range object {
+		for name, child := range bykey.All(object) {
 			key := name
 			if field, ok := fields[name]; ok {
 				var err error

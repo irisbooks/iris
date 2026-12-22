@@ -28,7 +28,7 @@ type InitOptions struct {
 	Currency         string         // ISO 4217 (default: region primary)
 	Scale            int            // minor-unit exponent; default: DefaultScale(Currency)
 	ChartVariant     string         // "general" | "it" | "food" (default: "general")
-	Preset           string         // creation intent, resolved by iris/creation; no runtime inheritance
+	Preset           string         // creation intent, resolved by the creation package; no runtime inheritance
 	Extra            map[string]any // ordinary config extension data supplied by the creation planner
 	// Overlay is one exact function pin to record in book.yaml. Creation
 	// presets supply their complete selection through Overlays instead.
@@ -47,9 +47,8 @@ type InitOptions struct {
 // resolved Config (after defaulting) so callers can surface it back to
 // the user. It refuses to run if Path is already a book.
 //
-// This is the single authoritative init implementation — the iris CLI and
-// the desktop first-run wizard both call it; resolving defaulting rules in
-// one place keeps the two surfaces from drifting apart.
+// Every way of creating a book goes through it, so the defaults are
+// decided in one place.
 // seedUnits picks the unit table to write into a new book.yaml: the
 // caller's table when given, else the region's starter table (empty today;
 // a book adds units to book.yaml as it needs them).
@@ -88,6 +87,9 @@ func InitBook(opts InitOptions) (Config, error) {
 		// conventional scale.
 		opts.Scale, _ = DefaultScale(opts.Currency)
 	}
+	if err := CheckCurrencyScale(opts.Scale); err != nil {
+		return Config{}, fmt.Errorf("init: %w", err)
+	}
 	if opts.Name == "" {
 		opts.Name = filepath.Base(opts.Path)
 	}
@@ -100,6 +102,14 @@ func InitBook(opts InitOptions) (Config, error) {
 		return Config{}, fmt.Errorf("init: chart variant %q not recognized (use: general | it | food | household)", opts.ChartVariant)
 	}
 
+	// The folder may hold something already, even prepared by someone else.
+	// Refuse a linked folder now rather than with half a book written.
+	for _, dir := range append(AllStandardDirs(), DirIris) {
+		info, err := os.Lstat(filepath.Join(opts.Path, dir))
+		if err == nil && !info.IsDir() {
+			return Config{}, fmt.Errorf("init: %s must be a real folder, not a link or a file", filepath.Join(opts.Path, dir))
+		}
+	}
 	if err := EnsureStandardDirs(opts.Path); err != nil {
 		return Config{}, fmt.Errorf("init: create dirs: %w", err)
 	}
@@ -137,7 +147,7 @@ func InitBook(opts InitOptions) (Config, error) {
 		return Config{}, fmt.Errorf("init: %w", err)
 	}
 	for _, sf := range append(opts.SnapshotFiles, seeds...) {
-		if err := writeFileAtomic(filepath.Join(opts.Path, sf.Path), sf.Content); err != nil {
+		if err := WriteRecord(opts.Path, sf.Path, sf.Content); err != nil {
 			return Config{}, fmt.Errorf("init: write %s: %w", sf.Path, err)
 		}
 	}
@@ -177,18 +187,14 @@ func copyUniversalTemplates(dst string) error {
 		if rel == FileAgents {
 			return nil
 		}
-		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return nil
 		}
 		b, err := TemplatesFS.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(target, b, 0o644)
+		return WriteRecord(dst, rel, b)
 	})
 }
 
@@ -199,7 +205,7 @@ func writeAgentGuide(dst string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dst, FileAgents), guide, 0o644)
+	return WriteRecord(dst, FileAgents, guide)
 }
 
 // copyLangTemplates copies language-specific templates (CLAUDE.md,
@@ -221,18 +227,14 @@ func copyLangTemplates(dst, language string) error {
 		if rel == root || rel == "" || path == root {
 			return nil
 		}
-		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return nil
 		}
 		b, err := TemplatesFS.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(target, b, 0o644)
+		return WriteRecord(dst, rel, b)
 	})
 }
 

@@ -15,8 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/minisign"
+	"github.com/irisbooks/iris/overlay/release"
 	"github.com/irisbooks/iris/overlays"
 )
 
@@ -51,8 +53,8 @@ type Catalog struct {
 // by language (en, ja), taken from the package's README head.
 //
 // Withdrawn marks a version iris no longer offers for new installs. Books
-// that keep it are untouched: a release never changes a result. It is in the
-// first schema so that every client honors it.
+// that keep it are untouched: withdrawing changes no result recorded with
+// it. It is in the first schema so that every client honors it.
 type CatalogEntry struct {
 	Pin              string              `json:"pin"`
 	Region           string              `json:"region,omitempty"`
@@ -179,13 +181,13 @@ func (e CatalogEntry) check() error {
 	if e.BundleBytes < 1 || e.BundleBytes > maxBundleBytes {
 		return fmt.Errorf("%s: bundle_bytes %d outside 1..%d", e.Pin, e.BundleBytes, maxBundleBytes)
 	}
-	for need, versions := range e.RequiresOverlays {
+	for need, versions := range bykey.All(e.RequiresOverlays) {
 		if !idRe.MatchString(need) || len(versions) == 0 {
 			return fmt.Errorf("%s: requires_overlays %q needs a package ID and versions", e.Pin, need)
 		}
 	}
 	for _, text := range []map[string]string{e.Title, e.Summary} {
-		for lang, s := range text {
+		for lang, s := range bykey.All(text) {
 			if !slices.Contains(catalogLangs, lang) || len(s) > maxCatalogText {
 				return fmt.Errorf("%s: title or summary %q is not a short en or ja text", e.Pin, lang)
 			}
@@ -194,8 +196,11 @@ func (e CatalogEntry) check() error {
 	return nil
 }
 
-// Entry returns the listed version pin.
+// Entry returns the listed version pin. A nil index lists nothing.
 func (c *Catalog) Entry(pin string) (CatalogEntry, bool) {
+	if c == nil {
+		return CatalogEntry{}, false
+	}
 	for _, e := range c.Packages {
 		if e.Pin == pin {
 			return e, true
@@ -204,19 +209,44 @@ func (c *Catalog) Entry(pin string) (CatalogEntry, bool) {
 	return CatalogEntry{}, false
 }
 
-// Latest is the newest version of package id that isn't withdrawn, or "".
-func (c *Catalog) Latest(id string) string {
-	best := ""
-	for _, e := range c.Packages {
-		pid, version := ParsePin(e.Pin)
-		if pid != id || e.Withdrawn {
-			continue
-		}
-		if _, bestVersion := ParsePin(best); best == "" || CompareVersions(version, bestVersion) > 0 {
-			best = e.Pin
+// Newest is the newest version of package id that f counts (release.Newest)
+// among the versions the index lists and those this iris carries, or "". A
+// nil index counts only carried versions.
+func (c *Catalog) Newest(id string, f release.Filter) string {
+	return release.Newest(id, c.versions(), f)
+}
+
+// PackageIDs are the packages the index lists or this iris carries, sorted.
+func (c *Catalog) PackageIDs() []string {
+	var ids []string
+	for _, v := range c.versions() {
+		if id, _ := ParsePin(v.Pin); !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
 	}
-	return best
+	slices.Sort(ids)
+	return ids
+}
+
+// versions are the index's entries and this iris's carried versions, one
+// per pin: a carried version keeps what the index says about it.
+func (c *Catalog) versions() []release.Version {
+	var out []release.Version
+	at := map[string]int{}
+	if c != nil {
+		for _, e := range c.Packages {
+			at[e.Pin] = len(out)
+			out = append(out, release.Version{Pin: e.Pin, RequiresBindings: e.RequiresBindings, Withdrawn: e.Withdrawn})
+		}
+	}
+	for _, pin := range EmbeddedPins() {
+		if i, listed := at[pin]; listed {
+			out[i].Carried = true
+		} else {
+			out = append(out, release.Version{Pin: pin, Carried: true})
+		}
+	}
+	return out
 }
 
 // Matches checks a fetched bundle against the index: same length, same sha256.

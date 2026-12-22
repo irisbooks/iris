@@ -1,12 +1,16 @@
 package pricestore
 
 import (
+	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/irisbooks/iris/internal/atomicfile"
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -42,28 +46,18 @@ func (s *Store) saveState(state SyncState) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(s.path, ".state-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), filepath.Join(s.path, "sync-state.json"))
+	return atomicfile.WriteMode(filepath.Join(s.path, "sync-state.json"), b, 0o600)
 }
 func (s *Store) State() (SyncState, error) {
-	var state SyncState
-	err := s.locked(func() error { var err error; state, err = s.readState(); return err })
-	return state, err
+	unlock, err := filelock.RLock(context.Background(), s.path+".lock")
+	if errors.Is(err, os.ErrNotExist) {
+		return s.readState()
+	}
+	if err != nil {
+		return SyncState{}, err
+	}
+	defer unlock()
+	return s.readState()
 }
 func (s *Store) Bind(endpoint, user string) error {
 	return s.locked(func() error {
@@ -110,7 +104,7 @@ func (s *Store) apply(rows []Observation, cursor string) (int, error) {
 			}
 			groups[path] = append(groups[path], o)
 		}
-		for path, rows := range groups {
+		for path, rows := range bykey.All(groups) {
 			log, err := readLog(path)
 			if err != nil {
 				return err

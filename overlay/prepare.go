@@ -11,8 +11,8 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/autocomplete"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
 	"github.com/irisbooks/iris/jsonx"
-	"github.com/irisbooks/iris/validate"
 )
 
 const PreparationLineLimit = 64
@@ -32,7 +32,7 @@ type PreparationTrace struct {
 
 type JournalPreparation struct {
 	Journal book.Journal
-	Edits   []book.JournalFieldEdit
+	Edits   []bookedit.JournalFieldEdit
 	Plan    []PreparationStep
 	Trace   []PreparationTrace
 }
@@ -217,7 +217,7 @@ func (o *Overlay) prepareJournal(in autocomplete.Input, checks *Validation) (Jou
 	budget := preparationBudget{parent: checks.budget}
 	for _, stage := range []string{"classify", "calculate"} {
 		snapshot := clonePreparationJournal(candidate)
-		var pending []book.JournalFieldEdit
+		var pending []bookedit.JournalFieldEdit
 		for _, step := range plan {
 			if step.Stage != stage {
 				continue
@@ -339,12 +339,12 @@ func (o *Overlay) prepareJournal(in autocomplete.Input, checks *Validation) (Jou
 				} else {
 					trace.Outcome = "proposed"
 					field := strings.TrimPrefix(step.Field, "line.")
-					sourceField := book.PreparationSourceField + "." + field
+					sourceField := bookedit.PreparationSourceField + "." + field
 					if _, present, err := preparationValue(act, "line."+sourceField); err != nil || present {
 						return out, fmt.Errorf("point %s refuses to replace recorded provenance for line %d field %s", step.Point, lineIndex, step.Field)
 					}
 					source := map[string]any{"point": step.Point, "interface_version": step.Version, "provider": step.Provider, "overlay": step.ProviderSource, "owner_overlay": step.OwnerSource, "bindings": BindingsVersion, "inputs": clonePreparationValue(inputs), "params": clonePreparationValue(params)}
-					pending = append(pending, book.JournalFieldEdit{Line: lineIndex, Field: field, Value: proposed}, book.JournalFieldEdit{Line: lineIndex, Field: sourceField, Value: source})
+					pending = append(pending, bookedit.JournalFieldEdit{Line: lineIndex, Field: field, Value: proposed}, bookedit.JournalFieldEdit{Line: lineIndex, Field: sourceField, Value: source})
 				}
 				if err := budget.addTrace(&out, trace); err != nil {
 					return out, err
@@ -364,14 +364,14 @@ func (o *Overlay) prepareJournal(in autocomplete.Input, checks *Validation) (Jou
 	if err != nil {
 		return out, err
 	}
-	if issues := validate.StructuralJournalIssues(candidate); len(issues) > 0 {
-		return out, fmt.Errorf("prepared journal: %s", issues[0].Message)
+	if issues := book.JournalIssues(candidate); len(issues) > 0 {
+		return out, fmt.Errorf("prepared journal: %w", issues[0])
 	}
 	if !in.Config.StrictAccountsEnabled() {
 		chart = nil
 	}
 	if issues := accounting.ValidateJournal(candidate, chart); len(issues) > 0 {
-		return out, fmt.Errorf("prepared journal: %s", issues[0].Error())
+		return out, fmt.Errorf("prepared journal: %w", issues[0])
 	}
 	for _, issue := range checks.ValidateJournal(candidate, in.Journal.FilePath) {
 		if issue.Severity == "error" {

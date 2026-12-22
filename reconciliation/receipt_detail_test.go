@@ -13,6 +13,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"gopkg.in/yaml.v3"
 )
 
@@ -45,7 +46,7 @@ func loadReceiptBook(t *testing.T, name string) receiptBook {
 	report, err := book.ValidateBook(root, book.WithJournalValidator(func(j book.Journal, rel string) []book.Issue {
 		var issues []book.Issue
 		for _, issue := range accounting.ValidateJournal(j, chart) {
-			issues = append(issues, issue.ToIssue("error", rel))
+			issues = append(issues, issue.In(rel))
 		}
 		return issues
 	}))
@@ -255,7 +256,7 @@ func TestReceiptParseNotesBindExactSourceAndPhysicalCSVRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fm, body, err := book.SplitFrontmatter(book.Canonicalize(raw))
+			fm, body, err := booktext.SplitFrontmatter(booktext.Canonicalize(raw))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -387,7 +388,7 @@ func TestReceiptControlsCatchDuplicateTransferAndBackfillErrors(t *testing.T) {
 					t.Fatal("control must retain native double entry", issues)
 				}
 			}
-			results, err := accounting.CheckBalanceAssertions(data.config, data.chart, data.entries, data.assertions, data.evidence)
+			results, err := CheckBalanceAssertions(data.config, data.chart, data.entries, data.assertions, data.evidence)
 			if err != nil {
 				t.Fatal(err)
 			}

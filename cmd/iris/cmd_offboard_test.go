@@ -12,7 +12,7 @@ import (
 func TestOffboard_RemovesOnboardArtifacts(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
-	if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 		t.Fatalf("onboard exit = %d", code)
 	}
 	for _, rel := range []string{".cursor/mcp.json", ".vscode/mcp.json"} {
@@ -33,7 +33,7 @@ func TestOffboard_RemovesOnboardArtifacts(t *testing.T) {
 		t.Fatalf("skill missing after onboard: %v", err)
 	}
 
-	if code := silence(t, func() int { return cmdOffboard([]string{"--book-path", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOffboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 		t.Fatalf("offboard exit = %d", code)
 	}
 
@@ -59,7 +59,7 @@ func TestOffboard_PreservesForeignConfigContent(t *testing.T) {
 	if err := os.WriteFile(geminiPath, []byte(`{"theme":"dark","mcpServers":{"other":{"command":"x"},"irisbooks":{"command":"/old/iris"}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code := silence(t, func() int { return cmdOffboard([]string{"--book-path", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOffboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 		t.Fatalf("offboard exit = %d", code)
 	}
 	data, err := os.ReadFile(geminiPath)
@@ -82,15 +82,15 @@ func TestOffboard_Idempotent(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
 	registerEarlierMCP(t, bookPath)
-	if code := silence(t, func() int { return cmdOnboard([]string{"--book-path", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOnboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 		t.Fatalf("onboard exit = %d", code)
 	}
 	for i := 0; i < 2; i++ {
-		if code := silence(t, func() int { return cmdOffboard([]string{"--book-path", bookPath}) }); code != 0 {
+		if code := silence(t, func(e *env) int { return cmdOffboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 			t.Fatalf("offboard run %d exit = %d", i, code)
 		}
 	}
-	out := captureStdout(t, func() int { return cmdOffboard([]string{"--book-path", bookPath}) })
+	out := captureStdout(t, func(e *env) int { return cmdOffboard(e, []string{"--book-path", bookPath}) })
 	if !strings.Contains(out, "Nothing to offboard") {
 		t.Errorf("third offboard should find nothing; output:\n%s", out)
 	}
@@ -100,7 +100,7 @@ func TestOffboard_DryRunRemovesNothing(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
 	registerEarlierMCP(t, bookPath)
-	out := captureStdout(t, func() int { return cmdOffboard([]string{"--book-path", bookPath, "--dry-run"}) })
+	out := captureStdout(t, func(e *env) int { return cmdOffboard(e, []string{"--book-path", bookPath, "--dry-run"}) })
 	if !strings.Contains(out, "would remove MCP server") {
 		t.Errorf("dry run reported no pending removals:\n%s", out)
 	}
@@ -131,7 +131,7 @@ func TestOffboard_CodexStub(t *testing.T) {
 	isolateOnboardEnv(t)
 	bookPath := reportTestBook(t)
 	logPath := offboardCodexStub(t)
-	if code := silence(t, func() int { return cmdOffboard([]string{"--book-path", bookPath}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdOffboard(e, []string{"--book-path", bookPath}) }); code != 0 {
 		t.Fatalf("offboard exit = %d", code)
 	}
 	data, err := os.ReadFile(logPath)

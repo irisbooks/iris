@@ -4,14 +4,14 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Posting is setting `status: posted` in a journal file. People do it from
@@ -87,7 +87,7 @@ func promoteJournal(bookRoot, rel, reviewed string, parse journalVariants, close
 	if refusal := chartRefusal(bookRoot, variants, strict); refusal != nil {
 		return false, &promoteFailure{kind: promoteRefused, message: refusal.Localize(lang), err: refusal}
 	}
-	if err := writePostedJournal(abs, rel, source); err != nil {
+	if err := writePostedJournal(bookRoot, rel, source); err != nil {
 		return false, &promoteFailure{kind: promoteUnwritten, message: fmt.Sprintf("write: %v", err), err: err}
 	}
 	return true, nil
@@ -124,11 +124,11 @@ func unlistedAccountRefusal(j book.Journal, chart *accounting.Chart, strict bool
 		if len(refusals) == 0 {
 			return nil
 		}
-		return &book.PromoteError{Field: refusals[0].Field, Code: refusals[0].Code, Args: refusals[0].Args}
+		return &book.PromoteError{Field: refusals[0].Field, Code: refusals[0].MsgCode, Args: refusals[0].Args}
 	}
 	for i, line := range j.Lines {
 		if line.Account != "" && chart.Lookup(line.Account) == nil {
-			return &book.PromoteError{Field: fmt.Sprintf("lines[%d].account", i), Code: book.MsgAccountNotInChart, Args: map[string]any{"path": fmt.Sprintf("%q", line.Account)}}
+			return &book.PromoteError{Field: fmt.Sprintf("lines[%d].account", i), Code: bookmsg.AccountNotInChart, Args: map[string]any{"path": fmt.Sprintf("%q", line.Account)}}
 		}
 	}
 	return nil
@@ -138,8 +138,8 @@ var errPostSourceChanged = errors.New("source changed while posting; retry with 
 
 // Posting changes lifecycle only. Keep the source document rather than
 // serializing its typed projection, which drops unknown fields and comments.
-func writePostedJournal(path, rel string, source []byte) error {
-	doc, err := book.ParseDocument(rel, source)
+func writePostedJournal(bookRoot, rel string, source []byte) error {
+	doc, err := booktext.ParseDocument(rel, source)
 	if err != nil {
 		return err
 	}
@@ -147,18 +147,15 @@ func writePostedJournal(path, rel string, source []byte) error {
 	if err != nil {
 		return err
 	}
-	content, err := updated.Serialize()
-	if err != nil {
-		return err
-	}
-	current, err := os.ReadFile(path)
+	content := updated.Bytes()
+	current, err := os.ReadFile(filepath.Join(bookRoot, filepath.FromSlash(rel)))
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(current, source) {
 		return errPostSourceChanged
 	}
-	return book.WriteTextFile(path, content)
+	return book.WriteTextFile(bookRoot, rel, content)
 }
 
 // listDraftJournals walks journals/ and returns the book-relative
@@ -166,40 +163,20 @@ func writePostedJournal(path, rel string, source []byte) error {
 // Files that fail to parse are returned separately, to be reported rather
 // than skipped silently. Behind the `iris status` drafts line.
 func listDraftJournals(bookRoot string, scale int, units book.Units) (drafts, unparseable []string, err error) {
-	layout := book.NewLayout(bookRoot)
-	walkErr := filepath.WalkDir(layout.Journals(), func(path string, d fs.DirEntry, werr error) error {
-		if werr != nil {
-			if errors.Is(werr, fs.ErrNotExist) {
-				return nil
-			}
-			return werr
+	snapshot, err := book.ReadSnapshot(bookRoot, book.DirJournals)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, record := range snapshot.Records(book.DirJournals) {
+		j, err := book.Journal{}, record.Err
+		if err == nil {
+			j, err = book.ParseJournalBytes(record.Path, record.Raw, scale, units)
 		}
-		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && path != layout.Journals() {
-				return fs.SkipDir
-			}
-			return nil
+		if err != nil {
+			unparseable = append(unparseable, record.Path)
+		} else if j.Status == book.StatusDraft {
+			drafts = append(drafts, record.Path)
 		}
-		if !strings.HasSuffix(d.Name(), ".md") {
-			return nil
-		}
-		rel, rerr := filepath.Rel(bookRoot, path)
-		if rerr != nil {
-			return rerr
-		}
-		rel = filepath.ToSlash(rel)
-		j, perr := book.ParseJournalFile(path, scale, units)
-		if perr != nil {
-			unparseable = append(unparseable, rel)
-			return nil
-		}
-		if j.Status == book.StatusDraft {
-			drafts = append(drafts, rel)
-		}
-		return nil
-	})
-	if walkErr != nil {
-		return nil, nil, walkErr
 	}
 	sort.Strings(drafts)
 	sort.Strings(unparseable)

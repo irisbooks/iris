@@ -10,7 +10,8 @@ import (
 	"strings"
 
 	"cel.dev/cel-go/cel"
-	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/internal/bykey"
 	"gopkg.in/yaml.v3"
 )
 
@@ -95,7 +96,7 @@ func loadPoints(fsys fs.FS, dir string, o *Overlay) error {
 		if p.When == "" {
 			p.When = "true"
 		}
-		p.when, err = compilePointBool(env, p.When, o.functionExprs)
+		p.when, err = o.compiler("published").pointBoolean(env, p.When)
 		if err != nil {
 			return fmt.Errorf("point %s when: %w", p.ID, err)
 		}
@@ -106,38 +107,7 @@ func loadPoints(fsys fs.FS, dir string, o *Overlay) error {
 }
 
 func preparationSourceRef(ref string) bool {
-	return ref == "line."+book.PreparationSourceField || strings.HasPrefix(ref, "line."+book.PreparationSourceField+".")
-}
-
-// Scalar field hooks need no list traversal. Bound the reachable helper tree
-// too, so a private helper cannot hide an unbounded nested comprehension from
-// the preparation budget. Unrelated recipe helpers keep their existing API.
-func compilePoint(env *cel.Env, expr string, helpers map[string][]functionSpec) (*cel.Ast, cel.Program, error) {
-	ast, _, err := compile(env, expr)
-	if err != nil {
-		return nil, nil, err
-	}
-	env, err = env.Extend(eagerResultFunction())
-	if err != nil {
-		return nil, nil, err
-	}
-	ast, err = expandPointHelpers(env, ast, helpers)
-	if err != nil {
-		return nil, nil, err
-	}
-	prg, err := env.Program(ast, cel.CostTracking(expressionAllocationCost{}), cel.CostLimit(preparationCostLimit))
-	return ast, prg, err
-}
-
-func compilePointBool(env *cel.Env, expr string, helpers map[string][]functionSpec) (cel.Program, error) {
-	ast, prg, err := compilePoint(env, expr, helpers)
-	if err != nil {
-		return nil, err
-	}
-	if ast.OutputType() != cel.BoolType && ast.OutputType() != cel.DynType {
-		return nil, fmt.Errorf("must be bool, got %s", ast.OutputType())
-	}
-	return prg, nil
+	return ref == "line."+bookedit.PreparationSourceField || strings.HasPrefix(ref, "line."+bookedit.PreparationSourceField+".")
 }
 
 type PreparationInput struct {
@@ -230,7 +200,7 @@ func (o *Overlay) PreparationPlan() ([]PreparationStep, error) {
 		if !ok || f.Owner != p.Owner || preparationCoreFields[root] != "" || f.Type != "string" && f.Type != "int" && f.Type != "bool" {
 			return nil, fmt.Errorf("point %s must export its own scalar concern-field schema: %s", id, p.Field)
 		}
-		for field, writer := range writers {
+		for field, writer := range bykey.All(writers) {
 			if field == p.Field || strings.HasPrefix(field, p.Field+".") || strings.HasPrefix(p.Field, field+".") {
 				return nil, fmt.Errorf("preparation output conflict: %s and %s", writer, id)
 			}

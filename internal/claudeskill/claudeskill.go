@@ -6,9 +6,9 @@
 // the binary is what gets executed, the skill is what tells Claude
 // it should be executed in the first place.
 //
-// See features/CLI Distribution.md (Wave 10 Slice 2) for the user
-// story this serves. Detect-Claude-Code-presence semantics live here
-// rather than at the call site so the desktop UI stays a thin viewer.
+// `iris onboard` installs it; `iris offboard` and `iris uninstall` remove
+// it. Whether Claude Code is on this computer is decided here too, so they
+// all agree.
 package claudeskill
 
 import (
@@ -21,12 +21,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
 // SkillTemplate is the markdown body written to ~/.claude/skills/iris/SKILL.md.
-// Edits to skill.md are picked up at next desktop build — the file is
-// embedded, not read at runtime, so the user's installed copy stays in
-// lockstep with whichever desktop release they're on.
+// It is embedded, not read at run time, so an installed copy matches the
+// iris that wrote it.
 //
 //go:embed skill.md
 var SkillTemplate []byte
@@ -41,8 +42,8 @@ type Status struct {
 	Installed bool `json:"installed"`
 	// ContentMatch is true iff the file at SkillPath byte-for-byte
 	// matches the embedded template. False when the user has edited
-	// the file by hand or when the desktop has been updated since the
-	// last Install.
+	// the file by hand or iris has been updated since the last
+	// Install.
 	ContentMatch bool `json:"contentMatch"`
 	// ClaudeCodeFound is a best-effort signal that Claude Code is
 	// installed on this host. We accept either a `claude` executable
@@ -130,7 +131,7 @@ func Install() (Status, error) {
 		return Status{}, fmt.Errorf("compare existing skill: %w", err)
 	}
 	if !already {
-		if err := writeAtomic(p, SkillTemplate, 0o644); err != nil {
+		if err := atomicfile.WriteMode(p, SkillTemplate, 0o644); err != nil {
 			return Status{}, fmt.Errorf("write skill: %w", err)
 		}
 	}
@@ -191,31 +192,4 @@ func sameContents(path string, want []byte) (bool, error) {
 	wantSum := sha256.Sum256(want)
 	curSum := sha256.Sum256(cur)
 	return hex.EncodeToString(curSum[:]) == hex.EncodeToString(wantSum[:]), nil
-}
-
-// writeAtomic writes data to path via a same-directory temp + rename.
-// Crash mid-write leaves the previous SKILL.md intact rather than
-// truncating it.
-func writeAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".SKILL-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() {
-		_ = os.Remove(tmpName)
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
 }

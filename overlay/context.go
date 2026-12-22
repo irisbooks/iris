@@ -7,6 +7,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/validate"
 )
@@ -134,7 +135,7 @@ func BuildContext(in ContextInput) Context {
 	out := Context{Book: in.Config.BookID, FiscalYear: in.Config.FiscalYear, Views: in.Views, Bindings: BindingsVersion, Requested: pins,
 		Available: in.Available, Enabled: []PackageContext{}, CommonCompletions: []string{}, Capabilities: []string{"read-reference", "core-validation"}, Tasks: []TaskIndexEntry{}, Diagnostics: []ContextDiagnostic{}, Revisions: in.Revisions, ReferenceData: true}
 	for _, issue := range in.Issues {
-		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.Code), Message: issue.Message})
+		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.MsgCode), Message: issue.Message})
 	}
 	if in.Overlay == nil {
 		if in.Task != "" {
@@ -217,7 +218,7 @@ func BuildContext(in ContextInput) Context {
 					}
 					f.Applicable = &applies
 					if issue := field.validateWithBudget(act, file, checks.budget); issue != nil && checks.Err() == nil {
-						out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.Code), Message: issue.Message, Field: ref, References: taskReferences(task)})
+						out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.MsgCode), Message: issue.Message, Field: ref, References: taskReferences(task)})
 					}
 				}
 			}
@@ -314,24 +315,24 @@ func BuildContext(in ContextInput) Context {
 		}
 		if task.Target == TargetAsset && in.Asset != nil {
 			for _, issue := range validate.StructuralAssetIssues(*in.Asset, in.Config.Scale) {
-				out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: issue.Code, Message: issue.Message, Field: issue.Field, References: taskReferences(task)})
+				out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: string(issue.MsgCode), Message: issue.Message, Field: issue.Field, References: taskReferences(task)})
 			}
 			for _, issue := range checks.ValidateAsset(*in.Asset) {
 				for _, rule := range task.Rules {
-					if string(issue.Code) == rule {
-						out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.Code), Message: issue.Message, References: taskReferences(task)})
+					if string(issue.MsgCode) == rule {
+						out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.MsgCode), Message: issue.Message, References: taskReferences(task)})
 					}
 				}
 			}
 		}
 		if task.Target == TargetJournal && in.Journal != nil {
-			for _, issue := range validate.StructuralJournalIssues(*in.Journal) {
-				out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: issue.Code, Message: issue.Message, Field: issue.Field, References: taskReferences(task)})
+			for _, issue := range book.JournalIssues(*in.Journal) {
+				out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: string(issue.MsgCode), Message: issue.Message, Field: issue.Field, References: taskReferences(task)})
 			}
 			for _, issue := range checks.ValidateJournal(*in.Journal, in.Journal.FilePath) {
 				for _, rule := range task.Rules {
-					if string(issue.Code) == rule {
-						out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.Code), Message: issue.Message, References: taskReferences(task)})
+					if string(issue.MsgCode) == rule {
+						out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: issue.Severity, Code: string(issue.MsgCode), Message: issue.Message, References: taskReferences(task)})
 					}
 				}
 			}
@@ -342,7 +343,7 @@ func BuildContext(in ContextInput) Context {
 		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "warning", Code: "task.unavailable", Message: fmt.Sprintf("Task %s is not supplied by the enabled exact packages", in.Task)})
 	}
 	if checks.Err() != nil {
-		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: string(book.MsgOverlayChecksIncomplete), Message: checks.Err().Error()})
+		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: string(bookmsg.OverlayChecksIncomplete), Message: checks.Err().Error()})
 		out.Capabilities = []string{"read-reference", "core-validation"}
 	}
 	return out

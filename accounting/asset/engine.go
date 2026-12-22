@@ -61,9 +61,7 @@ type Entry struct {
 
 // Method is the depreciation algorithm bound to an AssetMethod string.
 // Implementations are stateless — Schedule recomputes from the asset
-// each call. Slice 3 will introduce Rules injection for JP rounding
-// without changing this interface (locale-aware methods will wrap the
-// universal ones).
+// each call.
 type Method interface {
 	Name() book.AssetMethod
 	Schedule(a book.Asset) Schedule
@@ -71,10 +69,9 @@ type Method interface {
 
 // ResolveMethod returns the Method implementation for an asset's
 // declared method. Unknown methods are caller error (the structural
-// validator already rejected them at write time). Region overlays
-// (slice 3+) extend this set by registering their method names — JP
-// 一括償却資産 etc. land as separate strings, not baked into the
-// universal engine.
+// validator already rejected them at write time). A region's own methods
+// aren't here: an overlay recipe computes their schedule, and the asset
+// records it.
 func ResolveMethod(name book.AssetMethod) (Method, error) {
 	switch name {
 	case book.AssetMethodStraightLine:

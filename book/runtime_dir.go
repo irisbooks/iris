@@ -16,7 +16,7 @@ const runtimeGitignore = "# Per-computer iris state. Never commit it.\n*\n"
 // EnsureRuntimeDir creates the book's per-machine runtime directory
 // (.iris/) when it is missing and makes sure it carries the .gitignore that
 // keeps it out of git. Every writer under .iris/ calls this (or holds
-// LockSync, which does) before writing, so a .iris/ that lacks the ignore
+// booksync.Lock, which does) before writing, so a .iris/ that lacks the ignore
 // file gains it on the next write. An existing .gitignore there is left as
 // it is.
 func EnsureRuntimeDir(root string) error {
@@ -25,17 +25,17 @@ func EnsureRuntimeDir(root string) error {
 		return err
 	}
 	defer dir.Close()
-	runtime, err := openRuntimeDir(dir)
+	runtime, err := OpenRuntimeDir(dir)
 	if err != nil {
 		return err
 	}
 	return runtime.Close()
 }
 
-// openRuntimeDir pins .iris/ inside the book, creating it (0700) when
+// OpenRuntimeDir pins .iris/ inside the book, creating it (0700) when
 // missing. A symbolic link or a file under that name is refused, so no
 // writer can be redirected outside the book.
-func openRuntimeDir(book *os.Root) (*os.Root, error) {
+func OpenRuntimeDir(book *os.Root) (*os.Root, error) {
 	info, err := book.Lstat(DirIris)
 	if errors.Is(err, fs.ErrNotExist) {
 		if err := book.Mkdir(DirIris, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {

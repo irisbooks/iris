@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/internal/pricestore"
 	"github.com/irisbooks/iris/internal/userconfig"
 )
@@ -87,40 +88,27 @@ func effectiveSettings(parent string) (folderSettings, error) {
 // setFolderSetting edits one key, keeping the file's other keys and comments.
 func setFolderSetting(parent, key, value string) error {
 	path := folderSettingsPath(parent)
-	var doc yaml.Node
 	raw, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if len(raw) > 0 {
-		if err := yaml.Unmarshal(raw, &doc); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
+	var held yaml.Node
+	if err := yaml.Unmarshal(raw, &held); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	if doc.Kind == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
+	if held.Kind == 0 { // absent, or no settings in it
+		raw = []byte("{}")
 	}
-	root := doc.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return fmt.Errorf("%s: settings must be a mapping", path)
-	}
-	found := false
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == key {
-			root.Content[i+1].Value, root.Content[i+1].Tag, found = value, "!!str", true
-		}
-	}
-	if !found {
-		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value})
-	}
-	out, err := yaml.Marshal(&doc)
+	doc, err := booktext.ParseDocument(path, raw)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	next, err := doc.SetScalars(booktext.Scalar{Key: key, Text: booktext.QuoteText(value)})
+	if err != nil {
 		return err
 	}
-	return book.WriteFileAtomic(path, out)
+	// The folder may be shared, so no link in it is followed, as in a book.
+	return book.WriteRecord(parent, pricestore.FolderDir+"/"+folderSettingsFile, next.Bytes())
 }
 
 // priceScope is who a price command answers for: a parent folder, or the user.

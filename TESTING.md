@@ -3,7 +3,8 @@
 **English** | [日本語](TESTING.ja.md)
 
 What must hold in iris, and what checks it. `go test ./...` runs all of it, and
-CI runs it on every pull request.
+CI runs it on every pull request, and the book format, validation and the CLI
+(`book`, `validate`, `cmd/iris`, goldens included) on Windows too.
 
 ## The golden contract
 
@@ -25,10 +26,19 @@ their AI assistants read. So:
   with `cmpenv` (`$WORK` stands for the test's folder); edit it by hand.
 - `journal complete --apply --revision` names the revision its preview printed.
   When a preview changes, copy its new `revision` into the apply line.
+- Every command has a golden: `TestEveryCommandHasAGolden` fails on one that no
+  golden runs. A parent that only routes to its subcommands has nothing of its
+  own to pin.
 - Goldens run only commands both editions have, and every command names its
-  dates, so nothing depends on the day the test runs.
+  dates, so nothing depends on the day the test runs. Where a command records
+  the moment it runs, `env IRIS_NOW=…` fixes it.
+- A golden never reaches the internet or the developer's own files: the
+  addresses iris downloads from point at a closed local port, and the per-user
+  files are in the test's folder. A command that needs the network is pinned on
+  what it does without it.
 - Pin output that programs and assistants rely on: JSON, CSV, written files, exit
-  codes. Text written for people changes freely and stays out.
+  codes. Text written for people changes freely and stays out; for those
+  commands a golden pins the exit code and which files appear.
 
 ## Package goldens
 
@@ -87,17 +97,24 @@ What must hold for every book. Tests cite the ID.
 | I1 | Every posted journal balances per currency; the trial balance's debit total equals its credit total | Properties (`FuzzStatementsReconcile`), goldens |
 | I2 | Assets = liabilities + equity + current-year net income | Properties (`FuzzStatementsReconcile`), goldens |
 | I3 | Monthly P&L sums to the annual P&L; each account's ledger sums to its trial-balance row | Properties (`FuzzStatementsReconcile`) |
-| I4 | Reading the journal files in another order changes no report; renaming them changes no figure | Properties (`FuzzReadOrder`) |
+| I4 | Reading the journal files in another order changes no report; renaming them changes no figure, except where a rename reorders a day's inventory movements, which are calculated in file-name order | Properties (`FuzzReadOrder`; for the inventory calculations (ledger, holdings, analytics, autocomplete), renames that keep each day's order) |
 | I5 | Splitting a journal into two balanced journals, or adding a journal and its reversal, leaves every balance unchanged | Properties (`FuzzSplitAndReverse`) |
 | I6 | Drafts never change a posted-only report | Properties (`FuzzDraftsIgnored`), goldens |
-| I7 | Read → write → read gives the same record, for every file iris writes: journals, assets, `book.yaml`, filings and the prior-year file; writing is idempotent and canonical; every amount reads back as itself | Properties (`FuzzJournalRoundTrip`, `FuzzAssetRoundTrip`, `FuzzConfigRoundTrip`, `FuzzFilingRoundTrip`, `FuzzPriorYearRoundTrip`, `FuzzAmountRoundTrip`, `FuzzAmountText`), fuzz targets (`FuzzReadJournal`, `FuzzReadBookFiles`) |
-| I8 | The year-end opening entry balances; the next book's opening balance sheet equals this book's closing one; income and expense start at zero | Properties (`FuzzYearEndCarriesForward`), goldens |
+| I7 | Read → write → read gives the same record, for every file iris writes, from a record or by editing what it read (approving a journal, a hand-written `book.yaml`): journals, assets, `book.yaml`, filings and the prior-year file; writing is idempotent and canonical; every amount reads back as itself | Properties (`FuzzJournalRoundTrip`, `FuzzAssetRoundTrip`, `FuzzConfigRoundTrip`, `FuzzFilingRoundTrip`, `FuzzPriorYearRoundTrip`, `FuzzAmountRoundTrip`, `FuzzAmountText`, `FuzzConfigIdentityEdits`, `FuzzDocumentWrites`), fuzz targets (`FuzzReadJournal`, `FuzzReadBookFiles`) |
+| I8 | The year-end opening entry balances and passes validate, and a close that can't carry a holding's units with their cost is refused; the next book's opening balance sheet equals this book's closing one; income and expense start at zero | Properties (`FuzzYearEndCarriesForward`), goldens |
 | I9 | Inventory and lots conserve quantity and cost basis: what a sale doesn't take stays held, to the minor unit, and replaying a book's holdings keeps every entry balanced. Only a basis rounded to a unit cost moves, and only within that rounding | Properties (`FuzzReplayConserves`, `FuzzReplayBasisConserves`, `FuzzMulDiv`, `FuzzInventoryComparisonConserves`) |
-| I10 | No bytes make a book file reader panic: journals, documents, `book.yaml` and the other config files, assets, filings, amounts | Fuzz targets (`FuzzReadJournal`, `FuzzReadBookFiles`, `FuzzAmountText`) |
+| I10 | No bytes make a book file reader panic: journals, documents, `book.yaml` and the other config files, assets, filings, amounts. No reader reads a value other than the one written: an amount written as a list or a mapping, or a fraction in a whole-number field, is refused | Fuzz targets (`FuzzReadJournal`, `FuzzReadBookFiles`, `FuzzAmountText`), properties (`FuzzAmountShape`, `FuzzWholeNumbers`) |
 | I11 | The oss and online editions give the same output for the same book | The goldens, which the maintainers run in both editions |
-| I12 | A package release never changes a result an earlier release produced | Package goldens |
+| I12 | A package version gives the results it was released with on every later iris | Package goldens (`overlay.TestGolden` runs each carried version's own cases on this engine) |
 | I13 | The cash-flow statement's sections sum to the change in cash over the period | Properties (`FuzzStatementsReconcile`) |
 
 "Goldens" in the table means the goldens pin figures on particular books where
 the invariant shows. "Properties" means a fuzz target checks it on every
 generated book.
+
+I12 is about iris, not about packages: no change here may change what a
+released version computes. That a later release of a package keeps the
+results an earlier one produced, unless its `fixes` declare the correction,
+is the overlays repository's release rule, which its CI holds each release
+to (`check-continuity.py`). This repository relies on that rule
+(`overlay.Supports`, carried openings) and doesn't check it.

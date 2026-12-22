@@ -143,7 +143,7 @@ func TestStatementLines(t *testing.T) {
 		a.Section = ""
 		plain[i] = a
 	}
-	if got := ProfitAndLoss(journals, plain, book.Date{}.Time, book.Date{}.Time); got.Lines != nil {
+	if got := ProfitAndLoss(journals, plain, book.Date{}.Time, book.NewDate(2026, 12, 31).Time); got.Lines != nil {
 		t.Errorf("unsectioned chart has lines: %+v", got.Lines)
 	}
 	if got := BalanceSheet(journals, plain, book.NewDate(2026, 12, 31).Time); got.Lines != nil {

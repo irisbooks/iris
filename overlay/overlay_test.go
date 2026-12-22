@@ -6,6 +6,7 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestEmbeddedFunction(t *testing.T) {
@@ -114,7 +115,7 @@ func TestRuleRuntimeErrorBecomesWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := ov.ValidateAsset(book.Config{}, book.Asset{Name: "abc", FilePath: "assets/x.md"})
-	if len(got) != 1 || got[0].Severity != "warning" || got[0].Code != book.MsgOverlayRuleError {
+	if len(got) != 1 || got[0].Severity != "warning" || got[0].MsgCode != bookmsg.OverlayRuleError {
 		t.Fatalf("got %+v", got)
 	}
 	if !strings.Contains(got[0].Message, "rule a") || got[0].FilePath != "assets/x.md" {
@@ -180,7 +181,7 @@ func TestDeclaredFunctionBindingFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, err = declareFunctions(env, []functionSpec{{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}})
+	env, err = declareFunctions(env, []functionSpec{{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}}, exprCompiler{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestDeclaredFunctionBindingFailsClosed(t *testing.T) {
 	if _, _, err := prg.Eval(map[string]any{}); err == nil || !strings.Contains(err.Error(), "not inlined") {
 		t.Fatal("unexpanded call evaluated", err)
 	}
-	_, inlined, err := compileWithHelpers(env, "f(1)", map[string][]functionSpec{"f": {{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}}})
+	_, inlined, err := exprCompiler{helpers: map[string][]functionSpec{"f": {{Name: "f", Params: []paramSpec{{Name: "n", Type: "int"}}, Returns: "int", Expr: "n + 1"}}}}.program(env, "f(1)")
 	if err != nil {
 		t.Fatal(err)
 	}

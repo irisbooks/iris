@@ -10,6 +10,8 @@ import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -36,24 +38,24 @@ func replayPreparedFields(src Source, j book.Journal, rel string, parent *execut
 	budget := preparationBudget{parent: parent}
 	entries, sourceBytes := 0, 0
 	loaded := map[string]*Overlay{}
-	issue := func(code book.MsgCode, severity, field string, err error) {
+	issue := func(code bookmsg.Code, severity, field string, err error) {
 		issues = append(issues, book.NewIssue(severity, rel, code, map[string]any{"field": field, "err": err.Error()}))
 	}
 	for index, line := range j.Lines {
-		raw, present := line.Extra[book.PreparationSourceField]
+		raw, present := line.Extra[bookedit.PreparationSourceField]
 		if !present {
 			continue
 		}
 		label := fmt.Sprintf("line %d", index)
 		root, ok := raw.(map[string]any)
 		if !ok || len(root) == 0 {
-			issue(book.MsgPreparationReplayInvalid, "error", label, fmt.Errorf("preparation_source must be a nonempty mapping"))
+			issue(bookmsg.PreparationReplayInvalid, "error", label, fmt.Errorf("preparation_source must be a nonempty mapping"))
 			continue
 		}
 		encoded, err := book.EncodeExtraJSON(root)
 		sourceBytes += len(encoded)
 		if err != nil || sourceBytes > 64<<10 {
-			issue(book.MsgPreparationReplayInvalid, "error", label, fmt.Errorf("recorded preparation sources exceed bounded JSON/64 KiB contract"))
+			issue(bookmsg.PreparationReplayInvalid, "error", label, fmt.Errorf("recorded preparation sources exceed bounded JSON/64 KiB contract"))
 			return issues
 		}
 		var visit func(map[string]any, string) error
@@ -73,13 +75,13 @@ func replayPreparedFields(src Source, j book.Journal, rel string, parent *execut
 				}
 				var saved preparationSource
 				if err := jsonv2.Unmarshal(data, &saved, jsonv2.RejectUnknownMembers(true), jsonx.ExactNumbers); err != nil {
-					issue(book.MsgPreparationReplayInvalid, "error", label, err)
+					issue(bookmsg.PreparationReplayInvalid, "error", label, err)
 					return nil
 				}
 				if err := saved.replay(src, loaded, j, index, field, &budget); err != nil {
-					code, severity := book.MsgPreparationReplayInvalid, "error"
+					code, severity := bookmsg.PreparationReplayInvalid, "error"
 					if _, unavailable := err.(preparationUnavailable); unavailable {
-						code, severity = book.MsgPreparationReplayUnavailable, "warning"
+						code, severity = bookmsg.PreparationReplayUnavailable, "warning"
 					}
 					issue(code, severity, label, err)
 				}
@@ -106,7 +108,7 @@ func replayPreparedFields(src Source, j book.Journal, rel string, parent *execut
 			return nil
 		}
 		if err := visit(root, ""); err != nil {
-			issue(book.MsgPreparationReplayInvalid, "error", label, err)
+			issue(bookmsg.PreparationReplayInvalid, "error", label, err)
 			return issues
 		}
 	}

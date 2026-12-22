@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"sort"
 	"strings"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // SeedFile is one starter file for a newly created book. Content is
@@ -39,7 +41,7 @@ func SeedFiles(cfg Config, chartVariant string) ([]SeedFile, error) {
 	}
 	return []SeedFile{
 		{Path: FileBook, Content: y},
-		{Path: FileChart, Content: Canonicalize(chart)},
+		{Path: FileChart, Content: booktext.Canonicalize(chart)},
 		{Path: FileAgents, Content: agents},
 	}, nil
 }

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestValidateBookConfig_Valid(t *testing.T) {
@@ -180,8 +182,7 @@ accounts:
 // Unknown config/* files now pass through as opaque bytes — the user
 // may be using config/ for their own automation. Only near-typos of the
 // canonical names (book.yaml, chart-of-accounts.yaml, rules.yaml) emit a
-// UNKNOWN_CONFIG_TYPO warning. See
-// architecture/2026-05-06-conventions-over-validators.md.
+// UNKNOWN_CONFIG_TYPO warning.
 func TestValidateConfig_UnknownFile_AcceptsAsOpaque(t *testing.T) {
 	pp, err := ValidatePath("config/randomthing.yaml", []byte("x: 1"), "", 0)
 	if err != nil {
@@ -203,7 +204,7 @@ func TestValidateConfig_NearTypo_EmitsWarning(t *testing.T) {
 	if pp.Kind != KindOpaque {
 		t.Fatalf("kind = %q, want opaque", pp.Kind)
 	}
-	if len(pp.Warnings) != 1 || pp.Warnings[0].Code != "UNKNOWN_CONFIG_TYPO" {
+	if len(pp.Warnings) != 1 || pp.Warnings[0].Class != "UNKNOWN_CONFIG_TYPO" {
 		t.Fatalf("expected one UNKNOWN_CONFIG_TYPO warning, got %+v", pp.Warnings)
 	}
 	if !strings.Contains(pp.Warnings[0].Message, "config/chart-of-accounts.yaml") {
@@ -284,5 +285,23 @@ accounts:
 		if _, err := validateChart("config/chart-of-accounts.yaml", []byte("schema_version: 1\naccounts:\n"+body)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// B12: the write boundary refuses a currency scale out of range on the
+// field, in the reader's language, as reading the book does.
+func TestValidateBookConfig_ScaleRange(t *testing.T) {
+	body := []byte("schema_version: 1\nname: BTC book\nregion: US\ncurrency: USD\nfiscal_start_month: 1\n")
+	if _, err := ValidatePath("config/book.yaml", append(body, []byte("scale: 8\n")...), "", 0); err != nil {
+		t.Fatalf("scale 8 refused: %v", err)
+	}
+	_, err := ValidatePath("config/book.yaml", append(body, []byte("scale: 9\n")...), "", 0)
+	var failure *Error
+	if !errors.As(err, &failure) || len(failure.Issues) != 1 {
+		t.Fatalf("scale 9: %v", err)
+	}
+	issue := failure.Issues[0]
+	if issue.Field != "scale" || issue.MsgCode != bookmsg.ConfigScaleRange || issue.Localize("ja") != "0〜8 で指定してください" {
+		t.Fatalf("scale 9: %+v (%q)", issue, issue.Localize("ja"))
 	}
 }

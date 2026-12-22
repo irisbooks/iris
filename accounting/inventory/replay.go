@@ -3,10 +3,10 @@ package inventory
 
 import (
 	"fmt"
-	"math"
-	"math/big"
 	"sort"
 	"time"
+
+	"github.com/irisbooks/iris/money"
 )
 
 type Method string
@@ -68,21 +68,11 @@ type Result struct {
 	Disposals []Disposal
 }
 
-func add(a, b int64) (int64, error) {
-	if a < 0 || b < 0 || a > math.MaxInt64-b {
-		return 0, fmt.Errorf("inventory total overflow")
-	}
-	return a + b, nil
-}
-
 // allocatedCost uses exact integer arithmetic and rounds down at the disposal
 // boundary. A final disposal consumes the residual. Regional rounding is a
 // separate policy contract and is not implied by this generic calculation.
-func allocatedCost(cost, quantity, total int64) int64 {
-	var n big.Int
-	n.Mul(big.NewInt(cost), big.NewInt(quantity))
-	n.Quo(&n, big.NewInt(total))
-	return n.Int64()
+func allocatedCost(cost, quantity, total int64) (int64, error) {
+	return money.MulDiv(cost, quantity, total, money.Down)
 }
 
 func Replay(trades []Trade, opening State, method Method) (Result, error) {
@@ -144,11 +134,11 @@ func Replay(trades []Trade, opening State, method Method) (Result, error) {
 	} else {
 		for _, lot := range state.Lots {
 			var err error
-			heldQuantity, err = add(heldQuantity, lot.Quantity)
+			heldQuantity, err = money.Add(heldQuantity, lot.Quantity)
 			if err != nil {
 				return Result{}, err
 			}
-			heldCost, err = add(heldCost, lot.Cost)
+			heldCost, err = money.Add(heldCost, lot.Cost)
 			if err != nil {
 				return Result{}, err
 			}
@@ -173,21 +163,21 @@ func Replay(trades []Trade, opening State, method Method) (Result, error) {
 			}
 			lotIDs[t.Lot] = true
 			var totalErr error
-			heldQuantity, totalErr = add(heldQuantity, t.Quantity)
+			heldQuantity, totalErr = money.Add(heldQuantity, t.Quantity)
 			if totalErr != nil {
 				return Result{}, totalErr
 			}
-			heldCost, totalErr = add(heldCost, t.Amount)
+			heldCost, totalErr = money.Add(heldCost, t.Amount)
 			if totalErr != nil {
 				return Result{}, totalErr
 			}
 
 			if method == MovingAverage {
 				var err error
-				if state.Pool.Quantity, err = add(state.Pool.Quantity, t.Quantity); err != nil {
+				if state.Pool.Quantity, err = money.Add(state.Pool.Quantity, t.Quantity); err != nil {
 					return Result{}, err
 				}
-				if state.Pool.Cost, err = add(state.Pool.Cost, t.Amount); err != nil {
+				if state.Pool.Cost, err = money.Add(state.Pool.Cost, t.Amount); err != nil {
 					return Result{}, err
 				}
 			} else {
@@ -203,7 +193,10 @@ func Replay(trades []Trade, opening State, method Method) (Result, error) {
 			if t.Quantity > state.Pool.Quantity {
 				return Result{}, fmt.Errorf("%s: insufficient inventory", t.Source)
 			}
-			d.Cost = allocatedCost(state.Pool.Cost, t.Quantity, state.Pool.Quantity)
+			var err error
+			if d.Cost, err = allocatedCost(state.Pool.Cost, t.Quantity, state.Pool.Quantity); err != nil {
+				return Result{}, err
+			}
 			state.Pool.Quantity -= t.Quantity
 			state.Pool.Cost -= d.Cost
 			d.Allocations = append(d.Allocations, Allocation{Quantity: t.Quantity, Cost: d.Cost})
@@ -255,7 +248,7 @@ func Replay(trades []Trade, opening State, method Method) (Result, error) {
 				}
 				selected[p.Lot] = true
 				var err error
-				if total, err = add(total, p.Quantity); err != nil {
+				if total, err = money.Add(total, p.Quantity); err != nil {
 					return Result{}, err
 				}
 				found := false
@@ -268,10 +261,13 @@ func Replay(trades []Trade, opening State, method Method) (Result, error) {
 					if p.Quantity > l.Quantity || l.AcquiredAt.After(t.Date) {
 						return Result{}, fmt.Errorf("%s: insufficient lot %s", t.Source, p.Lot)
 					}
-					cost := allocatedCost(l.Cost, p.Quantity, l.Quantity)
+					cost, err := allocatedCost(l.Cost, p.Quantity, l.Quantity)
+					if err != nil {
+						return Result{}, err
+					}
 					l.Quantity -= p.Quantity
 					l.Cost -= cost
-					if d.Cost, err = add(d.Cost, cost); err != nil {
+					if d.Cost, err = money.Add(d.Cost, cost); err != nil {
 						return Result{}, err
 					}
 					d.Allocations = append(d.Allocations, Allocation{Lot: p.Lot, Quantity: p.Quantity, Cost: cost})

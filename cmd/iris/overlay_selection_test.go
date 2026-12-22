@@ -2,15 +2,13 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
 )
@@ -50,7 +48,7 @@ func TestOverlaySelectionLocalRetentionOriginalParents(t *testing.T) {
 	mustMkdir(t, filepath.Join(root, book.DirOverlays))
 	manifest := "id: house\nextends: " + pin + "\n"
 	mustWrite(t, filepath.Join(root, book.DirOverlays, "overlay.yaml"), manifest)
-	sha, _, err := overlay.RetainBookLayer(os.DirFS(root))
+	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), overlay.LayerParents(readBookConfig(t, root)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,16 +77,6 @@ func TestOverlaySelectionLocalRetentionOriginalParents(t *testing.T) {
 	}
 	if _, err := bookOverlaySource(root).Lookup("book:" + sha); err != nil {
 		t.Fatal("inactive retained local source cannot replay", err)
-	}
-	// Missing original parent is reported statically, without claiming replay.
-	s, err := captureOverlaySelection(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	delete(s.tree, book.DirOverlayPackages+"/"+pin+".tar.gz")
-	missing := s.recordedSelectionSource("book:"+sha, "", map[string]bool{})
-	if missing.State != "unavailable" || missing.Parents[0].State != "unavailable" {
-		t.Fatal("missing original parent substituted", missing)
 	}
 }
 
@@ -135,39 +123,9 @@ func TestOverlaySelectionRefusesAmbiguousYAMLAndSymlinks(t *testing.T) {
 	}
 }
 
-func TestOverlaySelectionStaticAvailabilityDoesNotCompileHistoricalDefinitions(t *testing.T) {
-	root, _ := preparationBook(t)
-	key := overlaytest.NewKey()
-	old := overlayReleaseKey
-	overlayReleaseKey = key.PublicKey()
-	t.Cleanup(func() { overlayReleaseKey = old })
-	files := t.TempDir()
-	mustMkdir(t, filepath.Join(files, "past", "rules"))
-	mustWrite(t, filepath.Join(files, "past", "overlay.yaml"), "id: past\nversion: 1\nrequires_bindings: 999\n")
-	mustWrite(t, filepath.Join(files, "past", "rules", "bad.yaml"), "rules: [{id: past.throw, target: journal, assert: 'not valid CEL !!!'}]\n")
-	var buffer bytes.Buffer
-	if err := overlay.WriteBundle(&buffer, os.DirFS(files), "past"); err != nil {
-		t.Fatal(err)
-	}
-	// Represent an authentic package made by a future compiler. The current
-	// compiler cannot construct it through SignedSnapshot's load check.
-	sum := sha256.Sum256(buffer.Bytes())
-	snap := overlay.Snapshot{Pin: "past@1", SHA256: fmt.Sprintf("%x", sum), Origin: "signed", Bundle: buffer.Bytes(), Signature: key.SignBundle(buffer.Bytes(), "past@1")}
-	if err := installOverlaySnapshots(root, []overlay.Snapshot{snap}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := captureOverlaySelection(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := s.recordedSelectionSource("past@1", "", map[string]bool{}); got.State != "retained" {
-		t.Fatal("availability compiled incompatible historical code", got)
-	}
-}
-
 func selectionTestEdit(t *testing.T, path string, raw []byte, patch string) []byte {
 	t.Helper()
-	doc, err := book.ParseDocument(path, raw)
+	doc, err := booktext.ParseDocument(path, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +133,7 @@ func selectionTestEdit(t *testing.T, path string, raw []byte, patch string) []by
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = doc.Serialize()
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw = doc.Bytes()
 	return raw
 }
 
@@ -251,10 +206,10 @@ func TestOverlaySelectionNoopAndOffDoNotChooseByRegion(t *testing.T) {
 		if err != nil || !p.CanApply || p.Changed || len(p.Changes) != 0 || len(p.Before) != 0 || len(p.After) != 0 {
 			t.Fatal("off substituted a regional/default package", p, err)
 		}
-		if code := cmdOverlayFetch([]string{root}); code != 0 {
+		if code := cmdOverlayFetch(discard(), []string{root}); code != 0 {
 			t.Fatal("off fetch failed", code)
 		}
-		if code := cmdOverlayUpgrade([]string{root}); code == 0 {
+		if code := cmdOverlayUpgrade(discard(), []string{root}); code == 0 {
 			t.Fatal("off upgraded an unselected regional package")
 		}
 		if !reflect.DeepEqual(before, receiptSourceSnapshot(t, root)) {
@@ -266,35 +221,11 @@ func TestOverlaySelectionNoopAndOffDoNotChooseByRegion(t *testing.T) {
 	}
 }
 
-func TestOverlaySelectionInventoriesRawViewsAndRefusesIncompleteOutput(t *testing.T) {
-	raw := []byte("---\nlines:\n- preparation_source: {tax: {amount: {point: tax.amount, overlay: 'tax-policy@1-dev', owner_overlay: 'tax-policy@1-dev'}}}\nviews:\n- view: tax\n  lines:\n  - preparation_source: {tax: {amount: {point: tax.amount, overlay: 'book:1234567812345678123456781234567812345678123456781234567812345678', owner_overlay: 'tax-policy@1-dev'}}}\n---\n")
-	refs, err := selectionRecordReferences("journals/source.md", raw)
-	if err != nil || len(refs) != 2 || refs[0].View != "" || refs[1].View != "tax" || len(refs[1].Sources) != 2 {
-		t.Fatal("raw view inventory lost source provenance", refs, err)
-	}
-	root, _ := preparationBook(t)
-	s, err := captureOverlaySelection(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.references = make([]selectionRecordReference, 2048)
-	for i := range s.references {
-		s.references[i] = selectionRecordReference{Path: strings.Repeat("r", 1024), Field: "preparation_source.tax.amount", Sources: []string{"tax-policy@1-dev"}}
-	}
-	if _, err := s.preview(root, nil, false); err == nil || !strings.Contains(err.Error(), "2 MiB") {
-		t.Fatal("oversized output silently returned", err)
-	}
-	tooMany := "---\nlines:\n" + strings.Repeat("- {}\n", 1000) + "---\n"
-	if _, err := selectionRecordReferences("journals/large.md", []byte(tooMany)); err == nil {
-		t.Fatal("oversized line inventory accepted")
-	}
-}
-
 func TestOverlaySelectionPreviewsRetentionConflictsBeforeWriting(t *testing.T) {
 	_, root := equipmentContextBook(t)
 	mustMkdir(t, filepath.Join(root, book.DirOverlays))
 	mustWrite(t, filepath.Join(root, book.DirOverlays, "overlay.yaml"), "id: house\nextends: jp@2026.10.1-dev\n")
-	_, files, err := overlay.RetainBookLayer(os.DirFS(root))
+	_, files, err := overlay.RetainBookLayer(os.DirFS(root), overlay.LayerParents(readBookConfig(t, root)))
 	if err != nil {
 		t.Fatal(err)
 	}

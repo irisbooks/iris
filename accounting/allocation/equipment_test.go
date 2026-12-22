@@ -156,7 +156,7 @@ func TestMixedEquipmentControlsCatchRepeatedExpenseAndReducedBasis(t *testing.T)
 			if failures := equipmentFailures(business, personal, a); len(failures) == 0 {
 				t.Fatal("wrong mixed-use treatment escaped complete acceptance")
 			}
-			observed, err := accounting.CheckBalanceAssertions(business.config, business.chart, business.journals, business.assertions, business.evidence)
+			observed, err := reconciliation.CheckBalanceAssertions(business.config, business.chart, business.journals, business.assertions, business.evidence)
 			if err != nil {
 				t.Fatal(err)
 			}

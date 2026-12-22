@@ -1,0 +1,79 @@
+# Scenario: a Japanese book's today, while UTC is still on yesterday.
+#
+# Tokyo runs nine hours ahead of UTC, so from midnight to 09:00 there the
+# UTC date is a day behind. Whatever iris defaults to today is the date
+# where the book is kept: Tokyo's for a JP book, UTC's outside any book.
+
+# 08:00 on 21 December in Tokyo.
+env IRIS_NOW=2026-12-20T23:00:00Z
+
+# A price recorded inside the book is dated the book's today.
+cd jp
+exec iris price add --books-dir $WORK/parent --unit USD --price 155 --currency JPY --json
+stdout '"date": "2026-12-21"'
+
+# Outside any book, today is the UTC date.
+cd $WORK
+exec iris price add --books-dir $WORK/parent --unit EUR --price 160 --currency JPY --json
+stdout '"date": "2026-12-20"'
+
+# 23:00 on 31 December in Tokyo: the year is still 2026 there, and an entry
+# drafted for 2028 is further ahead than validate accepts.
+env IRIS_NOW=2026-12-31T14:00:00Z
+! exec iris validate --json jp
+stdout 'date-out-of-range'
+
+# 01:00 on 1 January in Tokyo, still 31 December in UTC: the book's year is
+# 2027, so the same entry is within range.
+env IRIS_NOW=2026-12-31T16:00:00Z
+exec iris validate --json jp
+! stdout 'date-out-of-range'
+
+# A book that names no fiscal year uses the one holding its today: the asset
+# schedule covers 2027.
+exec iris asset schedule --json nofy
+stdout '"fiscalYear": 2027'
+
+-- parent/.keep --
+-- jp/config/book.yaml --
+schema_version: 1
+book_id: lb_jptoday000000000000000000
+name: JP Today
+region: JP
+language: ja
+currency: JPY
+scale: 0
+fiscal_start_month: 1
+fiscal_year: 2027
+-- jp/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: '資産:普通預金', type: asset, section: current, cash: true}
+  - {path: '資本:元入金', type: equity, retained_earnings: true}
+  - {path: '費用:消耗品費', type: expense, section: operating}
+-- jp/journals/2028-01/early.md --
+---
+schema_version: 1
+date: 2028-01-15
+payee: 先払い
+status: draft
+lines:
+  - account: 費用:消耗品費
+    debit: 1000
+  - account: 資産:普通預金
+    credit: 1000
+---
+-- nofy/config/book.yaml --
+schema_version: 1
+book_id: lb_jpnofy0000000000000000000
+name: JP No FY
+region: JP
+language: ja
+currency: JPY
+scale: 0
+fiscal_start_month: 1
+-- nofy/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: '資産:普通預金', type: asset, section: current, cash: true}
+  - {path: '資本:元入金', type: equity, retained_earnings: true}

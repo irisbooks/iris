@@ -17,7 +17,7 @@ func TestValidateFindsACitedFileInAnySpelling(t *testing.T) {
 		decomposed = "raw/バス.pdf"
 	)
 	root := t.TempDir()
-	if code := silence(t, func() int { return cmdInit([]string{"--region", "JP", root}) }); code != 0 {
+	if code := silence(t, func(e *env) int { return cmdInit(e, []string{"--region", "JP", root}) }); code != 0 {
 		t.Fatalf("init: %d", code)
 	}
 	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(decomposed)), []byte("%PDF-1.4\n"), 0o600); err != nil {
@@ -41,7 +41,7 @@ func TestValidateFindsACitedFileInAnySpelling(t *testing.T) {
 		if err := os.WriteFile(path, []byte(journal(c.cite)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		out, _ := captureBoth(t, func() int { return cmdValidate([]string{"--json", root}) })
+		out, _ := captureBoth(t, func(e *env) int { return cmdValidate(e, []string{"--json", root}) })
 		if got := strings.Contains(out, `"missing-ref.forward"`); got != c.missing {
 			t.Errorf("%s: missing reference reported %v, want %v\n%s", name, got, c.missing, out)
 		}

@@ -4,45 +4,6 @@ import (
 	"testing"
 )
 
-func TestCanonicalize(t *testing.T) {
-	cases := []struct {
-		name string
-		in   string
-		want string
-	}{
-		{"empty", "", "\n"},
-		{"single line no newline", "hello", "hello\n"},
-		{"single trailing newline", "hello\n", "hello\n"},
-		{"multiple trailing newlines", "hello\n\n\n", "hello\n"},
-		{"CRLF normalized", "a\r\nb\r\nc", "a\nb\nc\n"},
-		{"old Mac CR normalized", "a\rb\rc", "a\nb\nc\n"},
-		{"mixed line endings", "a\r\nb\rc\nd", "a\nb\nc\nd\n"},
-		{"trailing whitespace trimmed", "a  \nb\t\nc", "a\nb\nc\n"},
-		{"trailing tab at EOF", "a\nb\t\n", "a\nb\n"},
-		{"frontmatter preserved", "---\nfoo: bar\n---\n\nbody", "---\nfoo: bar\n---\n\nbody\n"},
-		{"YAML structure preserved", "---\nkey1: v1\n  nested: v2\n---\n", "---\nkey1: v1\n  nested: v2\n---\n"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := string(Canonicalize([]byte(tc.in)))
-			if got != tc.want {
-				t.Errorf("Canonicalize(%q)\n  got:  %q\n  want: %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestIsCanonical(t *testing.T) {
-	canonical := "a\nb\n"
-	if !IsCanonical([]byte(canonical)) {
-		t.Errorf("expected %q to be canonical", canonical)
-	}
-	nonCanonical := "a\r\nb\n"
-	if IsCanonical([]byte(nonCanonical)) {
-		t.Errorf("expected %q to be non-canonical", nonCanonical)
-	}
-}
-
 func TestHashBytes_Stable(t *testing.T) {
 	// Different line-ending representations of the same content must hash identically.
 	variants := []string{

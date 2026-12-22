@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,13 +101,18 @@ func nextSerial(t *testing.T) int64 {
 
 func TestDiscoveryReadsThePackageIndexFirst(t *testing.T) {
 	f := newIndexFixture(t)
-	f.publish(nextSerial(t), f.entry("journal-balance", "2099.02.1", false), f.entry("journal-balance", "2099.03.1", true))
+	tooNew := f.entry("journal-balance", "2099.04.1", false)
+	tooNew.RequiresBindings = overlay.BindingsVersion + 1
+	f.publish(nextSerial(t), f.entry("journal-balance", "2099.02.1", false), f.entry("journal-balance", "2099.03.1", true), tooNew)
 	var releases releaseListing
-	if got, err := releases.latest("journal-balance"); err != nil || got != "journal-balance@2099.02.1" {
-		t.Fatal("index not used, or a withdrawn version offered", got, err)
+	if got, err := releases.newest("journal-balance"); err != nil || got != "journal-balance@2099.02.1" {
+		t.Fatal("index not used, or a withdrawn version or one for a newer iris offered", got, err)
 	}
-	if _, err := releases.latest("inventory-disposal"); err == nil {
-		t.Fatal("a package the index doesn't list was found")
+	if got, err := releases.newest("inventory-disposal"); err != nil || got != overlay.EmbeddedDefaultPin("inventory-disposal") {
+		t.Fatal("a carried package the index doesn't list", got, err)
+	}
+	if got, err := releases.newest("absent"); err != nil || got != "" {
+		t.Fatal("a package neither listed nor carried was found", got, err)
 	}
 	if f.listed != 0 {
 		t.Fatal("the releases API was listed although an index is published", f.listed)
@@ -118,7 +125,7 @@ func TestDiscoveryReadsThePackageIndexFirst(t *testing.T) {
 func TestDiscoveryFallsBackToTheListingWithoutAnIndex(t *testing.T) {
 	f := newIndexFixture(t)
 	var releases releaseListing
-	if got, err := releases.latest("journal-balance"); err != nil || got != "journal-balance@2099.01.1" || f.listed != 1 {
+	if got, err := releases.newest("journal-balance"); err != nil || got != "journal-balance@2099.01.1" || f.listed != 1 {
 		t.Fatal("no fallback to the releases listing", got, err, f.listed)
 	}
 }
@@ -132,12 +139,12 @@ func TestPackageIndexRefusesAnOlderSerialAndABadSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.publish(base-1, e)
-	if _, err := (&releaseListing{}).latest("journal-balance"); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("older than serial %d", base)) {
+	if _, err := (&releaseListing{}).newest("journal-balance"); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("older than serial %d", base)) {
 		t.Fatal("an older index was accepted", err)
 	}
 	f.publish(base+1, e)
 	f.sig = overlaytest.NewKey().Sign(f.data, overlay.CatalogComment(base+1))
-	if _, err := (&releaseListing{}).latest("journal-balance"); err == nil {
+	if _, err := (&releaseListing{}).newest("journal-balance"); err == nil {
 		t.Fatal("an index signed by another key was accepted")
 	}
 	if f.listed != 0 {
@@ -202,6 +209,77 @@ func TestKnownIndexFallsBackToTheBinarysOwn(t *testing.T) {
 		f.publish(embedded.Serial-1, f.entry("journal-balance", "2099.02.1", false))
 		if _, err := fetchPackageIndex(); err == nil {
 			t.Fatal("a download older than the binary's index was accepted")
+		}
+	}
+}
+
+// B5: upgrade, the update status offers and the packages it lists to add
+// agree on the newest version, and none of them is a release that needs a
+// newer iris: the upgrade moves to the newest one this iris runs.
+func TestEveryOfferSkipsAReleaseForANewerIris(t *testing.T) {
+	f := newIndexFixture(t)
+	tooNew := f.entry("journal-balance", "2099.04.1", false)
+	tooNew.RequiresBindings = overlay.BindingsVersion + 1
+	f.publish(nextSerial(t), f.entry("journal-balance", "2099.02.1", false), f.entry("journal-balance", "2099.03.1", true), tooNew)
+	const want = "journal-balance@2099.02.1"
+	carried := overlay.EmbeddedDefaultPin("journal-balance")
+	if newest, err := cliDistribution().Newest("journal-balance"); err != nil || newest != want {
+		t.Fatal("upgrade", newest, err)
+	}
+	index, err := fetchPackageIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := packageUpdate(carried, index); got != want {
+		t.Fatal("update", got)
+	}
+	if got := availablePackages(nil, index); !slices.Contains(got, want) || slices.Contains(got, tooNew.Pin) {
+		t.Fatal("addition", got)
+	}
+	if got := packageUpdate(want, index); got != "" {
+		t.Fatal("an update past the newest runnable version", got)
+	}
+}
+
+// B11: a cache entry that was never finished (its signature missing) or that
+// doesn't verify counts as not downloaded, and the next fetch replaces it.
+func TestFetchReplacesAnUnfinishedOrBadCacheEntry(t *testing.T) {
+	f := newIndexFixture(t)
+	e := f.entry("journal-balance", "2099.02.1", false)
+	f.publish(nextSerial(t), e)
+	name := overlay.BundleName(e.Pin)
+	bundle := f.bundles["/download/"+e.Pin+"/"+name]
+	dir, err := overlayCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		sig  []byte
+	}{
+		{"no signature", nil},
+		{"a truncated signature", []byte("untrusted comment: cut\n")},
+		{"another key's signature", overlaytest.NewKey().SignBundle(bundle, e.Pin)},
+	} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		mustMkdir(t, dir)
+		mustWrite(t, filepath.Join(dir, name), string(bundle))
+		if c.sig != nil {
+			mustWrite(t, filepath.Join(dir, name+".minisig"), string(c.sig))
+		}
+		if _, err := overlaySource().Lookup(e.Pin); !errors.Is(err, overlay.ErrPinUnavailable) {
+			t.Fatalf("%s: counts as downloaded: %v", c.name, err)
+		}
+		if _, err := cachedSnapshot(e.Pin); !errors.Is(err, overlay.ErrPinUnavailable) {
+			t.Fatalf("%s: snapshot counts as downloaded: %v", c.name, err)
+		}
+		if _, err := fetchOverlay(e.Pin); err != nil {
+			t.Fatalf("%s: not fetched again: %v", c.name, err)
+		}
+		if _, err := overlaySource().Lookup(e.Pin); err != nil {
+			t.Fatalf("%s: the fetched copy: %v", c.name, err)
 		}
 	}
 }

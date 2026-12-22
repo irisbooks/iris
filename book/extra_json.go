@@ -5,6 +5,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -34,7 +35,7 @@ func DecodeExtraJSON(raw []byte) (map[string]any, error) {
 		}
 		switch item := v.(type) {
 		case map[string]any:
-			for key, child := range item {
+			for key, child := range bykey.All(item) {
 				if len(key) > 256 {
 					return fmt.Errorf("extension key exceeds 256 bytes")
 				}

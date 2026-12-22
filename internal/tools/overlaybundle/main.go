@@ -1,5 +1,5 @@
-// Command overlaybundle builds and verifies released overlay bundles for
-// scripts/publish-overlay.sh, with the same code local clients
+// Command overlaybundle builds and verifies released overlay bundles, with
+// the same code local clients
 // load them through — so what gets published is exactly what clients
 // accept.
 //

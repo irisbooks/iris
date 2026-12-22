@@ -9,8 +9,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -180,13 +178,14 @@ func entryLines(lines []accounting.EntryLine, scale int) string {
 	return strings.Join(parts, "; ")
 }
 
-// WriteAccountLedger writes one account's ledger in the paper layout:
+// WriteAccountLedger writes one account's ledger through asOf in the paper
+// layout:
 // every posted line in date order with its 摘要, 相手勘定 (諸口 and
 // 前期繰越 in the book's language, with the lines behind them in the
 // opposite / same_side columns) and the 残高式 balance, then a 月計 and a
 // 累計 row after each month. The opening-balances entry counts in
 // neither. scale controls decimal precision in the numeric columns.
-func WriteAccountLedger(w io.Writer, journals []book.Journal, accountPath, lang string, scale int) error {
+func WriteAccountLedger(w io.Writer, journals []book.Journal, accountPath string, asOf time.Time, lang string, scale int) error {
 	if _, err := w.Write(utf8BOM); err != nil {
 		return err
 	}
@@ -199,7 +198,7 @@ func WriteAccountLedger(w io.Writer, journals []book.Journal, accountPath, lang 
 	if err := cw.Write(LedgerHeader); err != nil {
 		return err
 	}
-	ledger := accounting.AccountLedger(journals, accountPath, time.Time{}, time.Time{})
+	ledger := accounting.AccountLedger(journals, accountPath, time.Time{}, asOf)
 	side := func(s book.Side) string {
 		if s == "" {
 			return ""
@@ -255,9 +254,10 @@ func WriteAccountLedger(w io.Writer, journals []book.Journal, accountPath, lang 
 }
 
 // WriteAllLedgers writes one ledger-<slug>.csv per account that has activity
-// in posted or closed journals.
-// scale controls decimal precision in each ledger CSV.
-func WriteAllLedgers(outDir string, journals []book.Journal, lang string, scale int) (written []string, err error) {
+// in posted or closed journals, through asOf.
+// scale controls decimal precision in each ledger CSV. create makes the file
+// of that name and fills it with what the function it is given writes.
+func WriteAllLedgers(create func(name string, fill func(io.Writer) error) error, journals []book.Journal, asOf time.Time, lang string, scale int) (written []string, err error) {
 	accounts := map[string]bool{}
 	for _, j := range journals {
 		if j.Status != book.StatusPosted {
@@ -277,16 +277,9 @@ func WriteAllLedgers(outDir string, journals []book.Journal, lang string, scale 
 	for _, account := range sorted {
 		slug := SlugifyAccount(account)
 		name := fmt.Sprintf("ledger-%s.csv", slug)
-		path := filepath.Join(outDir, name)
-		f, err := os.Create(path)
-		if err != nil {
-			return written, err
-		}
-		if err := WriteAccountLedger(f, journals, account, lang, scale); err != nil {
-			f.Close()
-			return written, err
-		}
-		if err := f.Close(); err != nil {
+		if err := create(name, func(w io.Writer) error {
+			return WriteAccountLedger(w, journals, account, asOf, lang, scale)
+		}); err != nil {
 			return written, err
 		}
 		written = append(written, name)

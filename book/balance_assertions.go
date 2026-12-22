@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 const FileBalanceAssertions = "config/balance-assertions.yaml"
@@ -50,7 +53,7 @@ func ParseBalanceAssertionsFile(path string) (BalanceAssertions, error) {
 		return BalanceAssertions{}, err
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, MaxConfigBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(file, booktext.MaxConfigBytes+1))
 	if err != nil {
 		return BalanceAssertions{}, err
 	}
@@ -61,7 +64,7 @@ func ParseBalanceAssertionsBytes(raw []byte) (BalanceAssertions, error) {
 	if err := checkConfigSize(FileBalanceAssertions, raw); err != nil {
 		return BalanceAssertions{}, err
 	}
-	doc, err := ParseDocument(FileBalanceAssertions, raw)
+	doc, err := booktext.ParseDocument(FileBalanceAssertions, raw)
 	if err != nil {
 		return BalanceAssertions{}, err
 	}
@@ -80,6 +83,13 @@ func ParseBalanceAssertionsBytes(raw []byte) (BalanceAssertions, error) {
 			Expected yaml.Node       `yaml:"expected"`
 			Evidence BalanceEvidence `yaml:"evidence"`
 		} `yaml:"assertions"`
+	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(raw, &node); err != nil {
+		return BalanceAssertions{}, err
+	}
+	if err := rejectFractions(&node, reflect.TypeOf(source)); err != nil {
+		return BalanceAssertions{}, err
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	decoder.KnownFields(true)

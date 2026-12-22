@@ -12,14 +12,20 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/irisbooks/iris/clock"
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/internal/userconfig"
 	"github.com/irisbooks/iris/jsonx"
+	"github.com/irisbooks/iris/money"
 )
 
 const (
@@ -34,24 +40,28 @@ const (
 )
 
 type Observation struct {
-	Unit         string    `json:"unit"`
-	Currency     string    `json:"currency"`
-	Date         string    `json:"date"`
-	ValueMicro   int64     `json:"valueMicro" amount:"micro,as=price"`
-	Source       string    `json:"source,omitempty"`
-	Origin       string    `json:"origin"`
-	RecordedAt   time.Time `json:"recordedAt"`
-	RecordedBy   string    `json:"recordedBy,omitempty"`
-	Revision     int64     `json:"revision,omitzero"`
-	BaseRevision int64     `json:"baseRevision,omitzero"`
-	EditID       string    `json:"editId,omitempty"`
-	ParentEditID string    `json:"parentEditId,omitempty"`
-	AckEditID    string    `json:"ackEditId,omitempty"`
-	Legacy       bool      `json:"legacy,omitzero"`
+	Unit         string        `json:"unit"`
+	Currency     string        `json:"currency"`
+	Date         string        `json:"date"`
+	Price        money.Decimal `json:"price"`
+	Source       string        `json:"source,omitempty"`
+	Origin       string        `json:"origin"`
+	RecordedAt   time.Time     `json:"recordedAt"`
+	RecordedBy   string        `json:"recordedBy,omitempty"`
+	Revision     int64         `json:"revision,omitzero"`
+	BaseRevision int64         `json:"baseRevision,omitzero"`
+	EditID       string        `json:"editId,omitempty"`
+	ParentEditID string        `json:"parentEditId,omitempty"`
+	AckEditID    string        `json:"ackEditId,omitempty"`
+	Legacy       bool          `json:"legacy,omitzero"`
 }
 
 func (o Observation) key() string { return o.Unit + "\x00" + o.Currency + "\x00" + o.Date }
-func same(a, b Observation) bool  { return a.ValueMicro == b.ValueMicro && a.Source == b.Source }
+func same(a, b Observation) bool  { return a.Price == b.Price && a.Source == b.Source }
+
+// CloudPlaces is how many decimal places the cloud's price table keeps. A price
+// with more stays in this log.
+const CloudPlaces = 6
 
 type Conflict struct {
 	Local  Observation `json:"local"`
@@ -63,7 +73,11 @@ type Conflict struct {
 const FolderDir = ".irisbooks"
 
 // Store paths point at the yearly directory, with the legacy file alongside it.
-type Store struct{ path, legacy string }
+type Store struct {
+	path, legacy string
+	// folder is the parent folder whose store this is, "" for the user's own.
+	folder string
+}
 
 func Open() (*Store, error) {
 	dir, err := userconfig.Dir()
@@ -83,11 +97,53 @@ func (s *Store) Path() string { return s.path }
 // OpenFolder is a parent folder's own price log. It travels with the folder and
 // never syncs: the server's price table is per user.
 func OpenFolder(parent string) *Store {
-	return OpenAt(filepath.Join(parent, FolderDir, "prices"))
+	s := OpenAt(filepath.Join(parent, FolderDir, "prices"))
+	s.folder = parent
+	return s
 }
 
-// Exists says whether the log has been started. Reading one that hasn't would
-// create it, and a folder shouldn't change because someone looked at it.
+// checkFolder refuses a link anywhere in a parent folder's store. The folder
+// may be shared, and whoever put a link there would choose which file iris
+// writes, or copies into the folder: the user's own price log, say. The
+// user's own store may be linked as they like.
+func (s *Store) checkFolder() error {
+	if s.folder == "" {
+		return nil
+	}
+	check := func(path string, dir bool) error {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if dir && !info.IsDir() {
+			return fmt.Errorf("%s must be a real folder, not a link or a file", path)
+		}
+		if !dir && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s must be a regular file, not a link", path)
+		}
+		return nil
+	}
+	for _, dir := range []string{filepath.Join(s.folder, FolderDir), s.path} {
+		if err := check(dir, true); err != nil {
+			return err
+		}
+	}
+	files, err := s.Files()
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := check(file, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Exists says whether the log has been started.
 func (s *Store) Exists() bool {
 	_, err := os.Stat(s.path)
 	return err == nil
@@ -111,11 +167,68 @@ func Layer(folder, user []Observation) []Observation {
 	sortObservations(out)
 	return out
 }
+
+// reading runs fn while no one writes the log, and creates nothing: the folder
+// shouldn't change because someone looked at it. fn gets the events of each
+// year (or of one, when year isn't 0) in turn, oldest year first.
+func (s *Store) reading(year int, fn func(log []Observation)) error {
+	if err := s.checkFolder(); err != nil {
+		return err
+	}
+	run := func() error {
+		if _, err := os.Stat(s.path); errors.Is(err, os.ErrNotExist) {
+			// Not split into years yet, which the next write does.
+			return s.readLegacy(year, fn)
+		}
+		paths, err := s.years()
+		if err != nil {
+			return err
+		}
+		for _, path := range paths {
+			if year != 0 && filepath.Base(path) != yearFile(year) {
+				continue
+			}
+			log, err := readLog(path)
+			if err != nil {
+				return err
+			}
+			fn(log)
+		}
+		return nil
+	}
+	unlock, err := filelock.RLock(context.Background(), s.path+".lock")
+	if errors.Is(err, os.ErrNotExist) {
+		return run() // nothing has ever written here
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return run()
+}
+
+func (s *Store) readLegacy(year int, fn func(log []Observation)) error {
+	groups, err := s.legacyYears()
+	if err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(groups)) {
+		if year == 0 || name == yearFile(year) {
+			fn(groups[name])
+		}
+	}
+	return nil
+}
+
+// locked runs fn as the only one using the log.
 func (s *Store) locked(fn func() error) error {
+	if err := s.checkFolder(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
 		return err
 	}
-	unlock, err := lockFile(context.Background(), s.path+".lock")
+	unlock, err := filelock.Lock(context.Background(), s.path+".lock")
 	if err != nil {
 		return err
 	}
@@ -131,15 +244,25 @@ func (s *Store) LockSync(ctx context.Context) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
 		return nil, err
 	}
-	return lockFile(ctx, s.path+".sync.lock")
+	return filelock.Lock(ctx, s.path+".sync.lock")
 }
 func yearPath(root, date string) (string, error) {
 	d, err := time.Parse("2006-01-02", date)
 	if err != nil || d.Year() < 1 {
 		return "", fmt.Errorf("invalid price date %q", date)
 	}
-	return filepath.Join(root, fmt.Sprintf("%04d.jsonl", d.Year())), nil
+	return filepath.Join(root, yearFile(d.Year())), nil
 }
+
+func yearFile(year int) string { return fmt.Sprintf("%04d.jsonl", year) }
+
+// logLine is an Observation as a log holds it. Logs written before prices were
+// decimal text hold millionths of the currency in valueMicro instead.
+type logLine struct {
+	Observation
+	ValueMicro int64 `json:"valueMicro,omitzero"`
+}
+
 func readLog(path string) ([]Observation, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -157,9 +280,13 @@ func readLog(path string) ([]Observation, error) {
 		if raw == "" {
 			continue
 		}
-		var o Observation
-		if err := jsonv2.Unmarshal([]byte(raw), &o); err != nil {
+		var l logLine
+		if err := jsonv2.Unmarshal([]byte(raw), &l); err != nil {
 			return nil, fmt.Errorf("pricestore: %s line %d: %w", path, line, err)
+		}
+		o := l.Observation
+		if o.Price.IsZero() {
+			o.Price = money.NewDecimal(l.ValueMicro, 6)
 		}
 		if _, err := yearPath(filepath.Dir(path), o.Date); err != nil {
 			return nil, err
@@ -169,7 +296,7 @@ func readLog(path string) ([]Observation, error) {
 	return out, sc.Err()
 }
 func validateObservation(o Observation) error {
-	if strings.TrimSpace(o.Unit) == "" || strings.TrimSpace(o.Currency) == "" || o.ValueMicro <= 0 || o.Revision < 0 || o.BaseRevision < 0 {
+	if strings.TrimSpace(o.Unit) == "" || strings.TrimSpace(o.Currency) == "" || o.Price.Sign() <= 0 || o.Revision < 0 || o.BaseRevision < 0 {
 		return errors.New("pricestore: unit, currency, positive price and non-negative revisions required")
 	}
 	_, err := yearPath("", o.Date)
@@ -213,37 +340,51 @@ func (s *Store) migrate() error {
 	} else if err != nil {
 		return err
 	}
-	obs, err := readLog(s.legacy)
+	groups, err := s.legacyYears()
 	if err != nil {
 		return err
 	}
-	// Preserve the old timestamp fold, then use append order for new captures.
-	sort.SliceStable(obs, func(i, j int) bool { return obs[i].RecordedAt.Before(obs[j].RecordedAt) })
 	tmp, err := os.MkdirTemp(filepath.Dir(s.path), ".prices-migrate-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	groups := map[string][]Observation{}
-	for i, o := range obs {
-		if o.Origin != OriginServer {
-			o.Origin, o.Legacy = OriginLocal, true
-			b, _ := jsonx.Marshal(o)
-			sum := sha256.Sum256(append(b, []byte(fmt.Sprint(i))...))
-			o.EditID = hex.EncodeToString(sum[:])
-		}
-		path, err := yearPath(tmp, o.Date)
-		if err != nil {
-			return err
-		}
-		groups[path] = append(groups[path], o)
-	}
-	for path, rows := range groups {
-		if err := appendMany(path, rows); err != nil {
+	for name, rows := range bykey.All(groups) {
+		if err := appendMany(filepath.Join(tmp, name), rows); err != nil {
 			return err
 		}
 	}
 	return os.Rename(tmp, s.path)
+}
+
+// legacyYears is the legacy file as yearly logs, by file name; none without
+// one. The same file always gives the same edit IDs, so a choice made on what
+// a read showed still holds once a write has split the file.
+func (s *Store) legacyYears() (map[string][]Observation, error) {
+	obs, err := readLog(s.legacy)
+	if err != nil {
+		return nil, err
+	}
+	// Preserve the old timestamp fold, then use append order for new captures.
+	sort.SliceStable(obs, func(i, j int) bool { return obs[i].RecordedAt.Before(obs[j].RecordedAt) })
+	groups := map[string][]Observation{}
+	for i, o := range obs {
+		if o.Origin != OriginServer {
+			o.Origin, o.Legacy = OriginLocal, true
+			b, err := jsonx.Marshal(o)
+			if err != nil {
+				return nil, err
+			}
+			sum := sha256.Sum256(append(b, []byte(fmt.Sprint(i))...))
+			o.EditID = hex.EncodeToString(sum[:])
+		}
+		name, err := yearPath("", o.Date)
+		if err != nil {
+			return nil, err
+		}
+		groups[name] = append(groups[name], o)
+	}
+	return groups, nil
 }
 func (s *Store) years() ([]string, error) {
 	entries, err := os.ReadDir(s.path)
@@ -284,7 +425,7 @@ func (s *Store) Append(o Observation) error {
 			return err
 		}
 		if o.RecordedAt.IsZero() {
-			o.RecordedAt = time.Now().UTC()
+			o.RecordedAt = clock.Now()
 		}
 		if o.Origin == "" {
 			o.Origin = OriginLocal
@@ -310,20 +451,7 @@ func (s *Store) Append(o Observation) error {
 }
 func (s *Store) Load() ([]Observation, error) {
 	var out []Observation
-	err := s.locked(func() error {
-		paths, err := s.years()
-		if err != nil {
-			return err
-		}
-		for _, path := range paths {
-			rows, err := readLog(path)
-			if err != nil {
-				return err
-			}
-			out = append(out, rows...)
-		}
-		return nil
-	})
+	err := s.reading(0, func(log []Observation) { out = append(out, log...) })
 	return out, err
 }
 
@@ -343,32 +471,18 @@ func sortObservations(out []Observation) {
 
 // Read one year at a time, discarding raw events before moving to the next.
 func (s *Store) view(wantEffective, wantPending, wantConflicts bool, year int) (effective, pending []Observation, conflicts []Conflict, err error) {
-	err = s.locked(func() error {
-		paths, e := s.years()
-		if e != nil {
-			return e
-		}
-		for _, path := range paths {
-			if year != 0 && filepath.Base(path) != fmt.Sprintf("%04d.jsonl", year) {
-				continue
+	err = s.reading(year, func(log []Observation) {
+		for _, c := range foldCells(log) {
+			if o := c.effective(); wantEffective && o != nil {
+				effective = append(effective, *o)
 			}
-			log, e := readLog(path)
-			if e != nil {
-				return e
+			if wantPending && c.pending != nil {
+				pending = append(pending, *c.pending)
 			}
-			for _, c := range foldCells(log) {
-				if o := c.effective(); wantEffective && o != nil {
-					effective = append(effective, *o)
-				}
-				if wantPending && c.pending != nil {
-					pending = append(pending, *c.pending)
-				}
-				if wantConflicts && c.conflicted() {
-					conflicts = append(conflicts, Conflict{Local: *c.pending, Server: *c.confirmed})
-				}
+			if wantConflicts && c.conflicted() {
+				conflicts = append(conflicts, Conflict{Local: *c.pending, Server: *c.confirmed})
 			}
 		}
-		return nil
 	})
 	sortObservations(effective)
 	sortObservations(pending)
@@ -442,7 +556,7 @@ func (s *Store) ResolveAll(choices []Resolution) error {
 			case "server":
 				o.Origin, o.AckEditID = originDiscard, o.EditID
 			case "local":
-				o.BaseRevision, o.Legacy, o.RecordedAt = r.Revision, false, time.Now().UTC()
+				o.BaseRevision, o.Legacy, o.RecordedAt = r.Revision, false, clock.Now()
 				o.EditID, err = newEditID()
 				if err != nil {
 					return err

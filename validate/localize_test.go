@@ -29,8 +29,8 @@ func TestStructuralIssuesAreLocalized(t *testing.T) {
 			name:   "chart bad type",
 			path:   "config/chart-of-accounts.yaml",
 			body:   []byte("accounts:\n  - path: Asset:Cash\n    type: bogus\n"),
-			wantEN: "must be one of: asset, liability, equity, income, expense",
-			wantJA: "asset, liability, equity, income, expense のいずれかを指定してください",
+			wantEN: `invalid type "bogus" (must be asset, liability, equity, income or expense)`,
+			wantJA: `不正な種別 "bogus"(asset・liability・equity・income・expense のいずれか)`,
 		},
 		{
 			name:   "journal missing date",

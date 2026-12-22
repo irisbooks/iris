@@ -77,11 +77,7 @@ func WriteShim(root string, id ShimID) error {
 	if !ok {
 		return fmt.Errorf("unknown shim id: %s", id)
 	}
-	target := filepath.Join(root, def.Path)
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(target, []byte(def.Body), 0o644)
+	return WriteRecord(root, def.Path, []byte(def.Body))
 }
 
 // RemoveShim deletes the tool's shim file. Already-missing is not an error.
@@ -95,15 +91,6 @@ func RemoveShim(root string, id ShimID) error {
 		return err
 	}
 	return nil
-}
-
-// ShimPath returns the relative path of the shim file for id. The second
-// return is false if id is unknown.
-func ShimPath(id ShimID) (string, bool) {
-	if d, ok := lookupShim(id); ok {
-		return d.Path, true
-	}
-	return "", false
 }
 
 func lookupShim(id ShimID) (ShimDef, bool) {

@@ -1,0 +1,417 @@
+# A book's identity and its evidence: what status says about it, balances
+# checked against a bank statement, and file hashes. A new book's chart and
+# rules come from iris init; its ID is new each time, so book.yaml is checked
+# by field.
+
+exits 0 iris status --json book
+cmp stdout want/status.json
+exits 0 iris status --record journals/2026-01/rent.md --json book
+cmp stdout want/status-record.json
+
+# The January closing matches the statement; February's observation is
+# off by the second rent, which isn't in the book yet.
+exits 1 iris reconcile --json book
+cmp stdout want/reconcile.json
+
+exits 0 iris hash book/journals/2026-01/rent.md
+cmp stdout want/hash-rent.txt
+exits 0 iris hash book/raw/2026-02-statement.csv
+cmp stdout want/hash-statement.txt
+
+exits 0 iris init --region US --name 'Golden Init' --fiscal-year 2026 new
+grep '^name: Golden Init$' new/config/book.yaml
+grep '^region: US$' new/config/book.yaml
+grep '^currency: USD$' new/config/book.yaml
+grep '^fiscal_year: 2026$' new/config/book.yaml
+grep '^book_id: lb_[0-9a-z]{26}$' new/config/book.yaml
+cmp new/config/chart-of-accounts.yaml want/init/chart-of-accounts.yaml
+cmp new/config/rules.yaml want/init/rules.yaml
+exits 0 iris validate --json new
+stdout '"ok": true'
+
+# init refuses a folder that is already a book, and a region it doesn't know.
+exits 1 iris init --region US --name 'Golden Init' --fiscal-year 2026 new
+exits 2 iris init --region ZZ --name 'Golden Init' --fiscal-year 2026 other
+! exists other
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000006
+name: Golden Book
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Expenses:Rent', type: expense, section: operating}
+-- book/config/balance-assertions.yaml --
+schema_version: 1
+assertions:
+  - id: bank-january
+    date: 2026-01-31
+    account: Assets:Bank
+    measure: amount
+    unit: USD
+    expected: "8500.00"
+    evidence: {path: raw/2026-02-statement.csv, sha: "sha256:4ecd3b610c5e5553ae77f5a0ce1a42029e8d962f8d0d08c95218c0e6c0d632ba", locator: "row 2 balance"}
+  - id: bank-february
+    date: 2026-02-28
+    account: Assets:Bank
+    measure: amount
+    unit: USD
+    expected: "7000.00"
+    evidence: {path: raw/2026-02-statement.csv, sha: "sha256:4ecd3b610c5e5553ae77f5a0ce1a42029e8d962f8d0d08c95218c0e6c0d632ba", locator: "row 3 balance"}
+-- book/raw/2026-02-statement.csv --
+date,description,amount,balance
+2026-01-05,Opening deposit,10000.00,10000.00
+2026-01-31,Rent,-1500.00,8500.00
+2026-02-28,Rent,-1500.00,7000.00
+-- book/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-05
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "10000.00"}
+  - {account: Equity:Owner, credit: "10000.00"}
+---
+Opening deposit.
+-- book/journals/2026-01/rent.md --
+---
+schema_version: 1
+date: 2026-01-31
+payee: Example Landlord
+status: posted
+lines:
+  - {account: Expenses:Rent, debit: "1500.00"}
+  - {account: Assets:Bank, credit: "1500.00"}
+attachments:
+  - {path: raw/2026-02-statement.csv, sha: "sha256:4ecd3b610c5e5553ae77f5a0ce1a42029e8d962f8d0d08c95218c0e6c0d632ba", locator: "row 2"}
+---
+January rent.
+-- want/status.json --
+{
+  "archived": false,
+  "bookId": "lb_golden00000000000000000006",
+  "context": {
+    "available": [],
+    "bindings": 7,
+    "book": "lb_golden00000000000000000006",
+    "capabilities": [
+      "read-reference",
+      "core-validation"
+    ],
+    "commonCompletions": [],
+    "diagnostics": [],
+    "enabled": [],
+    "fiscalYear": 2026,
+    "referenceData": true,
+    "requested": [],
+    "revisions": {
+      "config/book.yaml": "sha256:6e51018807c704ac011d11c1b43a5080d5c7c3b359ca1de2cf7d8d9be1863e07"
+    },
+    "tasks": [],
+    "views": [
+      ""
+    ]
+  },
+  "currency": "USD",
+  "draftCount": 0,
+  "fiscalStartMonth": 1,
+  "fiscalYear": 2026,
+  "language": "en",
+  "name": "Golden Book",
+  "packageContext": {
+    "command": "iris status",
+    "diagnosticCount": 0,
+    "resolved": [],
+    "selected": [],
+    "tasks": []
+  },
+  "packageIndex": {
+    "issued": "2026-11-30T06:16:37Z",
+    "notInBook": [
+      "inventory-disposal@2026.11.3",
+      "journal-balance@2026.11.2"
+    ],
+    "refresh": "iris overlay upgrade --dry-run",
+    "serial": 3,
+    "source": "built-in",
+    "updates": []
+  },
+  "packages": {
+    "completions": [],
+    "overlay": null
+  },
+  "region": "US",
+  "sealStatus": {
+    "fiscalYear": 2026,
+    "source": "local",
+    "state": "local-only"
+  }
+}
+-- want/status-record.json --
+{
+  "available": [],
+  "bindings": 7,
+  "book": "lb_golden00000000000000000006",
+  "capabilities": [
+    "read-reference",
+    "core-validation"
+  ],
+  "commonCompletions": [],
+  "diagnostics": [],
+  "enabled": [],
+  "fiscalYear": 2026,
+  "referenceData": true,
+  "requested": [],
+  "revisions": {
+    "config/book.yaml": "sha256:6e51018807c704ac011d11c1b43a5080d5c7c3b359ca1de2cf7d8d9be1863e07",
+    "config/chart-of-accounts.yaml": "sha256:5e31902dc2e9a186ae01dd9abf5531b712f610c426118c5e6fb7df8ebdc417fc",
+    "journals/2026-01/rent.md": "sha256:c29ab6eb727285a493a7a4e4b463f1f58165b4fc639809d4f42d8113e89e8d88"
+  },
+  "tasks": [],
+  "views": [
+    ""
+  ]
+}
+-- want/reconcile.json --
+{
+  "bookId": "lb_golden00000000000000000006",
+  "fiscalYear": 2026,
+  "ok": false,
+  "results": [
+    {
+      "account": "Assets:Bank",
+      "actual": "8500.00",
+      "date": "2026-01-31",
+      "difference": "0.00",
+      "evidence": {
+        "locator": "row 2 balance",
+        "path": "raw/2026-02-statement.csv",
+        "sha": "sha256:4ecd3b610c5e5553ae77f5a0ce1a42029e8d962f8d0d08c95218c0e6c0d632ba"
+      },
+      "evidenceStatus": "matched",
+      "expected": "8500.00",
+      "fiscalYear": 2026,
+      "id": "bank-january",
+      "measure": "amount",
+      "normalSide": "debit",
+      "ok": true,
+      "scale": 2,
+      "scope": "posted",
+      "unit": "USD"
+    },
+    {
+      "account": "Assets:Bank",
+      "actual": "8500.00",
+      "date": "2026-02-28",
+      "difference": "1500.00",
+      "evidence": {
+        "locator": "row 3 balance",
+        "path": "raw/2026-02-statement.csv",
+        "sha": "sha256:4ecd3b610c5e5553ae77f5a0ce1a42029e8d962f8d0d08c95218c0e6c0d632ba"
+      },
+      "evidenceStatus": "matched",
+      "expected": "7000.00",
+      "fiscalYear": 2026,
+      "id": "bank-february",
+      "measure": "amount",
+      "normalSide": "debit",
+      "ok": false,
+      "scale": 2,
+      "scope": "posted",
+      "unit": "USD"
+    }
+  ],
+  "revision": "0915c16762ff0a391a78675ac656a968fc438c677ce3f472f26f8395ede3621b",
+  "source": "local-files"
+}
+-- want/hash-rent.txt --
+sha256:c29ab6eb727285a493a7a4e4b463f1f58165b4fc639809d4f42d8113e89e8d88
+-- want/hash-statement.txt --
+sha256:4ecd3b610c5e5553ae77f5a0ce1a42029e8d962f8d0d08c95218c0e6c0d632ba
+-- want/init/chart-of-accounts.yaml --
+schema_version: 1
+# Starter chart of accounts — a minimal set, not tied to any country's tax
+# forms. Add or rename accounts as you need them. Commented entries are
+# common small-business accounts — uncomment as they apply.
+
+accounts:
+  # Assets
+  - path: Assets:Cash
+    type: asset
+    section: current
+    cash: true
+    description: Cash on hand, including the till and petty cash. Money in a bank account goes to Bank.
+
+  - path: Assets:Bank
+    type: asset
+    section: current
+    cash: true
+    description: The business bank account. Record its deposits and withdrawals to match the statement.
+
+  - path: Assets:Receivables
+    type: asset
+    section: current
+    description: Amounts customers owe for sales already recorded. Reduce it when the payment arrives.
+
+  # Equity
+  - path: Equity:Owner
+    type: equity
+    description: The owner's capital in the business, equal to assets minus liabilities at the start of the year. Updated when the year is closed.
+
+  # Income
+  - path: Income:Sales
+    type: income
+    section: sales
+    description: Sales of the business's main goods and services.
+
+  # Expenses (minimal starter)
+  - path: Expenses:OfficeSupplies
+    type: expense
+    section: operating
+    description: Items used up quickly and low-cost equipment you don't record as an asset, such as stationery or small devices.
+
+  - path: Expenses:Uncategorized
+    type: expense
+    description: A holding place until the right account is known. Move each line out once it is, and keep this empty.
+
+# Additional accounts — uncomment as needed:
+#
+# Assets:
+#   - path: Assets:Inventory
+#     type: asset
+#     section: current
+#     description: Goods and materials still on hand at the end of the period.
+#   - path: Assets:Equipment
+#     type: asset
+#     section: non_current
+#     description: Computers, machines and fittings used for years, recorded as an asset and depreciated. Items you expense at once go to OfficeSupplies.
+#   - path: Assets:EquipmentAccumulatedDepreciation
+#     type: asset
+#     section: non_current
+#     contra: Assets:Equipment  # contra account — deducted from Equipment on the balance sheet
+#     description: Depreciation recorded so far on Equipment. The balance sheet shows it as a deduction from Equipment.
+#   - path: Assets:Vehicle
+#     type: asset
+#     section: non_current
+#     description: Cars, vans and motorbikes used in the business.
+#   - path: Assets:VehicleAccumulatedDepreciation
+#     type: asset
+#     section: non_current
+#     contra: Assets:Vehicle  # contra account — deducted from Vehicle on the balance sheet
+#     description: Depreciation recorded so far on Vehicle. The balance sheet shows it as a deduction from Vehicle.
+#
+# Liabilities:
+#   - path: Liabilities:Payables
+#     type: liability
+#     section: current
+#     description: Amounts owed to suppliers for goods bought and not yet paid.
+#   - path: Liabilities:CreditCard
+#     type: liability
+#     section: current
+#     description: Card spending not yet paid off.
+#   - path: Liabilities:Loans
+#     type: liability
+#     section: non_current
+#     description: Loan balances owed to banks and others. Principal repayments reduce it; interest goes to Interest.
+#   - path: Liabilities:SalesTax
+#     type: liability
+#     section: current
+#     description: Sales tax collected and not yet paid over.
+#
+# Equity:
+#   - path: Equity:Draws
+#     type: equity
+#     description: Money the owner takes out of the business for personal use.
+#
+# Income:
+#   - path: Income:Other
+#     type: income
+#     section: non_operating
+#     description: Income outside the main business.
+#
+# Expenses:
+#   - path: Expenses:Advertising
+#     type: expense
+#     section: operating
+#     description: Ads, flyers, online advertising and promotional items.
+#   - path: Expenses:BankFees
+#     type: expense
+#     section: operating
+#     description: Bank and payment processing fees.
+#   - path: Expenses:ContractLabor
+#     type: expense
+#     section: operating
+#     description: Work contracted out to other people or companies.
+#   - path: Expenses:Depreciation
+#     type: expense
+#     section: operating
+#     description: The share of equipment and vehicle cost charged to this year.
+#   - path: Expenses:Insurance
+#     type: expense
+#     section: operating
+#     description: Business insurance premiums, such as fire, vehicle and liability cover.
+#   - path: Expenses:Interest
+#     type: expense
+#     section: non_operating
+#     description: Interest on loans.
+#   - path: Expenses:Meals
+#     type: expense
+#     section: operating
+#     description: Meals with customers or while working away.
+#   - path: Expenses:ProfessionalFees
+#     type: expense
+#     section: operating
+#     description: Fees for accountants, lawyers and other advisers.
+#   - path: Expenses:Rent
+#     type: expense
+#     section: operating
+#     description: Rent for the office, shop or parking.
+#   - path: Expenses:Repairs
+#     type: expense
+#     section: operating
+#     description: Repairs and upkeep of business equipment, premises and vehicles.
+#   - path: Expenses:Software
+#     type: expense
+#     section: operating
+#     description: Software and online service subscriptions.
+#   - path: Expenses:Taxes
+#     type: expense
+#     section: operating
+#     description: Taxes and public fees the business pays, such as stamp duty and business property or vehicle taxes.
+#   - path: Expenses:Communication
+#     type: expense
+#     section: operating
+#     description: Phone, internet and postage.
+#   - path: Expenses:Travel
+#     type: expense
+#     section: operating
+#     description: Trains, buses and taxis for work, and business trips including lodging.
+#   - path: Expenses:Utilities
+#     type: expense
+#     section: operating
+#     description: Electricity, gas and water for the business.
+#   - path: Expenses:Wages
+#     type: expense
+#     section: operating
+#     description: Wages, salaries and bonuses paid to employees.
+#   - path: Expenses:Misc
+#     type: expense
+#     section: operating
+#     description: Small, occasional costs that no other account fits.
+-- want/init/rules.yaml --
+schema_version: 1
+# Categorization rules. The agent uses these as suggestions when proposing
+# journal entries from raw documents. Rules are additive — the agent may
+# override based on context.
+#
+# See notes/decisions.md for the policies that drive these rules.
+categorization: []

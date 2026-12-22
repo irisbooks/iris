@@ -6,6 +6,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/validate"
 )
 
@@ -42,7 +43,7 @@ func UnlistedAssetAccounts(unlisted []AssetAccountRef, strict bool) (warnings, r
 	for _, r := range unlisted {
 		field := "frontmatter." + r.Field
 		if strict {
-			refusals = append(refusals, validate.MsgError(field, "UNKNOWN_ACCOUNT", book.MsgAssetUnknownAccount,
+			refusals = append(refusals, validate.MsgError(field, "UNKNOWN_ACCOUNT", bookmsg.AssetUnknownAccount,
 				map[string]any{"field": r.Field, "account": fmt.Sprintf("%q", r.Path)}))
 			continue
 		}

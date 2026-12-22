@@ -27,10 +27,6 @@ type updateReport struct {
 	Error           string   `json:"error,omitempty"`
 }
 
-// releaseClient builds the release client for the update features:
-// updateClient, or onlineUpdateClient in the online edition.
-var releaseClient = updateClient
-
 // ossAsset is the oss edition's binary name before _<os>_<arch>.
 const ossAsset = "iris-oss"
 
@@ -84,7 +80,7 @@ func checkUpdate(ctx context.Context, c *binaryupdate.Client, self string) updat
 	r.Instructions = "Run the executable at executablePath with 'update'. Then run 'iris onboard' in your book to refresh agent guidance, and 'iris --version' to verify the running version."
 	if r.Status == "development" {
 		source := "from https://github.com/irisbooks/iris/releases"
-		if edition == "online" {
+		if edition.name == "online" {
 			source = "with the IrisBooks installer"
 		}
 		r.Instructions = "This is a development or prerelease build; automatic replacement is disabled. Install a stable release separately " + source + ", then run its 'onboard' command in your book."
@@ -95,7 +91,7 @@ func checkUpdate(ctx context.Context, c *binaryupdate.Client, self string) updat
 	return r
 }
 
-func cmdUpdate(args []string) int { return runUpdate(args, os.Stdout, os.Stderr) }
+func cmdUpdate(e *env, args []string) int { return runUpdate(args, e.Out, e.Err) }
 
 func runUpdate(args []string, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("iris update", flag.ContinueOnError)
@@ -121,7 +117,7 @@ func runUpdate(args []string, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "iris update: %v\n", err)
 		return 1
 	}
-	c := releaseClient()
+	c := edition.releaseClient()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	r := checkUpdate(ctx, c, self)
 	cancel()

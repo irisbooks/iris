@@ -41,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -167,7 +168,7 @@ func rewriteStruct(raw jsontext.Value, value reflect.Value, scope Scope) (jsonte
 
 	// Scales this object declares apply to all of it, whatever the order.
 	inner, copied := scope, false
-	for name, f := range fields {
+	for name, f := range bykey.All(fields) {
 		if f.scale == "" {
 			continue
 		}
@@ -189,7 +190,7 @@ func rewriteStruct(raw jsontext.Value, value reflect.Value, scope Scope) (jsonte
 	}
 
 	out := make(map[string]jsontext.Value, len(object))
-	for name, child := range object {
+	for name, child := range bykey.All(object) {
 		key := name
 		f, known := fields[name]
 		switch {
@@ -267,7 +268,7 @@ func decimals(raw jsontext.Value, scale int, trim bool) (jsontext.Value, error) 
 		if err := jsonv2.Unmarshal(raw, &object); err != nil {
 			return nil, err
 		}
-		for k := range object {
+		for k := range bykey.All(object) {
 			var err error
 			if object[k], err = decimals(object[k], scale, trim); err != nil {
 				return nil, err
@@ -377,7 +378,7 @@ func minorUnits(raw jsontext.Value, t reflect.Type, scope Scope) (jsontext.Value
 		}
 		fields := typeFields(t)
 		inner, copied := scope, false
-		for name, f := range fields {
+		for name, f := range bykey.All(fields) {
 			if f.scale == "" {
 				continue
 			}
@@ -398,7 +399,7 @@ func minorUnits(raw jsontext.Value, t reflect.Type, scope Scope) (jsontext.Value
 			inner[f.scale] = n
 		}
 		out := make(map[string]jsontext.Value, len(object))
-		for name, child := range object {
+		for name, child := range bykey.All(object) {
 			key := name
 			f, known := fields[name]
 			if !known {
@@ -433,7 +434,7 @@ func minorUnits(raw jsontext.Value, t reflect.Type, scope Scope) (jsontext.Value
 		if err := jsonv2.Unmarshal(raw, &object); err != nil {
 			return nil, err
 		}
-		for k := range object {
+		for k := range bykey.All(object) {
 			var err error
 			if object[k], err = minorUnits(object[k], t.Elem(), scope); err != nil {
 				return nil, err
@@ -489,7 +490,7 @@ func integers(raw jsontext.Value, scale int) (jsontext.Value, error) {
 		if err := jsonv2.Unmarshal(raw, &object); err != nil {
 			return nil, err
 		}
-		for k := range object {
+		for k := range bykey.All(object) {
 			var err error
 			if object[k], err = integers(object[k], scale); err != nil {
 				return nil, err

@@ -7,6 +7,9 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 // Members returns the independent published packages in deterministic order.
@@ -19,8 +22,10 @@ func (o *Overlay) Members() []*Overlay {
 }
 
 // Supports reports whether version satisfies a requires_overlays entry. The
-// lowest listed version is the minimum: a later release of a package never
-// changes a result an earlier release produced, so it satisfies too.
+// lowest listed version is the minimum, and a later release satisfies too:
+// it keeps the results an earlier release produced. That is the overlays
+// repository's release rule, which its CI checks and iris relies on without
+// checking (TESTING.md, I12).
 func Supports(required []string, version string) bool {
 	return len(required) != 0 && version != "" && CompareVersions(version, minimumVersion(required)) >= 0
 }
@@ -45,7 +50,7 @@ func (o *Overlay) Pins() []string {
 }
 
 func configIssue(err error) book.Issue {
-	return book.NewIssue("error", book.FileBook, book.MsgOverlayConfigInvalid, map[string]any{"err": err.Error()})
+	return book.NewIssue("error", book.FileBook, bookmsg.OverlayConfigInvalid, map[string]any{"err": err.Error()})
 }
 
 // pinError names the pin that failed to load, so a caller can say which
@@ -64,25 +69,17 @@ func (e *pinError) Unwrap() error { return e.err }
 // newer bindings. A listed, compatible version is only a download away
 // (iris overlay install), so it is not listed here.
 func NewerThanCarried(pins []string) []string {
-	newest := map[string]string{}
-	for _, carried := range EmbeddedPins() {
-		id, version := ParsePin(carried)
-		newest[id] = version // EmbeddedPins sorts each id's versions ascending
+	index, err := EmbeddedCatalog()
+	if err != nil {
+		index = nil
 	}
-	tooNew := map[string]bool{}
-	if index, err := EmbeddedCatalog(); err == nil {
-		for _, e := range index.Packages {
-			id, version := ParsePin(e.Pin)
-			if top, ok := newest[id]; !ok || CompareVersions(version, top) > 0 {
-				newest[id] = version
-			}
-			tooNew[e.Pin] = e.RequiresBindings > BindingsVersion
-		}
-	}
+	known := release.Filter{IncludeWithdrawn: true, IncludeNewer: true}
 	var out []string
 	for _, pin := range pins {
 		id, version := ParsePin(pin)
-		if top, ok := newest[id]; tooNew[pin] || ok && CompareVersions(version, top) > 0 {
+		e, listed := index.Entry(pin)
+		_, top := ParsePin(index.Newest(id, known))
+		if listed && e.RequiresBindings > BindingsVersion || top != "" && CompareVersions(version, top) > 0 {
 			out = append(out, pin)
 		}
 	}
@@ -166,7 +163,7 @@ func Compose(region string, parts []*Overlay, src Source) (*Overlay, error) {
 		}
 	}
 	for _, p := range parts {
-		for id, versions := range p.RequiresOverlays {
+		for id, versions := range bykey.All(p.RequiresOverlays) {
 			dep := byID[id]
 			if dep == nil {
 				return nil, fmt.Errorf("%s requires pinned overlay %s", p.Pin(), id)

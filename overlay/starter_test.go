@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/irisbooks/iris/overlay/release"
 	"github.com/irisbooks/iris/overlays"
 )
 
@@ -58,7 +59,7 @@ func TestStarterListIsCarriedAndSelfContained(t *testing.T) {
 			continue
 		}
 		for _, id := range ids {
-			e, ok := index.Entry(index.Latest(id))
+			e, ok := index.Entry(index.Newest(id, release.Filter{}))
 			if !ok {
 				t.Fatalf("%s's suggested package %s is not in the package index", region, id)
 			}

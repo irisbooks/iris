@@ -25,23 +25,23 @@ type localWorthBook struct {
 	units    book.Units
 }
 
-func cmdNetworth(args []string) int {
+func cmdNetworth(e *env, args []string) int {
 	if len(args) > 0 {
 		if sub := findSubcommand(networthSubcommands, args[0]); sub != nil {
-			return sub.run(args[1:])
+			return sub.run(e, args[1:])
 		}
 	}
-	return runNetworth("current", args)
+	return runNetworth(e, "current", args)
 }
 
 // networthSubcommands are the views besides the current value; all three
 // share runNetworth's flags.
 var networthSubcommands = []cmd{
-	{name: "history", run: func(args []string) int { return runNetworth("history", args) }},
-	{name: "movers", run: func(args []string) int { return runNetworth("movers", args) }},
+	{name: "history", run: func(e *env, args []string) int { return runNetworth(e, "history", args) }},
+	{name: "movers", run: func(e *env, args []string) int { return runNetworth(e, "movers", args) }},
 }
 
-func runNetworth(mode string, args []string) int {
+func runNetworth(e *env, mode string, args []string) int {
 	name := "iris networth"
 	if mode != "current" {
 		name += " " + mode
@@ -74,30 +74,41 @@ func runNetworth(mode string, args []string) int {
 		fmt.Fprintln(out, "Reads posted local journals and the local price log, including unsynced edits.")
 		fmt.Fprintln(out, "No network; no cloud book inclusion settings. Prints text; --json prints JSON.")
 	}
-	if err := parseFlags(fs, args); err != nil {
+	if err := parseFlags(e, fs, args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
-	fail := func(err error) int { fmt.Fprintf(os.Stderr, "iris networth: %v\n", err); return 1 }
+	fail := func(err error) int { return failed(e, "iris networth", err) }
+	asOfDate, code := parseDateFlag(e, "iris networth", "--as-of", *asOf)
+	if code != 0 {
+		return code
+	}
+	compareDate, code := parseDateFlag(e, "iris networth", "--compare", *compare)
+	if code != 0 {
+		return code
+	}
+	if *months < 1 || *months > 600 {
+		return fail(usagef("--months must be 1–600"))
+	}
 	paths := fs.Args()
 	if (*parent == "") == (len(paths) == 0) {
-		return fail(fmt.Errorf("provide either --books-dir or an explicit list of book folders"))
+		return fail(usagef("provide either --books-dir or an explicit list of book folders"))
 	}
 	if *parent != "" {
 		entries, err := os.ReadDir(*parent)
 		if err != nil {
 			return fail(err)
 		}
-		for _, e := range entries {
-			if e.IsDir() && book.IsBook(filepath.Join(*parent, e.Name())) {
-				paths = append(paths, filepath.Join(*parent, e.Name()))
+		for _, dirent := range entries {
+			if dirent.IsDir() && book.IsBook(filepath.Join(*parent, dirent.Name())) {
+				paths = append(paths, filepath.Join(*parent, dirent.Name()))
 			}
 		}
 	}
 	if len(paths) == 0 {
-		return fail(fmt.Errorf("no local books found"))
+		return fail(usagef("no local books found"))
 	}
 	var books []localWorthBook
 	seenPaths, seenIDs := map[string]bool{}, map[string]bool{}
@@ -107,23 +118,26 @@ func runNetworth(mode string, args []string) int {
 			return fail(err)
 		}
 		abs, err = filepath.EvalSymlinks(abs)
+		if os.IsNotExist(err) {
+			return fail(&book.NotBookError{Path: p})
+		}
 		if err != nil {
 			return fail(err)
 		}
 		if seenPaths[abs] {
-			return fail(fmt.Errorf("duplicate book folder %s", p))
+			return fail(usagef("duplicate book folder %s", p))
 		}
 		seenPaths[abs] = true
 		captured, err := analytics.ReadBook(abs)
-		cfg := captured.Config
 		if err != nil {
-			return fail(err)
+			return fail(readBookError(p, err))
 		}
+		cfg := captured.Config
 		if cfg.FiscalYear == 0 {
 			return fail(fmt.Errorf("%s: fiscal_year is required", p))
 		}
 		if cfg.BookID != "" && seenIDs[cfg.BookID] {
-			return fail(fmt.Errorf("duplicate book identity %s; select only one copy", cfg.BookID))
+			return fail(usagef("duplicate book identity %s; select only one copy", cfg.BookID))
 		}
 		seenIDs[cfg.BookID] = true
 		books = append(books, localWorthBook{path: abs, cfg: cfg, chart: captured.Chart, journals: captured.Journals, units: cfg.UnitTable(), assets: captured.Assets})
@@ -143,14 +157,14 @@ func runNetworth(mode string, args []string) int {
 		scale = books[0].cfg.Scale
 		for _, b := range books {
 			if b.cfg.Currency != cur || b.cfg.Scale != scale {
-				return fail(fmt.Errorf("mixed currencies/scales require --currency"))
+				return fail(usagef("mixed currencies/scales require --currency"))
 			}
 		}
 	} else {
 		var ok bool
 		scale, ok = book.DefaultScale(cur)
 		if !ok {
-			return fail(fmt.Errorf("unknown reporting currency %s", cur))
+			return fail(usagef("unknown reporting currency %s", cur))
 		}
 	}
 	regions := make([]string, 0, len(books))
@@ -159,14 +173,7 @@ func runNetworth(mode string, args []string) int {
 	}
 	at := book.LatestTodayAt(clock.Now(), regions...)
 	if *asOf != "" {
-		var err error
-		at, err = time.Parse("2006-01-02", *asOf)
-		if err != nil {
-			return fail(err)
-		}
-	}
-	if *months < 1 || *months > 600 {
-		return fail(fmt.Errorf("months must be 1–600"))
+		at = asOfDate
 	}
 	observations, conflicts, err := reportPricesFor(*parent)
 	if err != nil {
@@ -179,7 +186,7 @@ func runNetworth(mode string, args []string) int {
 	// Every mode says which books it left out; history and movers have no
 	// field for it, and a total that silently drops a book misleads.
 	for _, u := range data.Unreadable {
-		fmt.Fprintf(os.Stderr, "iris networth: %s couldn't be read, so it isn't counted: %s\n", u.BookID, u.Detail)
+		fmt.Fprintf(e.Err, "iris networth: %s couldn't be read, so it isn't counted: %s\n", u.BookID, u.Detail)
 	}
 	value := data.StatementAt
 	switch mode {
@@ -203,7 +210,7 @@ func runNetworth(mode string, args []string) int {
 			statement := value(date)
 			points = append(points, point{Date: date, Total: statement.Total, PriceConflicts: affectedPriceConflicts(statement, observations, conflicts)})
 		}
-		return emitOutput(struct {
+		return emitOutput(e, struct {
 			Currency      string  `json:"currency"`
 			CurrencyScale int     `json:"currencyScale" amountscale:"currency"`
 			Points        []point `json:"points"`
@@ -211,21 +218,18 @@ func runNetworth(mode string, args []string) int {
 	case "movers":
 		prior := time.Date(at.Year(), at.Month(), 0, 0, 0, 0, 0, time.UTC)
 		if *compare != "" {
-			prior, err = time.Parse("2006-01-02", *compare)
-			if err != nil {
-				return fail(err)
-			}
+			prior = compareDate
 		}
 		current, previous := value(at), value(prior)
 		affected := affectedPriceConflicts(current, observations, conflicts)
 		affected = append(affected, affectedPriceConflicts(previous, observations, conflicts)...)
-		return emitOutput(struct {
+		return emitOutput(e, struct {
 			networth.MoversResult
 			PriceConflicts []localPriceConflict `json:"priceConflicts,omitempty"`
 		}{networth.Movers(current, previous), affected}, nil, *asJSON, textOptions{})
 	default:
 		statement := value(at)
-		return emitOutput(struct {
+		return emitOutput(e, struct {
 			networth.Statement
 			PriceConflicts []localPriceConflict `json:"priceConflicts,omitempty"`
 		}{statement, affectedPriceConflicts(statement, observations, conflicts)}, nil, *asJSON, textOptions{})
@@ -233,7 +237,7 @@ func runNetworth(mode string, args []string) int {
 }
 
 func localAnalytics(books []localWorthBook, observations []pricestore.Observation, currency string, scale int) (analytics.Dataset, error) {
-	in := analytics.Input{Currency: currency, Scale: scale, GeneratedAt: time.Now()}
+	in := analytics.Input{Currency: currency, Scale: scale, GeneratedAt: clock.Now()}
 	for _, b := range books {
 		c := b.cfg
 		if c.BookID == "" {
@@ -243,7 +247,7 @@ func localAnalytics(books []localWorthBook, observations []pricestore.Observatio
 		in.Books = append(in.Books, analytics.Book{Config: c, Chart: b.chart, Journals: b.journals, Assets: b.assets})
 	}
 	for _, p := range observations {
-		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, ValueMicro: p.ValueMicro, Source: p.Source})
+		in.Prices = append(in.Prices, analytics.Price{Unit: p.Unit, Currency: p.Currency, Date: p.Date, Price: p.Price, Source: p.Source})
 	}
 	// One book that can't be read is listed as not counted; the others still are.
 	return analytics.CompileAvailable(in)

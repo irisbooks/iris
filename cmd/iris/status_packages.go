@@ -47,13 +47,13 @@ type statusPackageUpdate struct {
 
 const packageIndexRefresh = "iris overlay upgrade --dry-run"
 
-func loadStatusPackages(root string, cfg book.Config, views []string, interactive bool) statusPackages {
+func loadStatusPackages(root string, cfg book.Config, views []string, ask *env) statusPackages {
 	var out statusPackages
 	out.context, out.contextErr = loadBookContext(root, "", "", views)
-	out.overlay, out.warnings = resolveBookOverlay(root, cfg, interactive)
+	out.overlay, out.warnings = resolveBookOverlay(root, cfg, ask)
 	pins, selected, err := viewPackagePins(viewBook{path: root, config: cfg})
 	if err != nil {
-		out.warnings = append(out.warnings, book.Issue{Severity: "warning", Code: "overlay.snapshot-invalid", Message: err.Error()})
+		out.warnings = append(out.warnings, book.Issue{Severity: "warning", MsgCode: "overlay.snapshot-invalid", Message: err.Error()})
 	}
 	for _, pin := range pins {
 		if !selected[pin] {
@@ -108,8 +108,8 @@ func packageRegion(pin string, index *overlay.Catalog) string {
 	return ""
 }
 
-func printStatusPackages(s statusPackages, cfg book.Config) {
-	selected := append([]string{}, selectedPins(cfg)...)
+func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
+	selected := append([]string{}, cfg.SelectedPins()...)
 	sort.Strings(selected)
 	resolved := make([]string, 0, len(s.context.Enabled))
 	for _, p := range s.context.Enabled {
@@ -118,55 +118,55 @@ func printStatusPackages(s statusPackages, cfg book.Config) {
 	sort.Strings(resolved)
 	switch {
 	case len(selected) == 0:
-		fmt.Println("  Packages:     none selected")
+		fmt.Fprintln(e.Out, "  Packages:     none selected")
 	default:
-		fmt.Printf("  Packages:     %s\n", strings.Join(selected, ", "))
+		fmt.Fprintf(e.Out, "  Packages:     %s\n", termSafeLine(strings.Join(selected, ", ")))
 	}
 	if len(resolved) > 0 && strings.Join(resolved, ",") != strings.Join(selected, ",") {
-		fmt.Printf("  Resolved:     %s\n", strings.Join(resolved, ", "))
+		fmt.Fprintf(e.Out, "  Resolved:     %s\n", termSafeLine(strings.Join(resolved, ", ")))
 	}
 	if len(s.kept) > 0 {
-		fmt.Printf("  Not selected: %s (copied into the book)\n", strings.Join(s.kept, ", "))
+		fmt.Fprintf(e.Out, "  Not selected: %s (copied into the book)\n", termSafeLine(strings.Join(s.kept, ", ")))
 	}
 	if s.context.LocalLayer != "" {
-		fmt.Printf("  Local layer:  book:%s\n", s.context.LocalLayer)
+		fmt.Fprintf(e.Out, "  Local layer:  book:%s\n", s.context.LocalLayer)
 	}
 	if ix := s.index; ix != nil {
 		switch {
 		case ix.Error != "":
-			fmt.Printf("  Index:        unreadable: %s\n", ix.Error)
+			fmt.Fprintf(e.Out, "  Index:        unreadable: %s\n", termSafeLine(ix.Error))
 		case ix.Source == "fetched" && ix.FetchedAt != nil:
-			fmt.Printf("  Index:        fetched %s (serial %d)\n", ix.FetchedAt.Local().Format("2006-01-02"), ix.Serial)
+			fmt.Fprintf(e.Out, "  Index:        fetched %s (serial %d)\n", ix.FetchedAt.Local().Format("2006-01-02"), ix.Serial)
 		case ix.Source == "fetched":
-			fmt.Printf("  Index:        fetched (serial %d)\n", ix.Serial)
+			fmt.Fprintf(e.Out, "  Index:        fetched (serial %d)\n", ix.Serial)
 		default:
 			issued, _, _ := strings.Cut(ix.Issued, "T")
-			fmt.Printf("  Index:        built into iris (serial %d, %s)\n", ix.Serial, issued)
+			fmt.Fprintf(e.Out, "  Index:        built into iris (serial %d, %s)\n", ix.Serial, issued)
 		}
 		for _, u := range ix.Updates {
-			fmt.Printf("  Newer:        %s (this book: %s)\n", u.Newer, u.Pin)
+			fmt.Fprintf(e.Out, "  Newer:        %s (this book: %s)\n", u.Newer, termSafeLine(u.Pin))
 		}
 		if len(ix.NotInBook) > 0 {
-			fmt.Printf("  Not in book:  %s\n", strings.Join(ix.NotInBook, ", "))
+			fmt.Fprintf(e.Out, "  Not in book:  %s\n", termSafeLine(strings.Join(ix.NotInBook, ", ")))
 		}
 	}
 
 	if s.contextErr != nil {
-		fmt.Printf("  Problem:      %v\n", s.contextErr)
+		fmt.Fprintf(e.Out, "  Problem:      %s\n", termSafeLine(s.contextErr.Error()))
 		return
 	}
 	if s.overlay != nil && len(s.overlay.Tasks) > 0 {
-		fmt.Printf("Tasks (%d):\n", len(s.overlay.Tasks))
+		fmt.Fprintf(e.Out, "Tasks (%d):\n", len(s.overlay.Tasks))
 		width := 0
 		for _, t := range s.overlay.Tasks {
 			width = max(width, len(t.ID))
 		}
 		for _, t := range s.overlay.Tasks {
-			fmt.Printf("  %-*s  %s\n", width, t.ID, t.Title)
+			fmt.Fprintf(e.Out, "  %-*s  %s\n", width, t.ID, t.Title)
 		}
-		fmt.Println("  Task metadata guides work; it does not establish eligibility or posting authority.")
+		fmt.Fprintln(e.Out, "  Task metadata guides work; it does not establish eligibility or posting authority.")
 	} else {
-		fmt.Println("Tasks:          none; `iris status --packages` shows what the packages define")
+		fmt.Fprintln(e.Out, "Tasks:          none; `iris status --packages` shows what the packages define")
 	}
 	if s.overlay != nil {
 		recipes := make([]string, 0, len(s.overlay.Recipes))
@@ -184,18 +184,18 @@ func printStatusPackages(s statusPackages, cfg book.Config) {
 			if len(list.ids) == 0 {
 				continue
 			}
-			fmt.Printf("%s (%d):\n", list.heading, len(list.ids))
+			fmt.Fprintf(e.Out, "%s (%d):\n", list.heading, len(list.ids))
 			for _, id := range list.ids {
-				fmt.Printf("  %s\n", id)
+				fmt.Fprintf(e.Out, "  %s\n", termSafeLine(id))
 			}
 		}
 	}
 	if len(s.context.Diagnostics) == 0 {
-		fmt.Println("Diagnostics:    none")
+		fmt.Fprintln(e.Out, "Diagnostics:    none")
 		return
 	}
-	fmt.Println("Diagnostics:")
+	fmt.Fprintln(e.Out, "Diagnostics:")
 	for _, d := range s.context.Diagnostics {
-		fmt.Printf("  %s %s: %s\n", d.Severity, d.Code, d.Message)
+		fmt.Fprintf(e.Out, "  %s %s: %s\n", d.Severity, d.Code, termSafeLine(d.Message))
 	}
 }

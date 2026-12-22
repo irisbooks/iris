@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/validate/verdict"
 )
@@ -82,6 +84,9 @@ type validateStats struct {
 	// order met.
 	used     []string
 	usedSeen map[string]bool
+	// totals adds up the journals met; tooLarge says it already failed.
+	totals   accounting.Totals
+	tooLarge bool
 }
 
 func (s *validateStats) countChart(accounts []book.Account) {
@@ -118,7 +123,9 @@ func (s *validateStats) countJournal(j book.Journal) {
 	}
 }
 
-func (s *validateStats) countAsset(a book.Asset) {
+// countAsset takes the asset's path in the book: checked matches a schedule to
+// the findings about it by that path.
+func (s *validateStats) countAsset(a book.Asset, rel string) {
 	// The ledger turns these into depreciation lines.
 	for _, r := range verdict.AssetAccountRefs(&a) {
 		s.use(r.Path)
@@ -126,7 +133,7 @@ func (s *validateStats) countAsset(a book.Asset) {
 	if a.ScheduleSource == nil || len(a.Schedule) == 0 {
 		return
 	}
-	s.schedules = append(s.schedules, validateReplay{Kind: "schedule", File: a.FilePath, Asset: a.Name, Source: a.ScheduleSource.Overlay})
+	s.schedules = append(s.schedules, validateReplay{Kind: "schedule", File: rel, Asset: a.Name, Source: a.ScheduleSource.Overlay})
 }
 
 func (s *validateStats) countFiling(f book.Filing, rel string, issues []book.Issue) {
@@ -141,20 +148,20 @@ func (s *validateStats) countFiling(f book.Filing, rel string, issues []book.Iss
 // names, so each lists exactly the codes those checks emit.
 var validateGuarantees = []struct {
 	id, unit string
-	codes    []book.MsgCode
+	codes    []bookmsg.Code
 	// byFile counts failing records by file (one entry), not by finding (one line).
 	byFile bool
 }{
-	{"balanced", "entries", []book.MsgCode{book.MsgLineImbalance, book.MsgUnbalancedJournal}, true},
-	{"accounts", "lines", []book.MsgCode{book.MsgAccountNotInChart, book.MsgUnknownAccountStrict, book.MsgUnknownAccountLenient, book.MsgUnknownAccountNoPrefix}, false},
-	{"documents", "citations", []book.MsgCode{book.MsgMissingRefForward}, false},
-	{"months", "entries", []book.MsgCode{book.MsgPathMonthMismatch, book.MsgPathDateMismatch, book.MsgDateOutOfRange}, true},
-	{"closed", "lines", []book.MsgCode{book.MsgAccountClosed}, false},
+	{"balanced", "entries", []bookmsg.Code{bookmsg.LineImbalance, bookmsg.UnbalancedJournal, bookmsg.AmountsTooLarge, bookmsg.BookAmountsTooLarge}, true},
+	{"accounts", "lines", []bookmsg.Code{bookmsg.AccountNotInChart, bookmsg.UnknownAccountStrict, bookmsg.UnknownAccountLenient, bookmsg.UnknownAccountNoPrefix}, false},
+	{"documents", "citations", []bookmsg.Code{bookmsg.MissingRefForward}, false},
+	{"months", "entries", []bookmsg.Code{bookmsg.PathMonthMismatch, bookmsg.PathDateMismatch, bookmsg.DateOutOfRange}, true},
+	{"closed", "lines", []bookmsg.Code{bookmsg.AccountClosed}, false},
 }
 
 // replayCodes are the findings that say a recorded schedule didn't come out
 // the same, or couldn't be worked out again.
-var replayCodes = []book.MsgCode{book.MsgOverlayReplayMismatch, book.MsgOverlayRecipeError, book.MsgOverlayReplayUnavailable, book.MsgOverlayResultCorrected}
+var replayCodes = []bookmsg.Code{bookmsg.OverlayReplayMismatch, bookmsg.OverlayRecipeError, bookmsg.OverlayReplayUnavailable, bookmsg.OverlayResultCorrected}
 
 func (run *bookValidation) checked(issues []book.Issue) validateChecked {
 	s, rep := run.stats, run.report
@@ -174,7 +181,7 @@ func (run *bookValidation) checked(issues []book.Issue) validateChecked {
 		}
 		files := map[string]bool{}
 		for _, issue := range issues {
-			if !slices.Contains(g.codes, issue.Code) {
+			if !slices.Contains(g.codes, issue.MsgCode) {
 				continue
 			}
 			if g.byFile {
@@ -202,7 +209,7 @@ func (run *bookValidation) checked(issues []book.Issue) validateChecked {
 	out.Reproduced = append(out.Reproduced, s.filings...)
 	for _, schedule := range s.schedules {
 		schedule.OK = !slices.ContainsFunc(issues, func(issue book.Issue) bool {
-			return issue.FilePath == schedule.File && slices.Contains(replayCodes, issue.Code)
+			return issue.FilePath == schedule.File && slices.Contains(replayCodes, issue.MsgCode)
 		})
 		out.Reproduced = append(out.Reproduced, schedule)
 	}

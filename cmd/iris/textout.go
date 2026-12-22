@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
-	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -35,17 +34,16 @@ type textOptions struct {
 }
 
 // emitOutput prints v as text, or as JSON when asJSON is set.
-func emitOutput(v any, scope amountjson.Scope, asJSON bool, opts textOptions) int {
+func emitOutput(e *env, v any, scope amountjson.Scope, asJSON bool, opts textOptions) int {
 	if asJSON {
-		return emitJSONAt(v, scope)
+		return emitJSONAt(e, v, scope)
 	}
 	raw, err := marshalOutputJSONAt(v, scope)
 	if err == nil {
-		err = writeTextResult(os.Stdout, raw, v, opts)
+		err = writeTextResult(e.Out, raw, v, opts)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "iris: render text: %v\n", err)
-		return 1
+		return failed(e, "iris", fmt.Errorf("render text: %w", err))
 	}
 	return 0
 }
@@ -280,7 +278,7 @@ func (r *textRenderer) value(key string, n *textNode, indent int) {
 		case allKind(n.items, 's', 'l'):
 			cells := make([]string, len(n.items))
 			for i, item := range n.items {
-				cells[i] = scalarText(item)
+				cells[i] = inlineText(item)
 			}
 			r.line(indent, label+" "+strings.Join(cells, ", "))
 		case allKind(n.items, 'o'):
@@ -382,7 +380,7 @@ func (r *textRenderer) flatten(prefix string, n *textNode, row map[string]string
 		case 'a':
 			if headers := r.columns[key]; allKind(v.items, 's', 'l') && len(headers) == len(v.items) && len(v.items) > 0 {
 				for j, item := range v.items {
-					set(headers[j], scalarText(item))
+					set(headers[j], inlineText(item))
 				}
 				continue
 			}

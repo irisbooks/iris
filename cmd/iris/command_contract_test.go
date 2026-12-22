@@ -20,30 +20,9 @@ import (
 
 func captureCLI(t *testing.T, args []string) (string, string, int) {
 	t.Helper()
-	root := t.TempDir()
-	out, err := os.Create(filepath.Join(root, "stdout"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer out.Close()
-	stderr, err := os.Create(filepath.Join(root, "stderr"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stderr.Close()
-	oldOut, oldErr := os.Stdout, os.Stderr
-	os.Stdout, os.Stderr = out, stderr
-	defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
-	code := realMain(args, out, stderr)
-	output, err := os.ReadFile(out.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	diagnostics, err := os.ReadFile(stderr.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(output), string(diagnostics), code
+	var output, diagnostics strings.Builder
+	code := realMain(captured(&output, &diagnostics), args)
+	return output.String(), diagnostics.String(), code
 }
 
 func TestCommandHelpIsOfflineAndSuccessful(t *testing.T) {
@@ -190,7 +169,7 @@ func TestInterspersedFlagsRespectValuesAndEndOfOptions(t *testing.T) {
 	var views multiFlag
 	fs.Var(&views, "view", "view")
 	enabled := fs.Bool("enabled", false, "enabled")
-	if err := parseFlags(fs, []string{"record.md", "--amount", "-3", "--view", "tax", "--enabled", "--view=management", "--", "--literal.md"}); err != nil {
+	if err := parseFlags(discard(), fs, []string{"record.md", "--amount", "-3", "--view", "tax", "--enabled", "--view=management", "--", "--literal.md"}); err != nil {
 		t.Fatal(err)
 	}
 	if *amount != -3 || !*enabled || !reflect.DeepEqual([]string(views), []string{"tax", "management"}) || !reflect.DeepEqual(fs.Args(), []string{"record.md", "--literal.md"}) {

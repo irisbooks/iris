@@ -57,9 +57,8 @@ type Result struct {
 	Markdown string    `json:"markdown,omitempty"`
 }
 
-// Outline and SectionText share the manual's heading selectors with package
-// guides. Fenced examples never become selectable headings.
-func Outline(text string) []Section { return sectionsOf(text) }
+// SectionText is the section of text whose heading has id, by the selectors
+// package guides share. Fenced examples never become selectable headings.
 func SectionText(text, id string) (string, error) {
 	for _, section := range sectionsOf(text) {
 		if section.ID == id {

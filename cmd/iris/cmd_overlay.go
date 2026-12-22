@@ -12,13 +12,15 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 // cmdOverlay dispatches explicit Book-contained package selections. Omitted
 // and empty selections enable no optional behavior, regardless of region.
-func cmdOverlay(args []string) int {
-	return dispatch("iris overlay", overlaySubcommands, args, printOverlayUsage)
+func cmdOverlay(e *env, args []string) int {
+	return dispatch(e, "iris overlay", overlaySubcommands, args, printOverlayUsage)
 }
 
 var overlaySubcommands = []cmd{
@@ -57,23 +59,18 @@ func printOverlayUsage(w io.Writer) {
 // openBookOverlay resolves the book at arg, parses its config and loads
 // the overlay in effect. Warnings (a pin this iris cannot honour, an
 // untrusted book layer) are printed to stderr so a script sees them.
-func openBookOverlay(cmd, arg string, interactive bool) (string, book.Config, *overlay.Overlay, int) {
-	bookPath, code := resolveBookPath(cmd, arg, os.Stderr)
+func openBookOverlay(e *env, cmd, arg string, ask *env) (string, book.Config, *overlay.Overlay, int) {
+	bookPath, code := resolveBookPath(cmd, arg, e.Err)
 	if code != 0 {
 		return "", book.Config{}, nil, code
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(os.Stderr, "%s: %s is not an IrisBooks book\n", cmd, bookPath)
-		return "", book.Config{}, nil, 1
-	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
-		return "", book.Config{}, nil, 1
+		return "", book.Config{}, nil, failed(e, cmd, err)
 	}
-	ov, warnings := resolveBookOverlay(bookPath, cfg, interactive)
+	ov, warnings := resolveBookOverlay(bookPath, cfg, ask)
 	for _, w := range warnings {
-		fmt.Fprintf(os.Stderr, "%s: %s: %s\n", w.Severity, w.FilePath, w.Localize(cfg.Language))
+		printIssue(e.Err, w.Severity, w.FilePath, w.Localize(cfg.Language))
 		if w.Severity == "error" {
 			return "", book.Config{}, nil, 1
 		}
@@ -84,48 +81,48 @@ func openBookOverlay(cmd, arg string, interactive bool) (string, book.Config, *o
 // printPackageListing is `iris status --packages`: the selected packages in
 // full — pins, fields, parameter schemas, rules, recipes, derivations,
 // completions and guides — in the book's language.
-func printPackageListing(cfg book.Config, ov *overlay.Overlay) {
+func printPackageListing(e *env, cfg book.Config, ov *overlay.Overlay) {
 	if ov == nil {
-		fmt.Printf("No optional packages enabled for %s. Core checks remain active.\n", cfg.Region)
-		printCompletions(ov)
+		fmt.Fprintf(e.Out, "No optional packages enabled for %s. Core checks remain active.\n", termSafeLine(cfg.Region))
+		printCompletions(e, ov)
 		return
 	}
-	fmt.Printf("Package: %s (pinned: %s)\n", ov.Pin(), cfgPinOrNone(cfg))
+	fmt.Fprintf(e.Out, "Package: %s (pinned: %s)\n", ov.Pin(), termSafeLine(cfgPinOrNone(cfg)))
 	if ov.BookSHA != "" {
-		fmt.Printf("Book layer: config/overlays/ (book:%s)\n", ov.BookSHA)
+		fmt.Fprintf(e.Out, "Book layer: config/overlays/ (book:%s)\n", ov.BookSHA)
 	}
-	fmt.Printf("Rules: %d   Recipes: %d   Derivations: %d\n", len(ov.Rules), len(ov.Recipes), len(ov.Derivations))
+	fmt.Fprintf(e.Out, "Rules: %d   Recipes: %d   Derivations: %d\n", len(ov.Rules), len(ov.Recipes), len(ov.Derivations))
 	for _, r := range ov.Rules {
-		fmt.Printf("  rule %s (%s%s)\n", r.ID, r.Target, ruleTags(r))
+		fmt.Fprintf(e.Out, "  rule %s (%s%s)\n", r.ID, r.Target, ruleTags(r))
 	}
 	for _, r := range ov.Recipes {
-		fmt.Printf("  recipe %s (%s) — %s\n", r.ID, r.Output, firstLine(inLanguage(r.Description, cfg.Language)))
+		fmt.Fprintf(e.Out, "  recipe %s (%s) — %s\n", r.ID, r.Output, firstLine(inLanguage(r.Description, cfg.Language)))
 		for _, p := range r.Params {
 			req := "required"
 			if !p.Required {
 				req = fmt.Sprintf("default %v", p.Default)
 			}
-			fmt.Printf("    --set %s=<%s>  %s (%s)\n", p.Name, p.Type, p.Doc, req)
+			fmt.Fprintf(e.Out, "    --set %s=<%s>  %s (%s)\n", p.Name, p.Type, p.Doc, req)
 		}
 	}
 	for _, f := range ov.Fields {
-		fmt.Printf("  field %s (%s) — %s\n", f.Path, f.Type, inLanguage(f.Description, cfg.Language))
+		fmt.Fprintf(e.Out, "  field %s (%s) — %s\n", f.Path, f.Type, inLanguage(f.Description, cfg.Language))
 		for _, choice := range f.Enum {
-			fmt.Printf("    %v — %s\n", choice.Value, inLanguage(choice.Label, cfg.Language))
+			fmt.Fprintf(e.Out, "    %v — %s\n", choice.Value, inLanguage(choice.Label, cfg.Language))
 		}
 	}
 	for _, g := range ov.Guides {
-		fmt.Printf("  guide %s (iris overlay guide %s)\n", g.ID, g.ID)
+		fmt.Fprintf(e.Out, "  guide %s (iris overlay guide %s)\n", g.ID, g.ID)
 	}
 	for _, d := range ov.Derivations {
-		fmt.Printf("  derivation %s → %s.%s\n", d.ID, d.Target, d.Field)
+		fmt.Fprintf(e.Out, "  derivation %s → %s.%s\n", d.ID, d.Target, d.Field)
 	}
-	printCompletions(ov)
+	printCompletions(e, ov)
 }
 
-func printCompletions(ov *overlay.Overlay) {
+func printCompletions(e *env, ov *overlay.Overlay) {
 	for _, c := range ov.CompletionMetadata() {
-		fmt.Printf("  completion %s → %s (%s)\n", c["id"], c["call"], c["overlay"])
+		fmt.Fprintf(e.Out, "  completion %s → %s (%s)\n", c["id"], c["call"], c["overlay"])
 	}
 }
 
@@ -231,7 +228,7 @@ func (s setFlags) Set(v string) error {
 // cmdOverlayRecipe runs a recipe and prints its proposal; --apply records
 // it (rows + provenance under schedule: / schedule_source: of an asset
 // file, or a filing under filings/) for the person to review.
-func cmdOverlayRecipe(args []string) int {
+func cmdOverlayRecipe(e *env, args []string) int {
 	const cmd = "iris overlay recipe"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	sets := setFlags{}
@@ -247,7 +244,7 @@ func cmdOverlayRecipe(args []string) int {
 		fmt.Fprintln(fs.Output(), "which `iris validate` replays; without --apply it is only printed.")
 		fmt.Fprintln(fs.Output(), "A param that accepts only one value may be left out; it is filled with that value.")
 	}
-	if err := parseBookFlags(fs, args, 1); err != nil {
+	if err := parseBookFlags(e, fs, args, 1); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() < 1 {
@@ -255,42 +252,38 @@ func cmdOverlayRecipe(args []string) int {
 		return 2
 	}
 	if *apply && *write == "" {
-		fmt.Fprintln(os.Stderr, cmd+": --apply requires --out PATH")
-		return 2
+		return failed(e, cmd, usagef("--apply requires --out PATH"))
 	}
 	id := fs.Arg(0)
 	bookArg := ""
 	if fs.NArg() == 2 {
 		bookArg = fs.Arg(1)
 	}
-	bookPath, cfg, ov, code := openBookOverlay(cmd, bookArg, !*asJSON && stdinIsTerminal())
+	bookPath, cfg, ov, code := openBookOverlay(e, cmd, bookArg, e.asking(!*asJSON))
 	if code != 0 {
 		return code
 	}
 	if ov == nil || ov.Recipe(id) == nil {
-		fmt.Fprintf(os.Stderr, "%s: no recipe %q for this book (see `iris status --packages`)\n", cmd, id)
-		return 1
+		return failed(e, cmd, fmt.Errorf("no recipe %q for this book (see `iris status --packages`)", id))
 	}
 	res, err := runBookRecipe(bookPath, cfg, ov, id, sets)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	written := ""
 	if *apply {
 		target, err := recordRecipeResult(bookPath, cfg, *write, res)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
-			return 1
+			return failed(e, cmd, err)
 		}
 		written = target
 	}
 	if *asJSON {
-		return emitJSON(recipeResultJSON(res, written, cfg.Scale))
+		return emitJSON(e, recipeResultJSON(res, written, cfg.Scale))
 	}
-	printRecipeResult(os.Stdout, res, cfg.Scale)
+	printRecipeResult(e.Out, res, cfg.Scale)
 	if written != "" {
-		fmt.Printf("\nRecorded in %s with provenance %s / %s. Review it, then `iris validate`.\n", written, res.Source.Overlay, res.Source.Recipe)
+		fmt.Fprintf(e.Out, "\nRecorded in %s with provenance %s / %s. Review it, then `iris validate`.\n", written, res.Source.Overlay, res.Source.Recipe)
 	}
 	return 0
 }
@@ -365,13 +358,20 @@ func recipeResultJSON(res *overlay.RecipeResult, written string, scale int) map[
 // (book-relative). Schedule recipes need an asset file, which is
 // rewritten with the rows under schedule: and the provenance under
 // schedule_source:; figures recipes write a filing under filings/.
-// Returns the book-relative path written.
+// Returns the book-relative path written. It holds the book's sync lock,
+// as installing and selecting packages do, so the copy of the book's own
+// layer it keeps and the record that names it land together.
 func recordRecipeResult(bookPath string, cfg book.Config, rel string, res *overlay.RecipeResult) (string, error) {
 	if err := book.EnsureWritable(bookPath); err != nil {
 		return "", err
 	}
+	unlock, err := booksync.Lock(bookPath)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	if strings.HasPrefix(res.Source.Overlay, "book:") {
-		if err := retainLocalOverlay(bookPath, res.Source.Overlay); err != nil {
+		if err := lifecycle.RetainLocal(lifecycleBook(bookPath), res.Source.Overlay); err != nil {
 			return "", err
 		}
 	}
@@ -394,7 +394,7 @@ func recordRecipeResult(bookPath string, cfg book.Config, rel string, res *overl
 		a.Schedule = res.Rows
 		src := res.Source
 		a.ScheduleSource = &src
-		if err := book.WriteAsset(abs, a, cfg.Scale); err != nil {
+		if err := book.WriteAsset(bookPath, rel, a, cfg.Scale); err != nil {
 			return "", err
 		}
 		return rel, nil
@@ -407,7 +407,7 @@ func recordRecipeResult(bookPath string, cfg book.Config, rel string, res *overl
 // cmdOverlayTest runs the golden suites of every layer in effect, or —
 // with --dir — of one published-overlay directory outside any book (the
 // public overlays repo's CI runs it on each overlay a PR touches).
-func cmdOverlayTest(args []string) int {
+func cmdOverlayTest(e *env, args []string) int {
 	const cmd = "iris overlay test"
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	asJSON := addJSONFlag(fs)
@@ -418,31 +418,28 @@ func cmdOverlayTest(args []string) int {
 		fmt.Fprintln(fs.Output(), "config/overlays/, or with --dir of one package directory outside a book.")
 		fmt.Fprintln(fs.Output(), "Changes nothing. Offline.")
 	}
-	if err := parseBookFlags(fs, args, 0); err != nil {
+	if err := parseBookFlags(e, fs, args, 0); err != nil {
 		return flagExitCode(err)
 	}
 	var results []layerResult
 	var err error
 	if *dir != "" {
 		if fs.NArg() > 0 {
-			fmt.Fprintf(os.Stderr, "%s: --dir takes no book-path\n", cmd)
-			return 2
+			return failed(e, cmd, usagef("--dir takes no book-path"))
 		}
 		results, err = overlayDirTestResults(*dir)
 	} else {
-		bookPath, cfg, ov, code := openBookOverlay(cmd, firstArg(fs), !*asJSON && stdinIsTerminal())
+		bookPath, cfg, ov, code := openBookOverlay(e, cmd, firstArg(fs), e.asking(!*asJSON))
 		if code != 0 {
 			return code
 		}
 		if ov == nil {
-			fmt.Fprintf(os.Stderr, "%s: no package for region %s\n", cmd, cfg.Region)
-			return 1
+			return failed(e, cmd, fmt.Errorf("no package for region %s", cfg.Region))
 		}
 		results, err = overlayTestResults(bookPath, cfg, ov)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, err)
 	}
 	failed := 0
 	for _, r := range results {
@@ -462,7 +459,7 @@ func cmdOverlayTest(args []string) int {
 		for _, r := range results {
 			out = append(out, caseJSON{Layer: r.Layer, Suite: r.Suite, Name: r.Name, Passed: r.Passed(), Failures: r.Failures})
 		}
-		if code := emitJSON(map[string]any{"ok": failed == 0, "cases": len(results), "failed": failed, "results": out}); code != 0 {
+		if code := emitJSON(e, map[string]any{"ok": failed == 0, "cases": len(results), "failed": failed, "results": out}); code != 0 {
 			return code
 		}
 	} else {
@@ -471,12 +468,12 @@ func cmdOverlayTest(args []string) int {
 			if !r.Passed() {
 				mark = "FAIL"
 			}
-			fmt.Printf("%s  %s/%s: %s\n", mark, r.Layer, r.Suite, r.Name)
+			fmt.Fprintf(e.Out, "%s  %s/%s: %s\n", mark, r.Layer, r.Suite, r.Name)
 			for _, f := range r.Failures {
-				fmt.Printf("      %s\n", strings.ReplaceAll(f, "\n", "\n      "))
+				fmt.Fprintf(e.Out, "      %s\n", strings.ReplaceAll(f, "\n", "\n      "))
 			}
 		}
-		fmt.Printf("\n%d case(s), %d failed\n", len(results), failed)
+		fmt.Fprintf(e.Out, "\n%d case(s), %d failed\n", len(results), failed)
 	}
 	if failed > 0 {
 		return 1
@@ -499,7 +496,7 @@ func overlayTestResults(bookPath string, cfg book.Config, ov *overlay.Overlay) (
 	published, _ := publishedOverlay(bookPath, cfg)
 	if published != nil {
 		for _, part := range published.Members() {
-			res, err := part.Tests(overlay.RunContext{Book: cfg, Packages: firstSource{bookOverlaySource(bookPath), overlaySource()}})
+			res, err := part.Tests(overlay.RunContext{Book: cfg, Packages: overlay.FirstSource{bookOverlaySource(bookPath), overlaySource()}})
 			if err != nil {
 				return nil, err
 			}
@@ -561,7 +558,7 @@ func guideListing(ov *overlay.Overlay) []map[string]any {
 	}
 	return out
 }
-func cmdOverlayGuide(args []string) int {
+func cmdOverlayGuide(e *env, args []string) int {
 	const cmd = "iris overlay guide"
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.Usage = func() {
@@ -570,7 +567,7 @@ func cmdOverlayGuide(args []string) int {
 		fmt.Fprintln(flags.Output(), "Prints one guide from the package versions this book pins; `iris status`")
 		fmt.Fprintln(flags.Output(), "names them. Offline.")
 	}
-	if err := parseBookFlags(flags, args, 1); err != nil {
+	if err := parseBookFlags(e, flags, args, 1); err != nil {
 		return flagExitCode(err)
 	}
 	if flags.NArg() < 1 || flags.NArg() > 2 {
@@ -581,20 +578,19 @@ func cmdOverlayGuide(args []string) int {
 	if flags.NArg() > 1 {
 		bookArg = flags.Arg(1)
 	}
-	_, _, ov, code := openBookOverlay(cmd, bookArg, false)
+	_, _, ov, code := openBookOverlay(e, cmd, bookArg, nil)
 	if code != 0 {
 		return code
 	}
 	g, err := ov.GuideText(flags.Arg(0))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return failed(e, cmd, err)
 	}
-	fmt.Print(g.Content)
+	fmt.Fprint(e.Out, g.Content)
 	return 0
 }
 
-func cmdOverlayExample(args []string) int {
+func cmdOverlayExample(e *env, args []string) int {
 	fs := flag.NewFlagSet("iris overlay example", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: iris overlay example <task-id> <example-file#case> [book-path]")
@@ -602,7 +598,7 @@ func cmdOverlayExample(args []string) int {
 		fmt.Fprintln(fs.Output(), "Prints one checked example of a package task; `iris status` lists the tasks")
 		fmt.Fprintln(fs.Output(), "and `iris status --task <id>` its examples. Offline.")
 	}
-	if err := parseBookFlags(fs, args, 2); err != nil {
+	if err := parseBookFlags(e, fs, args, 2); err != nil {
 		return flagExitCode(err)
 	}
 	if fs.NArg() < 2 {
@@ -613,15 +609,14 @@ func cmdOverlayExample(args []string) int {
 	if fs.NArg() == 3 {
 		root = fs.Arg(2)
 	}
-	_, _, o, code := openBookOverlay("iris overlay example", root, false)
+	_, _, o, code := openBookOverlay(e, "iris overlay example", root, nil)
 	if code != 0 {
 		return code
 	}
 	raw, err := o.ReadTaskExample(fs.Arg(0), fs.Arg(1))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return failed(e, "iris overlay example", err)
 	}
-	fmt.Print(string(raw))
+	fmt.Fprint(e.Out, string(raw))
 	return 0
 }

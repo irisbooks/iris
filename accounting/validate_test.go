@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func newJournal(lines ...book.JournalLine) book.Journal {
@@ -134,7 +135,7 @@ func TestAccountsResolveByPathOnly(t *testing.T) {
 		)
 		notInChart := false
 		for _, e := range ValidateJournal(j, chart) {
-			notInChart = notInChart || e.Code == book.MsgAccountNotInChart
+			notInChart = notInChart || e.MsgCode == bookmsg.AccountNotInChart
 		}
 		if !notInChart {
 			t.Errorf("%q resolved to a listed account", name)
@@ -198,7 +199,7 @@ accounts:
 		book.JournalLine{Account: "Assets:Bank:Old", Credit: 100},
 	)
 	got := ClosedAccountLines(j, chart)
-	if len(got) != 1 || got[0].Field != "lines[1].account" || got[0].Code != book.MsgAccountClosed {
+	if len(got) != 1 || got[0].Field != "lines[1].account" || got[0].MsgCode != bookmsg.AccountClosed {
 		t.Fatalf("ClosedAccountLines = %+v, want one issue on lines[1].account", got)
 	}
 	if want := "account Assets:Bank:Old was closed on 2026-04-15, before this entry's date 2026-04-16"; got[0].Message[:len(want)] != want {
@@ -228,10 +229,10 @@ func TestUnlistedAccounts(t *testing.T) {
 		{Account: "費用:会議費:珈琲", Debit: 10},
 	}}
 	warnings, refusals := UnlistedAccounts(j, chart)
-	if len(warnings) != 1 || warnings[0].Field != "lines[1].account" || warnings[0].Code != book.MsgUnknownAccountLenient {
+	if len(warnings) != 1 || warnings[0].Field != "lines[1].account" || warnings[0].MsgCode != bookmsg.UnknownAccountLenient {
 		t.Errorf("warnings = %+v, want one lenient warning at the account's first line", warnings)
 	}
-	if len(refusals) != 1 || refusals[0].Field != "lines[2].account" || refusals[0].Code != book.MsgUnknownAccountNoPrefix {
+	if len(refusals) != 1 || refusals[0].Field != "lines[2].account" || refusals[0].MsgCode != bookmsg.UnknownAccountNoPrefix {
 		t.Errorf("refusals = %+v, want one no-prefix refusal", refusals)
 	}
 	if w, r := UnlistedAccounts(j, nil); len(w) != 2 || len(r) != 1 {

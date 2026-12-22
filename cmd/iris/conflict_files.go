@@ -45,7 +45,6 @@ var errNoConflict = errors.New("no conflict sidecar")
 func resolveConflictFiles(bookPath, canonical, keep string) error {
 	sidecarRel := book.ConflictSidecarPath(canonical)
 	sidecarAbs := filepath.Join(bookPath, filepath.FromSlash(sidecarRel))
-	canonicalAbs := filepath.Join(bookPath, filepath.FromSlash(canonical))
 	if _, err := os.Stat(sidecarAbs); err != nil {
 		return fmt.Errorf("%w for %s (looked for %s)", errNoConflict, canonical, sidecarRel)
 	}
@@ -54,7 +53,7 @@ func resolveConflictFiles(bookPath, canonical, keep string) error {
 		if err != nil {
 			return fmt.Errorf("read sidecar: %w", err)
 		}
-		if err := book.WriteFileAtomic(canonicalAbs, mine); err != nil {
+		if err := book.WriteRecord(bookPath, canonical, mine); err != nil {
 			return fmt.Errorf("write canonical: %w", err)
 		}
 	}

@@ -12,18 +12,17 @@
 package networth
 
 import (
-	"math/big"
+	"maps"
+	"math"
+	"slices"
+	"strings"
 
-	"github.com/irisbooks/iris/accounting"
 	"sort"
 	"time"
-)
 
-// PriceScaleDigits is the fixed precision of a stored price: value_micro is
-// the value of one whole unit × 10^PriceScaleDigits, in the reporting
-// currency. It keeps sub-minor-unit FX precision in the BIGINT convention;
-// values round to the currency's minor unit only at the end of Value.
-const PriceScaleDigits = 6
+	"github.com/irisbooks/iris/accounting"
+	"github.com/irisbooks/iris/money"
+)
 
 // Basis says how a position was valued.
 const (
@@ -49,12 +48,11 @@ type Position struct {
 }
 
 // Price is the value of one whole unit in the reporting currency.
-// ValueMicro is that value × 10^PriceScaleDigits.
 type Price struct {
-	Unit       string
-	ValueMicro int64
-	PriceDate  time.Time
-	Source     string
+	Unit      string
+	Price     money.Decimal
+	PriceDate time.Time
+	Source    string
 }
 
 // ValuedPosition is a Position with its valuation attached, in the
@@ -66,7 +64,8 @@ type Price struct {
 // Statement.Total. It is false only when its value can't be put in the
 // reporting currency at all — a unit with no recorded price in a book whose
 // currency has no recorded rate either — and then Value and BookValue are 0
-// and the book currency is listed in Statement.Unpriced.
+// and the book currency is listed in Statement.Unpriced, or when the value is
+// too large to add up, which Statement.Diagnostics says.
 type ValuedPosition struct {
 	// Book is the source book id. Empty in a single-book Statement (the
 	// book is implied); set by Aggregate so a cross-book statement can tell
@@ -79,17 +78,18 @@ type ValuedPosition struct {
 	// Currency is the source book's own currency, set on every position:
 	// what a unit "" position is denominated in, and what BookValue was
 	// recorded in before conversion to the reporting currency.
-	Currency   string    `json:"currency"`
-	Quantity   int64     `json:"quantity" amount:"unit"`
-	UnitScale  int       `json:"unitScale" amountscale:"unit"`
-	Priced     bool      `json:"priced"`
-	Basis      string    `json:"basis"`
-	ValueMicro int64     `json:"valueMicro,omitzero" amount:"micro,as=price"`
-	PriceDate  time.Time `json:"priceDate,omitzero"`
-	Source     string    `json:"source,omitempty"`
-	BookValue  int64     `json:"bookValue" amount:"currency"`
-	Value      int64     `json:"value" amount:"currency"`
-	CostMethod string    `json:"costMethod,omitempty"`
+	Currency  string `json:"currency"`
+	Quantity  int64  `json:"quantity" amount:"unit"`
+	UnitScale int    `json:"unitScale" amountscale:"unit"`
+	Priced    bool   `json:"priced"`
+	Basis     string `json:"basis"`
+	// Price is what one whole unit was valued at; zero on BasisBook.
+	Price      money.Decimal `json:"price,omitzero"`
+	PriceDate  time.Time     `json:"priceDate,omitzero"`
+	Source     string        `json:"source,omitempty"`
+	BookValue  int64         `json:"bookValue" amount:"currency"`
+	Value      int64         `json:"value" amount:"currency"`
+	CostMethod string        `json:"costMethod,omitempty"`
 }
 
 // Excluded reasons: why a book Net Worth knows about isn't counted at a date.
@@ -138,7 +138,8 @@ type Statement struct {
 	Unpriced      []string         `json:"unpriced,omitempty"`
 	Excluded      []ExcludedBook   `json:"excluded"`
 	// Diagnostics explain a total that is likely off: positions standing
-	// on the unusual side (accounting.DiagUnusualSign).
+	// on the unusual side (accounting.DiagUnusualSign), or left out because
+	// their value is too large (accounting.DiagAmountOverflow).
 	Diagnostics []accounting.Diagnostic `json:"diagnostics,omitempty"`
 }
 
@@ -164,11 +165,12 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 		Positions:     make([]ValuedPosition, 0, len(positions)),
 		Excluded:      []ExcludedBook{},
 	}
-	var rates map[string]int64
+	var rates map[string]money.Decimal
 	if p, ok := prices[bookCurrency]; ok && bookCurrency != currency {
-		rates = map[string]int64{bookCurrency: p.ValueMicro}
+		rates = map[string]money.Decimal{bookCurrency: p.Price}
 	}
 	unpriced := map[string]struct{}{}
+	var sum total
 	for _, p := range positions {
 		vp := ValuedPosition{
 			Account:   p.Account,
@@ -178,8 +180,8 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 			UnitScale: p.UnitScale,
 			Basis:     BasisBook,
 		}
-		bookValue, converted := ConvertCurrency(p.BookValue, bookCurrency, bookScale, currency, currencyScale, rates)
-		if converted {
+		bookValue, converted, tooLarge := convert(p.BookValue, bookCurrency, bookScale, currency, currencyScale, rates)
+		if converted && tooLarge == nil {
 			vp.BookValue = bookValue
 		}
 		pr, hasPrice := prices[p.Unit]
@@ -187,10 +189,10 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 		case p.Unit != "" && hasPrice:
 			vp.Basis = BasisPrice
 			vp.Priced = true
-			vp.ValueMicro = pr.ValueMicro
+			vp.Price = pr.Price
 			vp.PriceDate = pr.PriceDate
 			vp.Source = pr.Source
-			vp.Value = valueMinor(p.Quantity, p.UnitScale, pr.ValueMicro, currencyScale)
+			vp.Value, tooLarge = pr.Price.Value(p.Quantity, p.UnitScale, currencyScale)
 		case converted:
 			if p.Unit != "" {
 				unpriced[p.Unit] = struct{}{}
@@ -203,11 +205,15 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 			}
 			unpriced[bookCurrency] = struct{}{}
 		}
-		if vp.Priced {
-			st.Total += vp.Value
+		if tooLarge != nil {
+			sum.leaveOut(vp.Account)
+			vp.Priced, vp.Value = false, 0
+		} else if vp.Priced && !sum.add(vp.Account, vp.Value) {
+			vp.Priced = false
 		}
 		st.Positions = append(st.Positions, vp)
 	}
+	st.Total, st.Diagnostics = sum.sum, sum.diagnostics()
 	sort.Slice(st.Positions, func(i, j int) bool {
 		if st.Positions[i].Unit != st.Positions[j].Unit {
 			return st.Positions[i].Unit < st.Positions[j].Unit
@@ -221,79 +227,77 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 	return st
 }
 
-// valueMinor converts a holding to the reporting currency's minor units:
-//
-//	value = quantity / 10^unitScale  ×  valueMicro / 10^PriceScaleDigits
-//	        × 10^currencyScale        (express in minor units)
-//
-// computed in big.Int to avoid overflow (quantity and price are each up to
-// ~1e18) and rounded half-away-from-zero. Negative quantities (a reduced /
-// short position) value to a negative figure.
-func valueMinor(quantity int64, unitScale int, valueMicro int64, currencyScale int) int64 {
-	if quantity == 0 || valueMicro == 0 {
-		return 0
-	}
-	num := new(big.Int).Mul(big.NewInt(quantity), big.NewInt(valueMicro))
-	num.Mul(num, pow10big(currencyScale))
-	den := pow10big(unitScale + PriceScaleDigits)
-
-	q, r := new(big.Int).QuoRem(num, den, new(big.Int))
-	// round half away from zero: if 2*|r| >= den, step q one toward its sign.
-	twiceAbsR := new(big.Int).Abs(r)
-	twiceAbsR.Lsh(twiceAbsR, 1)
-	if twiceAbsR.Cmp(den) >= 0 {
-		if num.Sign() < 0 {
-			q.Sub(q, big.NewInt(1))
-		} else {
-			q.Add(q, big.NewInt(1))
-		}
-	}
-	return q.Int64()
-}
-
-func pow10big(n int) *big.Int {
-	return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(n)), nil)
-}
-
-// Convert restates `amount` (an integer at fromScale minor units) into
-// toScale minor units using valueMicro — the value of one whole `from` unit
-// in the target currency × 10^PriceScaleDigits (the same convention every
-// recorded price carries). Rounding matches Value (half away from zero). It
-// is the FX primitive behind the consolidated P&L path: a book's totals in
-// its own currency are converted into the reporting currency before they sum. To
-// convert between two scales of the SAME currency pass valueMicro =
-// 10^PriceScaleDigits (a unit rate of 1).
-func Convert(amount int64, fromScale int, valueMicro int64, toScale int) int64 {
-	return valueMinor(amount, fromScale, valueMicro, toScale)
-}
-
-// unitRateMicro is "rate of 1.0" in the value_micro convention (10^PriceScaleDigits) —
-// the multiplier ConvertCurrency uses for a same-currency rescale.
-var unitRateMicro = pow10big(PriceScaleDigits).Int64()
-
 // ConvertCurrency restates `amount` from (fromCur, fromScale) into (toCur,
-// toScale) minor units — the currency-conversion policy layer over Convert:
+// toScale) minor units, rounding half away from zero as Value does:
 //
 //   - same currency, same scale → identity;
 //   - same currency, different scale → rescale at a unit rate of 1;
-//   - different currency → look up fromCur's per-unit rate in `rates` (the
-//     value_micro convention); ok=false when no usable rate exists, so the
-//     caller surfaces the amount as unconverted rather than under-counting it.
+//   - different currency → fromCur's per-unit rate in `rates`, the value of
+//     one whole `from` unit in the target currency, as a recorded price is.
 //
-// This is the single home for the conversion policy the consolidated P&L path
-// applies per book; it lives beside Convert + PriceScaleDigits it builds on.
-func ConvertCurrency(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]int64) (int64, bool) {
+// ok is false when no usable rate exists or the result is too large to hold,
+// so the caller surfaces the amount as unconverted rather than
+// under-counting it.
+//
+// This is the FX primitive behind the consolidated P&L path: a book's totals
+// in its own currency are converted into the reporting currency before they
+// sum.
+func ConvertCurrency(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]money.Decimal) (int64, bool) {
+	converted, ok, err := convert(amount, fromCur, fromScale, toCur, toScale, rates)
+	return converted, ok && err == nil
+}
+
+// convert is ConvertCurrency that tells a missing rate (ok is false) from a
+// result too large to hold (err).
+func convert(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]money.Decimal) (converted int64, ok bool, err error) {
+	rate := money.NewDecimal(1, 0)
 	if fromCur == toCur {
 		if fromScale == toScale {
-			return amount, true
+			return amount, true, nil
 		}
-		return Convert(amount, fromScale, unitRateMicro, toScale), true
+	} else if rate, ok = rates[fromCur]; !ok || rate.IsZero() {
+		return 0, false, nil
 	}
-	rate, ok := rates[fromCur]
-	if !ok || rate == 0 {
-		return 0, false
+	converted, err = rate.Value(amount, fromScale, toScale)
+	return converted, true, err
+}
+
+// total adds up a statement's counted values and names the accounts whose
+// value it couldn't take. It keeps the size of what it holds within half an
+// int64, so the difference between any two statements' figures fits too.
+type total struct {
+	sum, size int64
+	left      map[string]struct{}
+}
+
+func (t *total) add(account string, value int64) bool {
+	size := value
+	if size < 0 {
+		size = -size // the smallest int64 stays negative and is refused below
 	}
-	return Convert(amount, fromScale, rate, toScale), true
+	next, err := money.Add(t.size, size)
+	if size < 0 || err != nil || next > math.MaxInt64/2 {
+		t.leaveOut(account)
+		return false
+	}
+	t.size, t.sum = next, t.sum+value
+	return true
+}
+
+func (t *total) leaveOut(account string) {
+	if t.left == nil {
+		t.left = map[string]struct{}{}
+	}
+	t.left[account] = struct{}{}
+}
+
+func (t *total) diagnostics() []accounting.Diagnostic {
+	if len(t.left) == 0 {
+		return nil
+	}
+	accounts := slices.Sorted(maps.Keys(t.left))
+	return []accounting.Diagnostic{{Code: accounting.DiagAmountOverflow, Accounts: accounts,
+		Message: "The value of " + strings.Join(accounts, ", ") + " is too large for iris to add up exactly, so the total leaves it out. Check the quantity and the recorded price."}}
 }
 
 // BookStatement pairs a per-book Statement with its source book id, the
@@ -326,16 +330,27 @@ func Aggregate(currency string, currencyScale int, asOf time.Time, books []BookS
 		Excluded:      []ExcludedBook{},
 	}
 	unpriced := map[string]struct{}{}
+	var sum total
 	for _, b := range books {
 		for _, p := range b.Statement.Positions {
 			p.Book = b.BookID
+			if p.Priced && !sum.add(p.Account, p.Value) {
+				p.Priced = false
+			}
 			st.Positions = append(st.Positions, p)
 		}
-		st.Total += b.Statement.Total
+		for _, d := range b.Statement.Diagnostics {
+			if d.Code == accounting.DiagAmountOverflow {
+				for _, account := range d.Accounts {
+					sum.leaveOut(account)
+				}
+			}
+		}
 		for _, u := range b.Statement.Unpriced {
 			unpriced[u] = struct{}{}
 		}
 	}
+	st.Total, st.Diagnostics = sum.sum, sum.diagnostics()
 	sort.Slice(st.Positions, func(i, j int) bool {
 		a, b := st.Positions[i], st.Positions[j]
 		if a.Unit != b.Unit {

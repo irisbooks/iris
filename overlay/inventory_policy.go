@@ -68,20 +68,16 @@ func loadInventoryPolicies(fsys fs.FS, dir string, o *Overlay) error {
 		if err := checkWording("inventory policy description", spec.Description, 240); err != nil {
 			return err
 		}
-		for _, expr := range []string{spec.When, spec.With} {
-			if err := bookExprChecker("published")(expr); err != nil {
-				return err
-			}
-		}
 		env, err := o.env.Extend(cel.Variable("book", mapT))
 		if err != nil {
 			return err
 		}
-		when, err := compileBoolWithHelpers(env, spec.When, o.functionExprs)
+		compiler := o.compiler("published")
+		when, err := compiler.boolean(env, spec.When)
 		if err != nil {
 			return err
 		}
-		_, input, err := compileWithHelpers(env, spec.With, o.functionExprs)
+		_, input, err := compiler.program(env, spec.With)
 		if err != nil {
 			return err
 		}
@@ -115,8 +111,9 @@ func decodeInventoryPolicy(id string, provider *Overlay, params map[string]any, 
 }
 
 // continuedOpenings lists the Book's opening labels that another release of
-// the provider wrote for this policy. Releases add behavior and never change
-// an earlier result, so that carried state continues under the current pin.
+// the provider wrote for this policy. Releases keep an earlier release's
+// results (the overlays repository's release rule; see continuity.go), so
+// that carried state continues under the current pin.
 // The label must name a release the Book retains that declares this policy:
 // an invented or discarded version is still refused.
 func continuedOpenings(cfg book.Config, provider *Overlay, id string, src Source) []string {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 type composedSource map[string]*Overlay
@@ -120,7 +121,7 @@ func TestParameterizedRulesDerivationsAndFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	issues := o.ValidateJournal(cfg, j, "journals/x.md")
-	if len(issues) != 1 || issues[0].Code != "sales.memo-required" {
+	if len(issues) != 1 || issues[0].MsgCode != "sales.memo-required" {
 		t.Fatalf("configured selection: %+v", issues)
 	}
 	cfg.Extra = settings("rules", "sales.memo-required", map[string]any{"accounts": map[string]any{"contains": ""}})
@@ -148,7 +149,7 @@ func TestParameterizedRulesDerivationsAndFields(t *testing.T) {
 	}
 	j.Lines[0].Extra = map[string]any{"sales": map[string]any{"channel": "invalid"}}
 	issues = o.ValidateJournal(cfg, j, "journals/x.md")
-	if len(issues) != 1 || issues[0].Code != "overlay.field-invalid" {
+	if len(issues) != 1 || issues[0].MsgCode != "overlay.field-invalid" {
 		t.Fatalf("field enum: %v", issues)
 	}
 	cfg.Extra = settings("rules", "typo", map[string]any{})
@@ -184,7 +185,7 @@ func TestRecipeDefaultsSelectorsAndHistoricalReplay(t *testing.T) {
 		t.Fatalf("replay used changed defaults: %v", issues)
 	}
 	js[0].Lines[0].Credit = 10001
-	if issues := o.ValidateFiling(cfg, filing, "filings/sales.md", js); len(issues) != 1 || issues[0].Code != book.MsgOverlayReplayMismatch {
+	if issues := o.ValidateFiling(cfg, filing, "filings/sales.md", js); len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayReplayMismatch {
 		t.Fatalf("ledger correction not detected: %v", issues)
 	}
 	// Another package can be removed without relabelling this recipe.
@@ -227,7 +228,7 @@ func TestComposedBookOverrideKeepsSettingsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	issues := merged.ValidateJournal(cfg, book.Journal{Lines: []book.JournalLine{{Account: "収益:うりあげ"}}}, "journals/x.md")
-	if len(issues) != 1 || issues[0].Code != "sales.memo-required" {
+	if len(issues) != 1 || issues[0].MsgCode != "sales.memo-required" {
 		t.Fatalf("override lost package settings: %v", issues)
 	}
 }
@@ -273,5 +274,17 @@ func TestPersistentParameterTypesAndRecipeAliases(t *testing.T) {
 	}
 	if err := validateSettingTypes(params, map[string]any{"limit": float64(1), "enabled": true}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// With several requirements missing, the first by package ID is reported,
+// every time.
+func TestComposeReportsTheFirstMissingRequirement(t *testing.T) {
+	part := &Overlay{ID: "a", Version: "1", RequiresOverlays: map[string][]string{"z": {"1"}, "m": {"1"}, "c": {"1"}, "q": {"1"}}}
+	for range 50 {
+		_, err := Compose("JP", []*Overlay{part}, composedSource{})
+		if err == nil || err.Error() != "a@1 requires pinned overlay c" {
+			t.Fatal(err)
+		}
 	}
 }

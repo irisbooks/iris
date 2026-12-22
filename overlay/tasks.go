@@ -212,7 +212,7 @@ func (o *Overlay) ReferenceIssues(issues []book.Issue, target Target) []book.Iss
 		for _, task := range o.Tasks {
 			match := task.Target == target && target == TargetAsset && issues[i].Args["field"] != ""
 			for _, ref := range task.Rules {
-				if ref == string(issues[i].Code) {
+				if ref == string(issues[i].MsgCode) {
 					match = true
 				}
 			}

@@ -34,7 +34,7 @@ func parseFingerprints(lock string) (map[string]string, error) {
 	return out, nil
 }
 
-// packageFingerprint matches scripts/overlays-sync.sh's tree_hash: sorted
+// packageFingerprint matches the hashes in overlays/overlays.lock: sorted
 // relative paths, each prefixed by that file's SHA-256. Only source file bytes
 // determine published identity; archive timestamps/compression do not.
 // Callers supply a bounded bundle tree or the static vendored distribution.

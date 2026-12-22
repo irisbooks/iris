@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 const MaxSourceViews = 16
@@ -26,7 +28,7 @@ func ReadTransportConfig(root string) (TransportConfig, error) {
 		return TransportConfig{}, err
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, MaxConfigBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(file, booktext.MaxConfigBytes+1))
 	if err != nil {
 		return TransportConfig{}, err
 	}
@@ -42,7 +44,7 @@ func ParseTransportConfigBytes(raw []byte) (TransportConfig, error) {
 		cfg, err := ParseConfigBytes(raw)
 		return TransportConfig{BookID: cfg.BookID, Language: cfg.Language, Archived: cfg.IsArchive()}, err
 	}
-	doc, err := ParseDocument(FileBook, raw)
+	doc, err := booktext.ParseDocument(FileBook, raw)
 	if err != nil {
 		return TransportConfig{}, err
 	}
@@ -89,23 +91,23 @@ func ParseTransportConfigBytes(raw []byte) (TransportConfig, error) {
 // It recognizes a reserved views key even when supplied through a YAML merge.
 // This is a bounded presence check, not resolution or acceptance of a view.
 func HasAccountingViews(path string, content []byte) (bool, error) {
-	limit := MaxConfigBytes
+	limit := booktext.MaxConfigBytes
 	if strings.HasPrefix(path, DirJournals+"/") {
-		limit = MaxJournalBytes
+		limit = booktext.MaxJournalBytes
 	}
 	if len(content) > limit {
-		return false, fmt.Errorf("%s: document exceeds %d bytes", path, limit)
+		return false, &booktext.ParseError{Path: path, Err: fmt.Errorf("document exceeds %d bytes", limit)}
 	}
 	if strings.HasSuffix(path, ".md") {
 		var err error
-		content, _, err = SplitFrontmatter(Canonicalize(content))
+		content, _, err = booktext.SplitFrontmatter(booktext.Canonicalize(content))
 		if err != nil {
-			return false, fmt.Errorf("%s: %w", path, err)
+			return false, &booktext.ParseError{Path: path, Err: err}
 		}
 	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(content, &node); err != nil {
-		return false, fmt.Errorf("%s: %w", path, err)
+		return false, &booktext.ParseError{Path: path, Err: err}
 	}
 	return hasAccountingViewNode(&node)
 }
