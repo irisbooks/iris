@@ -32,6 +32,22 @@ exits 0 iris analytics export --books-dir books --currency USD --out facts --jso
 cmp stdout want/analytics.json
 exists facts
 
+# A price keeps every decimal place it was recorded with, and is used with
+# them. Looking at a history that hasn't been started doesn't start it.
+env HOME=$WORK/home
+env USERPROFILE=$WORK/home
+env IRISBOOKS_TOKEN_FILE=$WORK/home/iris/token.json
+mkdir home
+exits 0 iris price list --json
+exits 0 iris price list --books-dir books --json
+! exists home/iris
+exits 0 iris price add --unit COIN --price 0.0000123456 --currency USD --date 2026-12-31 --json
+stdout '"price": "0.0000123456"'
+exits 0 iris price list --unit COIN --json
+stdout '"price": "0.0000123456"'
+exits 0 iris price list --unit COIN
+stdout ' 0.0000123456 '
+
 # A usage mistake is exit 2.
 exits 2 iris price add --books-dir books --unit FUND --json
 
@@ -356,5 +372,5 @@ September rent.
   "generatedAt": "2027-01-05T09:00:00Z",
   "path": "facts",
   "positions": 7,
-  "schemaVersion": 6
+  "schemaVersion": 7
 }

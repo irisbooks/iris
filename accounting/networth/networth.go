@@ -14,7 +14,6 @@ package networth
 import (
 	"maps"
 	"math"
-	"math/big"
 	"slices"
 	"strings"
 
@@ -24,12 +23,6 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/money"
 )
-
-// PriceScaleDigits is the fixed precision of a stored price: value_micro is
-// the value of one whole unit × 10^PriceScaleDigits, in the reporting
-// currency. It keeps sub-minor-unit FX precision in the BIGINT convention;
-// values round to the currency's minor unit only at the end of Value.
-const PriceScaleDigits = 6
 
 // Basis says how a position was valued.
 const (
@@ -55,12 +48,11 @@ type Position struct {
 }
 
 // Price is the value of one whole unit in the reporting currency.
-// ValueMicro is that value × 10^PriceScaleDigits.
 type Price struct {
-	Unit       string
-	ValueMicro int64
-	PriceDate  time.Time
-	Source     string
+	Unit      string
+	Price     money.Decimal
+	PriceDate time.Time
+	Source    string
 }
 
 // ValuedPosition is a Position with its valuation attached, in the
@@ -86,17 +78,18 @@ type ValuedPosition struct {
 	// Currency is the source book's own currency, set on every position:
 	// what a unit "" position is denominated in, and what BookValue was
 	// recorded in before conversion to the reporting currency.
-	Currency   string    `json:"currency"`
-	Quantity   int64     `json:"quantity" amount:"unit"`
-	UnitScale  int       `json:"unitScale" amountscale:"unit"`
-	Priced     bool      `json:"priced"`
-	Basis      string    `json:"basis"`
-	ValueMicro int64     `json:"valueMicro,omitzero" amount:"micro,as=price"`
-	PriceDate  time.Time `json:"priceDate,omitzero"`
-	Source     string    `json:"source,omitempty"`
-	BookValue  int64     `json:"bookValue" amount:"currency"`
-	Value      int64     `json:"value" amount:"currency"`
-	CostMethod string    `json:"costMethod,omitempty"`
+	Currency  string `json:"currency"`
+	Quantity  int64  `json:"quantity" amount:"unit"`
+	UnitScale int    `json:"unitScale" amountscale:"unit"`
+	Priced    bool   `json:"priced"`
+	Basis     string `json:"basis"`
+	// Price is what one whole unit was valued at; zero on BasisBook.
+	Price      money.Decimal `json:"price,omitzero"`
+	PriceDate  time.Time     `json:"priceDate,omitzero"`
+	Source     string        `json:"source,omitempty"`
+	BookValue  int64         `json:"bookValue" amount:"currency"`
+	Value      int64         `json:"value" amount:"currency"`
+	CostMethod string        `json:"costMethod,omitempty"`
 }
 
 // Excluded reasons: why a book Net Worth knows about isn't counted at a date.
@@ -172,9 +165,9 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 		Positions:     make([]ValuedPosition, 0, len(positions)),
 		Excluded:      []ExcludedBook{},
 	}
-	var rates map[string]int64
+	var rates map[string]money.Decimal
 	if p, ok := prices[bookCurrency]; ok && bookCurrency != currency {
-		rates = map[string]int64{bookCurrency: p.ValueMicro}
+		rates = map[string]money.Decimal{bookCurrency: p.Price}
 	}
 	unpriced := map[string]struct{}{}
 	var sum total
@@ -196,10 +189,10 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 		case p.Unit != "" && hasPrice:
 			vp.Basis = BasisPrice
 			vp.Priced = true
-			vp.ValueMicro = pr.ValueMicro
+			vp.Price = pr.Price
 			vp.PriceDate = pr.PriceDate
 			vp.Source = pr.Source
-			vp.Value, tooLarge = valueMinor(p.Quantity, p.UnitScale, pr.ValueMicro, currencyScale)
+			vp.Value, tooLarge = pr.Price.Value(p.Quantity, p.UnitScale, currencyScale)
 		case converted:
 			if p.Unit != "" {
 				unpriced[p.Unit] = struct{}{}
@@ -234,32 +227,13 @@ func Value(positions []Position, prices map[string]Price, bookCurrency string, b
 	return st
 }
 
-// valueMinor converts a holding to the reporting currency's minor units:
-//
-//	value = quantity / 10^unitScale  ×  valueMicro / 10^PriceScaleDigits
-//	        × 10^currencyScale        (express in minor units)
-//
-// computed exactly (quantity and price are each up to ~1e18) and rounded
-// half-away-from-zero; a value too large to hold is an error. Negative
-// quantities (a reduced / short position) value to a negative figure.
-func valueMinor(quantity int64, unitScale int, valueMicro int64, currencyScale int) (int64, error) {
-	num := new(big.Int).Mul(big.NewInt(quantity), big.NewInt(valueMicro))
-	num.Mul(num, money.Pow10(currencyScale))
-	return money.Ratio(num, money.Pow10(unitScale+PriceScaleDigits), money.HalfAway)
-}
-
-// unitRateMicro is "rate of 1.0" in the value_micro convention (10^PriceScaleDigits) —
-// the multiplier ConvertCurrency uses for a same-currency rescale.
-var unitRateMicro = money.Pow10(PriceScaleDigits).Int64()
-
 // ConvertCurrency restates `amount` from (fromCur, fromScale) into (toCur,
 // toScale) minor units, rounding half away from zero as Value does:
 //
 //   - same currency, same scale → identity;
 //   - same currency, different scale → rescale at a unit rate of 1;
 //   - different currency → fromCur's per-unit rate in `rates`, the value of
-//     one whole `from` unit in the target currency × 10^PriceScaleDigits (the
-//     convention every recorded price carries).
+//     one whole `from` unit in the target currency, as a recorded price is.
 //
 // ok is false when no usable rate exists or the result is too large to hold,
 // so the caller surfaces the amount as unconverted rather than
@@ -268,23 +242,23 @@ var unitRateMicro = money.Pow10(PriceScaleDigits).Int64()
 // This is the FX primitive behind the consolidated P&L path: a book's totals
 // in its own currency are converted into the reporting currency before they
 // sum.
-func ConvertCurrency(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]int64) (int64, bool) {
+func ConvertCurrency(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]money.Decimal) (int64, bool) {
 	converted, ok, err := convert(amount, fromCur, fromScale, toCur, toScale, rates)
 	return converted, ok && err == nil
 }
 
 // convert is ConvertCurrency that tells a missing rate (ok is false) from a
 // result too large to hold (err).
-func convert(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]int64) (converted int64, ok bool, err error) {
-	rate := unitRateMicro
+func convert(amount int64, fromCur string, fromScale int, toCur string, toScale int, rates map[string]money.Decimal) (converted int64, ok bool, err error) {
+	rate := money.NewDecimal(1, 0)
 	if fromCur == toCur {
 		if fromScale == toScale {
 			return amount, true, nil
 		}
-	} else if rate, ok = rates[fromCur]; !ok || rate == 0 {
+	} else if rate, ok = rates[fromCur]; !ok || rate.IsZero() {
 		return 0, false, nil
 	}
-	converted, err = valueMinor(amount, fromScale, rate, toScale)
+	converted, err = rate.Value(amount, fromScale, toScale)
 	return converted, true, err
 }
 

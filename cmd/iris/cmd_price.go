@@ -9,6 +9,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/internal/pricestore"
+	"github.com/irisbooks/iris/money"
 )
 
 // cmdPrice is the local-first, file-mode price surface behind Net Worth.
@@ -39,11 +40,6 @@ var priceSubcommands = []cmd{
 	{name: "list", run: cmdPriceList},
 	{name: "sync"}, // the online edition's: cmd_price_sync.go
 }
-
-// priceScaleDigits mirrors networth.PriceScaleDigits: a price is stored as the
-// value of one whole unit × 10^6. The CLI parses the decimal --price at this
-// scale.
-const priceScaleDigits = 6
 
 // localBookCurrency reads the currency of the book in the current directory,
 // or "" if there is none. Lets `iris price add` default --currency to the
@@ -116,11 +112,11 @@ func cmdPriceAdd(e *env, args []string) int {
 	if strings.TrimSpace(*unit) == "" || strings.TrimSpace(*priceStr) == "" {
 		return failed(e, "iris price add", usagef("--unit and --price are required"))
 	}
-	valueMicro, err := book.ParseDecimalAmount(strings.TrimSpace(*priceStr), priceScaleDigits)
+	price, err := money.ParseDecimal(strings.TrimSpace(*priceStr))
 	if err != nil {
 		return failed(e, "iris price add", usagef("invalid --price %q: %w", *priceStr, err))
 	}
-	if valueMicro <= 0 {
+	if price.Sign() <= 0 {
 		return failed(e, "iris price add", usagef("--price must be positive"))
 	}
 	when := localBookToday().Format("2006-01-02")
@@ -151,12 +147,12 @@ func cmdPriceAdd(e *env, args []string) int {
 		return failed(e, "iris price add", err)
 	}
 	if err := store.Append(pricestore.Observation{
-		Unit:       strings.TrimSpace(*unit),
-		Currency:   cur,
-		Date:       when,
-		ValueMicro: valueMicro,
-		Source:     strings.TrimSpace(*source),
-		Origin:     pricestore.OriginLocal,
+		Unit:     strings.TrimSpace(*unit),
+		Currency: cur,
+		Date:     when,
+		Price:    price,
+		Source:   strings.TrimSpace(*source),
+		Origin:   pricestore.OriginLocal,
 	}); err != nil {
 		return failed(e, "iris price add", err)
 	}
@@ -165,10 +161,10 @@ func cmdPriceAdd(e *env, args []string) int {
 		if *parent != "" {
 			level = "folder"
 		}
-		return emitJSON(e, priceAddJSON{Unit: strings.TrimSpace(*unit), Currency: cur, Date: when, ValueMicro: valueMicro, Source: strings.TrimSpace(*source), Level: level})
+		return emitJSON(e, priceAddJSON{Unit: strings.TrimSpace(*unit), Currency: cur, Date: when, Price: price, Source: strings.TrimSpace(*source), Level: level})
 	}
 	fmt.Fprintf(e.Out, "Recorded %s = %s %s on %s (local — run `iris price sync` to push)\n",
-		strings.TrimSpace(*unit), book.FormatDecimalAmount(valueMicro, priceScaleDigits), cur, when)
+		strings.TrimSpace(*unit), price, cur, when)
 	return 0
 }
 
@@ -176,12 +172,12 @@ func cmdPriceAdd(e *env, args []string) int {
 // the log it went to: "user" (synced by `iris price sync`) or "folder" (a
 // parent folder's own history, which never syncs).
 type priceAddJSON struct {
-	Unit       string `json:"unit"`
-	Currency   string `json:"currency"`
-	Date       string `json:"date"`
-	ValueMicro int64  `json:"valueMicro" amount:"micro,as=price"`
-	Source     string `json:"source,omitempty"`
-	Level      string `json:"level"`
+	Unit     string        `json:"unit"`
+	Currency string        `json:"currency"`
+	Date     string        `json:"date"`
+	Price    money.Decimal `json:"price"`
+	Source   string        `json:"source,omitempty"`
+	Level    string        `json:"level"`
 }
 
 func cmdPriceList(e *env, args []string) int {
@@ -278,7 +274,7 @@ func cmdPriceList(e *env, args []string) int {
 	fmt.Fprintln(e.Out, strings.Repeat("-", 72))
 	for _, r := range rows {
 		fmt.Fprintf(e.Out, "%-8s  %-4s  %-12s  %18s  %-8s  %s\n",
-			r.Unit, r.Currency, r.Date, book.FormatDecimalAmount(r.ValueMicro, priceScaleDigits), r.Origin, r.Source)
+			r.Unit, r.Currency, r.Date, r.Price, r.Origin, r.Source)
 	}
 	return 0
 }

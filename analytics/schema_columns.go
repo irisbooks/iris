@@ -14,7 +14,10 @@ type TableColumns struct {
 
 var (
 	createTable = regexp.MustCompile(`(?s)CREATE TABLE (\w+) \((.*?)\);`)
-	primaryKey  = regexp.MustCompile(`(?s),?\s*PRIMARY KEY \([^)]*\)`)
+	// column is what stands between commas, not counting those of a type,
+	// DECIMAL(38, 18).
+	column     = regexp.MustCompile(`(?:[^,(]|\([^)]*\))+`)
+	primaryKey = regexp.MustCompile(`(?s),?\s*PRIMARY KEY \([^)]*\)`)
 )
 
 // SchemaTables lists the file's tables, read from schema.sql itself so the
@@ -24,9 +27,9 @@ func SchemaTables() []TableColumns {
 	var out []TableColumns
 	for _, m := range createTable.FindAllStringSubmatch(SchemaSQL, -1) {
 		table := TableColumns{Name: m[1]}
-		for _, column := range strings.Split(primaryKey.ReplaceAllString(m[2], ""), ",") {
-			if column = strings.Join(strings.Fields(column), " "); column != "" {
-				table.Columns = append(table.Columns, column)
+		for _, text := range column.FindAllString(primaryKey.ReplaceAllString(m[2], ""), -1) {
+			if text = strings.Join(strings.Fields(text), " "); text != "" {
+				table.Columns = append(table.Columns, text)
 			}
 		}
 		out = append(out, table)

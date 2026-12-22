@@ -1,42 +1,38 @@
 package filelock
 
 import (
-	"context"
 	"os"
 	"sync"
-	"time"
 )
 
 // On js/wasm everything runs in one worker, which is one process, so an
-// in-process set of held paths excludes the way flock does elsewhere.
+// in-process table of held paths excludes the way flock does elsewhere: how
+// many readers hold a path, or -1 for a writer.
 var (
-	heldLocksMu sync.Mutex
-	heldLocks   = map[string]bool{}
+	heldMu sync.Mutex
+	held   = map[string]int{}
 )
 
-func Lock(ctx context.Context, path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
+// try takes the lock on f, or says someone else holds it.
+func try(f *os.File, exclusive bool) (unlock func(), busy bool, err error) {
+	path := f.Name()
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	if held[path] < 0 || exclusive && held[path] > 0 {
+		return nil, true, nil
 	}
-	for {
-		heldLocksMu.Lock()
-		if !heldLocks[path] {
-			heldLocks[path] = true
-			heldLocksMu.Unlock()
-			return func() {
-				heldLocksMu.Lock()
-				delete(heldLocks, path)
-				heldLocksMu.Unlock()
-				_ = f.Close()
-			}, nil
-		}
-		heldLocksMu.Unlock()
-		select {
-		case <-ctx.Done():
-			_ = f.Close()
-			return nil, ctx.Err()
-		case <-time.After(25 * time.Millisecond):
-		}
+	if exclusive {
+		held[path] = -1
+	} else {
+		held[path]++
 	}
+	return func() {
+		heldMu.Lock()
+		defer heldMu.Unlock()
+		if held[path] <= 1 {
+			delete(held, path)
+		} else {
+			held[path]--
+		}
+	}, false, nil
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/accounting"
+	"github.com/irisbooks/iris/money"
 )
 
 func overflowed(st Statement) []string {
@@ -73,7 +74,7 @@ func TestTotalsStayWithinRange(t *testing.T) {
 }
 
 func TestConvertCurrencyRefusesWhatItCannotHold(t *testing.T) {
-	rates := map[string]int64{"USD": 155_500_000}
+	rates := map[string]money.Decimal{"USD": money.NewDecimal(1555, 1)}
 	// 9.2e16 dollars × 155.5 is above an int64's 9.2e18.
 	if got, ok := ConvertCurrency(math.MaxInt64, "USD", 2, "JPY", 0, rates); ok {
 		t.Errorf("converted to %d", got)

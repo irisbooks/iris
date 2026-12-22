@@ -51,7 +51,7 @@ func CompileAvailable(in Input) (Dataset, error) {
 	for _, p := range in.Prices {
 		k := p.Unit + "\x00" + p.Currency + "\x00" + p.Date
 		_, err := time.Parse("2006-01-02", p.Date)
-		if err != nil || p.ValueMicro <= 0 || seenPrices[k] {
+		if err != nil || p.Price.Sign() <= 0 || seenPrices[k] {
 			return out, fmt.Errorf("invalid or duplicate price %s", k)
 		}
 		seenPrices[k] = true
@@ -426,11 +426,11 @@ func inventoryCost(s inventory.State) int64 {
 	return cost
 }
 func convertAt(amount int64, from string, fromScale int, to string, toScale int, date string, prices []Price) (int64, bool) {
-	rates := map[string]int64{}
+	rates := map[string]money.Decimal{}
 	latest := ""
 	for _, p := range prices {
 		if p.Unit == from && p.Currency == to && p.Date <= date && p.Date > latest {
-			rates[from] = p.ValueMicro
+			rates[from] = p.Price
 			latest = p.Date
 		}
 	}
