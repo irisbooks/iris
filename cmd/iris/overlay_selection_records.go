@@ -208,7 +208,7 @@ func (s *overlaySelectionSnapshot) recordedSelectionSource(identity, currentLoca
 	var layer fs.FS
 	retained, err := fs.Sub(s.tree, book.DirOverlayPackages+"/local/"+sha)
 	if err == nil {
-		actual, _, err := overlay.RetainBookLayer(retained)
+		actual, _, err := overlay.RetainBookLayer(retained, nil)
 		if err == nil && actual == sha {
 			layer, out.State = retained, "retained"
 		}

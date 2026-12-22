@@ -1,4 +1,4 @@
-package pricestore
+package filelock
 
 import (
 	"context"
@@ -14,8 +14,8 @@ var (
 	heldLocks   = map[string]bool{}
 )
 
-func lockFile(ctx context.Context, path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, fileMode)
+func Lock(ctx context.Context, path string) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

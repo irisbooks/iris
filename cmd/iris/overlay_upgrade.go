@@ -172,16 +172,16 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 		}
 		put(book.FileBook, next.raw)
 		if local := s.tree[selectionManifest]; local != nil {
-			raw, err := upgradeManifestBytes(local.Data, pins)
+			raw, err := overlay.RebaseLayerManifest(local.Data, pins)
 			if err != nil {
 				return nil, err
 			}
 			put(selectionManifest, raw)
-			beforeSHA, _, err := overlay.RetainBookLayer(s.tree)
+			beforeSHA, _, err := overlay.RetainBookLayer(s.tree, layerParents(s.cfg))
 			if err != nil {
 				return nil, err
 			}
-			afterSHA, _, err := overlay.RetainBookLayer(next.tree)
+			afterSHA, _, err := overlay.RetainBookLayer(next.tree, layerParents(next.cfg))
 			if err != nil {
 				return nil, err
 			}
@@ -264,38 +264,6 @@ func upgradeSelectionBytes(raw []byte, pins []string, scalar bool) ([]byte, erro
 		return setTopLevelString(raw, "overlay", pins[0])
 	}
 	return setTopLevelPins(raw, "overlays", pins)
-}
-
-func upgradeManifestBytes(raw []byte, pins []string) ([]byte, error) {
-	var before, after map[string]any
-	if err := yaml.Unmarshal(raw, &before); err != nil {
-		return nil, err
-	}
-	var doc struct {
-		Extends yaml.Node `yaml:"extends"`
-	}
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	var updated []byte
-	var err error
-	if doc.Extends.Kind == yaml.ScalarNode && len(pins) == 1 {
-		updated, err = setTopLevelString(raw, "extends", pins[0])
-	} else {
-		updated, err = setTopLevelPins(raw, "extends", pins)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := yaml.Unmarshal(updated, &after); err != nil {
-		return nil, err
-	}
-	delete(before, "extends")
-	delete(after, "extends")
-	if !reflect.DeepEqual(before, after) {
-		return nil, fmt.Errorf("updating local parents changes other manifest facts; normalize YAML aliases/merges first")
-	}
-	return updated, nil
 }
 
 func setTopLevelString(raw []byte, key, value string) ([]byte, error) {
@@ -394,16 +362,48 @@ func applyOverlayUpgrade(root string, reviewed *overlayUpgradePlan) (overlaySele
 	return out, nil
 }
 
-// Publish config last. Intermediate pin/manifest mismatches fail closed in the
-// resolver. On an ordinary failure, roll back only bytes still owned by this
-// proposal; never overwrite another editor's intervening changes.
-func commitOverlayUpgrade(root string, plan *overlayUpgradePlan) error {
-	type writtenFile struct {
-		path          string
-		before, after []byte
+// selectionWrite replaces one selection file's bytes, before with after.
+type selectionWrite struct {
+	path          string
+	before, after []byte
+}
+
+// upgradeWrites are the files an upgrade changes, in the order it writes
+// them: book.yaml, then the record of the layer's parents in its
+// overlay.yaml. A book layer runs on book.yaml's packages, under the
+// identity those give it (overlay.RetainBookLayer), so a book stopped
+// between the two already runs the upgraded selection, as the review
+// trusted it; the record catches up when the upgrade runs again.
+func upgradeWrites(plan *overlayUpgradePlan) []selectionWrite {
+	writes := []selectionWrite{{book.FileBook, plan.before.raw, plan.after.raw}}
+	if local := plan.before.tree[selectionManifest]; local != nil {
+		writes = append(writes, selectionWrite{selectionManifest, local.Data, plan.after.tree[selectionManifest].Data})
 	}
-	var written []writtenFile
-	var trusted []string
+	return writes
+}
+
+// recordUpgradeTrust trusts the layer identities the review approved, before
+// any file names them, and returns the ones it added.
+func recordUpgradeTrust(root string, plan *overlayUpgradePlan) ([]string, error) {
+	var added []string
+	for _, sha := range strings.Fields(plan.after.trust) {
+		if plan.before.trusted(sha) {
+			continue
+		}
+		if err := recordTrustedOverlay(root, sha); err != nil {
+			return added, err
+		}
+		added = append(added, sha)
+	}
+	return added, nil
+}
+
+// commitOverlayUpgrade records the reviewed trust, then upgradeWrites. On an
+// ordinary failure, roll back only bytes still owned by this proposal; never
+// overwrite another editor's intervening changes.
+func commitOverlayUpgrade(root string, plan *overlayUpgradePlan) error {
+	var written []selectionWrite
+	trusted, err := recordUpgradeTrust(root, plan)
 	rollback := func(cause error) error {
 		for i := len(written) - 1; i >= 0; i-- {
 			file := written[i]
@@ -418,32 +418,17 @@ func commitOverlayUpgrade(root string, plan *overlayUpgradePlan) error {
 		}
 		return cause
 	}
-	write := func(path string, before, after []byte) error {
-		if bytes.Equal(before, after) {
-			return nil
-		}
-		if err := writeSelectionFile(root, path, before, after); err != nil {
-			return err
-		}
-		written = append(written, writtenFile{path, before, after})
-		return nil
+	if err != nil {
+		return rollback(err)
 	}
-	for _, sha := range strings.Fields(plan.after.trust) {
-		if plan.before.trusted(sha) {
+	for _, w := range upgradeWrites(plan) {
+		if bytes.Equal(w.before, w.after) {
 			continue
 		}
-		if err := recordTrustedOverlay(root, sha); err != nil {
+		if err := writeSelectionFile(root, w.path, w.before, w.after); err != nil {
 			return rollback(err)
 		}
-		trusted = append(trusted, sha)
-	}
-	if local := plan.before.tree[selectionManifest]; local != nil {
-		if err := write(selectionManifest, local.Data, plan.after.tree[selectionManifest].Data); err != nil {
-			return rollback(err)
-		}
-	}
-	if err := write(book.FileBook, plan.before.raw, plan.after.raw); err != nil {
-		return rollback(err)
+		written = append(written, w)
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/internal/userconfig"
 	"github.com/irisbooks/iris/overlay"
 )
@@ -98,8 +100,10 @@ func bookLayerPresent(bookPath string) bool {
 // loadTrustedBookLayer merges the book layer onto published when it
 // exists, loads, and is trusted (or is trusted now, interactively).
 // Untrusted layers leave published behavior available with a warning. A trusted
-// layer that cannot load fails closed; dropping an active local policy would
-// substitute different behavior during an interrupted parent/pin transition.
+// layer that cannot load stops the book (overlay.book-layer-stopped): running
+// without it would silently substitute different behavior. The layer runs on
+// the book's packages whatever its extends records, so an interrupted upgrade
+// never stops a book this way.
 func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, interactive bool) (*overlay.Overlay, []book.Issue) {
 	if !bookLayerPresent(bookPath) {
 		return published, nil
@@ -107,8 +111,8 @@ func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, interacti
 	manifest := book.DirOverlays + "/overlay.yaml"
 	merged, err := overlay.LoadBookLayer(os.DirFS(bookPath), book.DirOverlays, published)
 	if err != nil {
-		if sha, _, hashErr := overlay.RetainBookLayer(os.DirFS(bookPath)); hashErr == nil && isTrustedOverlay(bookPath, sha) {
-			return nil, []book.Issue{book.NewIssue("error", manifest, book.MsgOverlayBookLayerError, map[string]any{"err": err.Error()})}
+		if sha, _, hashErr := overlay.RetainBookLayer(os.DirFS(bookPath), overlay.ParentPins(published)); hashErr == nil && isTrustedOverlay(bookPath, sha) {
+			return nil, []book.Issue{book.NewIssue("error", manifest, book.MsgOverlayBookLayerStopped, map[string]any{"err": err.Error()})}
 		}
 		return published, []book.Issue{book.NewIssue("warning", manifest, book.MsgOverlayBookLayerError,
 			map[string]any{"err": err.Error()})}
@@ -149,13 +153,11 @@ func recordTrustedOverlay(bookPath, sha string) error {
 	if err != nil {
 		return err
 	}
-	p, err := trustStorePath()
+	p, unlock, err := lockTrustStore()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
-	}
+	defer unlock()
 	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -165,16 +167,33 @@ func recordTrustedOverlay(bookPath, sha string) error {
 	return err
 }
 
+// lockTrustStore holds the trust store against other iris processes, which
+// may record trust for other books meanwhile, and returns its path.
+func lockTrustStore() (string, func(), error) {
+	p, err := trustStorePath()
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return "", nil, err
+	}
+	unlock, err := filelock.Lock(context.Background(), p+".lock")
+	return p, unlock, err
+}
+
 // forgetTrustedOverlay removes one record this process added, for rollback.
+// It rewrites the store under its lock, through a temporary file of its own,
+// so a record another process adds is never lost.
 func forgetTrustedOverlay(bookPath, sha string) error {
 	key, err := trustBookKey(bookPath)
 	if err != nil {
 		return err
 	}
-	p, err := trustStorePath()
+	p, unlock, err := lockTrustStore()
 	if err != nil {
 		return err
 	}
+	defer unlock()
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return err
@@ -185,11 +204,23 @@ func forgetTrustedOverlay(bookPath, sha string) error {
 			keep.WriteString(line + "\n")
 		}
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, []byte(keep.String()), 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(p), ".trust-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	defer os.Remove(f.Name())
+	if _, err := f.WriteString(keep.String()); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), p)
 }
 
 // bookLayerFiles lists the layer's files, book-relative.

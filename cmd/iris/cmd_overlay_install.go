@@ -89,6 +89,25 @@ func selectedPins(cfg book.Config) []string {
 	return []string{}
 }
 
+// layerParents are the packages the book's own layer runs on, the book's
+// selection (overlay.RetainBookLayer); nil, the layer as its extends
+// records it, when the book selects none or book.yaml can't be read.
+func layerParents(cfg book.Config) []string {
+	if pins := selectedPins(cfg); len(pins) > 0 {
+		return pins
+	}
+	return nil
+}
+
+// bookLayerParents reads layerParents from the book at root.
+func bookLayerParents(root string) []string {
+	cfg, err := book.ParseConfigFile(filepath.Join(root, book.FileBook))
+	if err != nil {
+		return nil
+	}
+	return layerParents(cfg)
+}
+
 func retainLocalOverlay(root, expectedSource string) error {
 	if err := book.EnsureWritable(root); err != nil {
 		return err
@@ -99,7 +118,7 @@ func retainLocalOverlay(root, expectedSource string) error {
 		}
 		return nil
 	}
-	sha, files, err := overlay.RetainBookLayer(os.DirFS(root))
+	sha, files, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
 	if err != nil {
 		return err
 	}

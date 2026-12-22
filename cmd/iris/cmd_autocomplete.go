@@ -136,7 +136,7 @@ func retainReferencedLocalOverlay(root string, source []byte) error {
 	if !bookLayerPresent(root) {
 		return nil
 	}
-	sha, _, err := overlay.RetainBookLayer(os.DirFS(root))
+	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
 	if err != nil {
 		return err
 	}

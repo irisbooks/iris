@@ -311,3 +311,130 @@ func TestOverlayUpgradePreflightsWholeBookCaptureBudget(t *testing.T) {
 		})
 	}
 }
+
+// B11: an upgrade stopped after any of its writes leaves a book that runs.
+// The layer runs on book.yaml's packages, so once book.yaml names review@2
+// it is the upgraded layer the review trusted, before its extends record
+// catches up. A record written first, as an earlier iris wrote it, leaves
+// the layer on the packages book.yaml still names.
+func TestOverlayUpgradeStoppedBetweenWritesKeepsTheBookRunning(t *testing.T) {
+	params := map[string]any{"amount": int64(10), "from": "2026-01-01", "to": "2026-12-31"}
+	check := func(root, name string, want int64) {
+		t.Helper()
+		cfg := readBookConfig(t, root)
+		active, issues := resolveBookOverlay(root, cfg, false)
+		if active == nil || len(issues) != 0 {
+			t.Fatalf("%s: the book stopped: %v", name, issues)
+		}
+		res, err := active.RunRecipe("review.sum", params, overlay.RunContext{Book: cfg})
+		if err != nil || !strings.HasPrefix(res.Source.Overlay, "book:") || res.Figures["confirmed"] != want {
+			t.Fatalf("%s: %v %v", name, res, err)
+		}
+	}
+	// prepare is applyOverlayUpgrade up to its commit: the new package
+	// copies and the retained layer are in the book.
+	prepare := func(plural bool) (string, *overlayUpgradePlan) {
+		t.Helper()
+		root, _ := upgradeReviewBook(t, true, plural)
+		plan, err := prepareOverlayUpgrade(root, "review@2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := installOverlaySnapshots(root, plan.snapshots); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range plan.retained {
+			if err := writeImmutableSnapshot(root, file.Path, file.Content); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := recordUpgradeTrust(root, plan); err != nil {
+			t.Fatal(err)
+		}
+		return root, plan
+	}
+	for _, plural := range []bool{false, true} {
+		for stop := range 3 {
+			root, plan := prepare(plural)
+			writes := upgradeWrites(plan)
+			for _, w := range writes[:stop] {
+				if err := writeSelectionFile(root, w.path, w.before, w.after); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// review@2's transform adds one to the amount.
+			want := map[bool]int64{false: 20, true: 22}[stop > 0]
+			check(root, fmt.Sprintf("plural %v, stopped after %d writes", plural, stop), want)
+		}
+		root, plan := prepare(plural)
+		record := upgradeWrites(plan)[1]
+		if record.path != selectionManifest {
+			t.Fatal("the layer's record is not the last write", record.path)
+		}
+		if err := writeSelectionFile(root, record.path, record.before, record.after); err != nil {
+			t.Fatal(err)
+		}
+		check(root, fmt.Sprintf("plural %v, record first", plural), 20)
+	}
+}
+
+// B11: a layer's identity covers the packages it runs on, so selecting other
+// packages under a trusted layer leaves it inactive, never stopped, until it
+// is trusted on them; then it runs on them.
+func TestSelectingOtherPackagesAsksToTrustTheLayerAgain(t *testing.T) {
+	root, key := upgradeReviewBook(t, true, true)
+	if err := installOverlaySnapshots(root, []overlay.Snapshot{upgradeReviewSnapshot(t, key, "2", "amount + 1", 11, "")}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := applyOverlaySelection(root, []string{"review@2"}, "")
+	if err != nil || !p.Applied || !p.LocalTrusted || p.LocalTrustedAfter || p.LocalSourceAfter == p.LocalSource {
+		t.Fatalf("selection: %+v %v", p, err)
+	}
+	cfg := readBookConfig(t, root)
+	active, issues := resolveBookOverlay(root, cfg, false)
+	if active == nil || active.BookSHA != "" || len(issues) != 1 || issues[0].Severity != "warning" {
+		t.Fatal("an untrusted layer ran or stopped the book", issues)
+	}
+	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
+	if err != nil || "book:"+sha != p.LocalSourceAfter {
+		t.Fatal("the preview named another identity", sha, err)
+	}
+	if err := recordTrustedOverlay(root, sha); err != nil {
+		t.Fatal(err)
+	}
+	active, issues = resolveBookOverlay(root, cfg, false)
+	if active == nil || active.BookSHA != sha || len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	res, err := active.RunRecipe("review.sum", map[string]any{"amount": int64(10), "from": "2026-01-01", "to": "2026-12-31"}, overlay.RunContext{Book: cfg})
+	if err != nil || res.Figures["confirmed"] != int64(22) {
+		t.Fatal(res, err)
+	}
+}
+
+// B11: a trusted layer that can't load stops the book and says so; only an
+// untrusted one is ignored.
+func TestATrustedLayerThatCannotLoadSaysTheBookStops(t *testing.T) {
+	root, _ := upgradeReviewBook(t, true, true)
+	mustWrite(t, filepath.Join(root, book.DirOverlays, "recipes", "sum.yaml"), "id: review.sum\noutput: figures\ndescription: {en: Broken.}\nresult: \"{'confirmed': undeclared()}\"\n")
+	cfg := readBookConfig(t, root)
+	for _, trusted := range []bool{false, true} {
+		if trusted {
+			sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := recordTrustedOverlay(root, sha); err != nil {
+				t.Fatal(err)
+			}
+		}
+		active, issues := resolveBookOverlay(root, cfg, false)
+		want, severity := book.MsgOverlayBookLayerError, "warning"
+		if trusted {
+			want, severity = book.MsgOverlayBookLayerStopped, "error"
+		}
+		if len(issues) != 1 || issues[0].Code != want || issues[0].Severity != severity || (active == nil) != trusted {
+			t.Fatalf("trusted %v: %v %v", trusted, active != nil, issues)
+		}
+	}
+}

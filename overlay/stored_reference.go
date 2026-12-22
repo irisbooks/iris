@@ -67,9 +67,16 @@ type StoredReading struct {
 	Content  string `json:"content"`
 }
 
-// ReadStoredBookLayer hashes only bounded reference bytes. Trust and whether
-// the local layer can compose with selected packages remain unevaluated.
-func ReadStoredBookLayer(fsys fs.FS, dir string) (StoredReference, error) {
+// ReadStoredBookLayer hashes only bounded reference bytes, as the layer runs
+// on pins, the book's selection, so its identity is the one iris gives it
+// (RetainBookLayer); nil pins read it as its extends records it, as for a
+// retained copy. Trust and whether the local layer can compose with
+// selected packages remain unevaluated.
+func ReadStoredBookLayer(fsys fs.FS, dir string, pins []string) (StoredReference, error) {
+	fsys, err := onParents(fsys, dir, pins)
+	if err != nil {
+		return StoredReference{}, err
+	}
 	hash, _, err := layerSHA(fsys, dir)
 	if err != nil {
 		return StoredReference{}, err
@@ -97,7 +104,7 @@ func ReadStoredRetainedBookLayer(fsys fs.FS, source string) (StoredReference, er
 	if err != nil {
 		return StoredReference{}, err
 	}
-	reference, err := ReadStoredBookLayer(root, book.DirOverlays)
+	reference, err := ReadStoredBookLayer(root, book.DirOverlays, nil)
 	if err != nil {
 		return reference, err
 	}
