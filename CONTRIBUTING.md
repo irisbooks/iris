@@ -50,8 +50,10 @@ here: `docs/` and `bundleddocs/content/`. Report a problem in them as an issue.
   nothing on first use. The network is only for features whose purpose it is,
   run on the person's request. Every function that uses it directly is listed,
   with the reason, in [internal/netpolicy/declared.txt](internal/netpolicy/declared.txt),
-  and `go test ./internal/netpolicy` fails on one that isn't. Before adding a line
-  there, make the feature work without the network.
+  every command that can get to one is listed in
+  [internal/netpolicy/commands.txt](internal/netpolicy/commands.txt), and
+  `go test ./internal/netpolicy` fails on one that isn't. Before adding a line
+  to either, make the feature work without the network.
 - **No jurisdiction logic in Go.** Region rules, recipes and calculations are
   package data in [irisbooks/overlays](https://github.com/irisbooks/overlays).
 - **The book is the user's files.** iris reads and writes plain Markdown and YAML;

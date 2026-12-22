@@ -47,9 +47,11 @@
 - **iris はすべてオフラインで動きます。** 必要なものはバイナリに埋め込み、初回の利用時にも何もダウンロードしません。
   ネットワークを使うのは、アップデートやパッケージの取得のように通信そのものが目的の機能を、
   利用者が実行したときだけです。ネットワークを直接使う関数はすべて、理由とともに
-  [internal/netpolicy/declared.txt](internal/netpolicy/declared.txt) に記載しており、
-  記載のない関数があると `go test ./internal/netpolicy` が失敗します。ここに行を足す前に、
-  まずネットワークなしで動かす方法を探してください。
+  [internal/netpolicy/declared.txt](internal/netpolicy/declared.txt) に、
+  そうした関数にたどり着くコマンドは
+  [internal/netpolicy/commands.txt](internal/netpolicy/commands.txt) に記載しており、
+  記載のない関数やコマンドがあると `go test ./internal/netpolicy` が失敗します。
+  どちらかに行を足す前に、まずネットワークなしで動かす方法を探してください。
 - **国や地域のロジックを Go に書きません。** 地域ごとのルール、レシピ、計算は、
   [irisbooks/overlays](https://github.com/irisbooks/overlays) のパッケージにデータとして書きます。
 - **帳簿は利用者のファイルです。** iris は Markdown と YAML をそのまま読み書きし、
