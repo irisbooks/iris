@@ -109,24 +109,24 @@ func cmdPriceAdd(e *env, args []string) int {
 	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
-	if strings.TrimSpace(*unit) == "" || strings.TrimSpace(*priceStr) == "" {
-		fmt.Fprintln(e.Err, "iris price add: --unit and --price are required")
+	if fs.NArg() > 0 {
+		fs.Usage()
 		return 2
+	}
+	if strings.TrimSpace(*unit) == "" || strings.TrimSpace(*priceStr) == "" {
+		return failed(e, "iris price add", usagef("--unit and --price are required"))
 	}
 	valueMicro, err := book.ParseDecimalAmount(strings.TrimSpace(*priceStr), priceScaleDigits)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris price add: invalid --price %q: %v\n", *priceStr, err)
-		return 2
+		return failed(e, "iris price add", usagef("invalid --price %q: %w", *priceStr, err))
 	}
 	if valueMicro <= 0 {
-		fmt.Fprintln(e.Err, "iris price add: --price must be positive")
-		return 2
+		return failed(e, "iris price add", usagef("--price must be positive"))
 	}
 	when := localBookToday().Format("2006-01-02")
 	if *date != "" {
 		if _, err := time.Parse("2006-01-02", *date); err != nil {
-			fmt.Fprintf(e.Err, "iris price add: invalid --date %q\n", *date)
-			return 2
+			return failed(e, "iris price add", usagef("invalid --date %q", *date))
 		}
 		when = *date
 	}
@@ -143,14 +143,12 @@ func cmdPriceAdd(e *env, args []string) int {
 		}
 	}
 	if cur == "" {
-		fmt.Fprintln(e.Err, "iris price add: --currency required (pass --currency, or run inside a book)")
-		return 2
+		return failed(e, "iris price add", usagef("--currency required (pass --currency, or run inside a book)"))
 	}
 
 	store, err := priceScope(*parent)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris price add: %v\n", err)
-		return 1
+		return failed(e, "iris price add", err)
 	}
 	if err := store.Append(pricestore.Observation{
 		Unit:       strings.TrimSpace(*unit),
@@ -160,8 +158,7 @@ func cmdPriceAdd(e *env, args []string) int {
 		Source:     strings.TrimSpace(*source),
 		Origin:     pricestore.OriginLocal,
 	}); err != nil {
-		fmt.Fprintf(e.Err, "iris price add: %v\n", err)
-		return 1
+		return failed(e, "iris price add", err)
 	}
 	if *asJSON {
 		level := "user"
@@ -201,29 +198,29 @@ func cmdPriceList(e *env, args []string) int {
 	if err := parseFlags(e, fs, args); err != nil {
 		return flagExitCode(err)
 	}
+	if fs.NArg() > 0 {
+		fs.Usage()
+		return 2
+	}
 
 	store, err := pricestore.Open()
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris price list: %v\n", err)
-		return 1
+		return failed(e, "iris price list", err)
 	}
 	rows, conflicts, err := store.ReportPricesYear(*year)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris price list: %v\n", err)
-		return 1
+		return failed(e, "iris price list", err)
 	}
 	inFolder := map[string]bool{}
 	if *parent != "" {
 		folder, err := priceScope(*parent)
 		if err != nil {
-			fmt.Fprintf(e.Err, "iris price list: %v\n", err)
-			return 1
+			return failed(e, "iris price list", err)
 		}
 		if folder.Exists() {
 			own, _, err := folder.ReportPricesYear(*year)
 			if err != nil {
-				fmt.Fprintf(e.Err, "iris price list: %v\n", err)
-				return 1
+				return failed(e, "iris price list", err)
 			}
 			rows = pricestore.Layer(own, rows)
 			for _, r := range own {

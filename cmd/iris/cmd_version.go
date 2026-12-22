@@ -34,8 +34,7 @@ func runVersion(e *env, args []string, withEdition bool) int {
 	}
 	if *licences {
 		if *asJSON {
-			fmt.Fprintln(e.Err, "iris: --licenses prints text; leave out --json")
-			return 2
+			return failed(e, "iris", usagef("--licenses prints text; leave out --json"))
 		}
 		fmt.Fprint(e.Out, licenceText())
 		return 0

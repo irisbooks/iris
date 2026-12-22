@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"time"
 
@@ -88,8 +87,7 @@ var edition = editionHooks{
 		return errors.New("the online edition of iris checks the cloud book")
 	},
 	syncNextBook: func(e *env, _, _ string, _ book.Config, _ int, _ bool) int {
-		fmt.Fprintln(e.Err, "iris yearend: the online edition of iris creates and syncs the cloud book")
-		return 2
+		return failed(e, "iris yearend", usagef("the online edition of iris creates and syncs the cloud book"))
 	},
 	releaseClient:     updateClient,
 	gatherUninstall:   func(*uninstallPlan, func(string)) {},
@@ -133,6 +131,5 @@ type yearSealStatus struct {
 // onlineOnly answers a command this edition doesn't have: one line naming
 // the edition that does, exit 2.
 func onlineOnly(e *env, path string) int {
-	fmt.Fprintf(e.Err, "iris: `iris %s` is in the online edition of iris; this is the %s edition.\n", path, edition.name)
-	return 2
+	return failed(e, "iris", usagef("`iris %s` is in the online edition of iris; this is the %s edition.", path, edition.name))
 }

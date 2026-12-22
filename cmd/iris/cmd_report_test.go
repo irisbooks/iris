@@ -172,8 +172,8 @@ func TestReport_UnknownStatement(t *testing.T) {
 
 func TestReport_BadDate(t *testing.T) {
 	bookPath := reportTestBook(t)
-	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"bs", "--json", "--as-of", "not-a-date", bookPath}) }); code != 1 {
-		t.Errorf("bad date exit = %d; want 1", code)
+	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"bs", "--json", "--as-of", "not-a-date", bookPath}) }); code != 2 {
+		t.Errorf("bad date exit = %d; want 2", code)
 	}
 }
 

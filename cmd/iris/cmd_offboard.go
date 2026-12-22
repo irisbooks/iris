@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/internal/claudeskill"
 	"github.com/irisbooks/iris/internal/iriscli"
 )
@@ -44,14 +43,9 @@ func cmdOffboard(e *env, args []string) int {
 	if code != 0 {
 		return code
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %v\n", cmd, &book.NotBookError{Path: bookPath})
-		return 1
-	}
 	bookAbs, err := filepath.Abs(bookPath)
 	if err != nil {
-		fmt.Fprintf(e.Err, "%s: resolve book path: %v\n", cmd, err)
-		return 1
+		return failed(e, cmd, fmt.Errorf("resolve book path: %w", err))
 	}
 
 	out := e.Out

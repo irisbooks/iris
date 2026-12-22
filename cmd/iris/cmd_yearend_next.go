@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -127,12 +126,7 @@ func copyOverlayTrust(from, to string) error {
 func yearendNextBook(e *env, bookPath string, cfg book.Config, journals []book.Journal, chart *book.ChartOfAccounts, fy int, entry book.Journal, hasEntry bool, o nextBookOptions) (code int) {
 	p, err := planYearend(bookPath, cfg, journals, chart, fy, entry, hasEntry, o)
 	if err != nil {
-		fmt.Fprintln(e.Err, "iris yearend:", err)
-		var refusal *yearendRefusal
-		if errors.As(err, &refusal) && refusal.Usage {
-			return 2
-		}
-		return 1
+		return failed(e, "iris yearend", err)
 	}
 	if o.dryRun {
 		return emitOutput(e, p.preview, nil, o.json, textOptions{})
@@ -176,8 +170,7 @@ func yearendNextBook(e *env, bookPath string, cfg book.Config, journals []book.J
 	result, err := p.Apply()
 	printNextBook(e, p, result)
 	if err != nil {
-		fmt.Fprintln(e.Err, "iris yearend:", err)
-		return 1
+		return failed(e, "iris yearend", err)
 	}
 	if result.Count(nextbook.EntryKept) > 0 {
 		return 1

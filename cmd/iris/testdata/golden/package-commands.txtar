@@ -44,7 +44,7 @@ cmp stdout want/validate-trusted.json
 exits 0 iris overlay fetch book
 exits 1 iris overlay upgrade --dry-run --json book
 ! stdout .
-stderr '^list releases: '
+stderr '^iris overlay upgrade: list releases: '
 -- book/config/book.yaml --
 schema_version: 1
 book_id: lb_golden00000000000000000007

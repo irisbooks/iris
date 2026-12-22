@@ -30,8 +30,7 @@ func cmdHash(e *env, args []string) int {
 		h, err = book.HashFile(path)
 	}
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris hash: %v\n", err)
-		return 1
+		return failed(e, "iris hash", err)
 	}
 	fmt.Fprintln(e.Out, h)
 	return 0

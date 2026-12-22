@@ -109,8 +109,7 @@ func runInitWizard(e *env) int {
 		ChartVariant:     chart,
 	}, seedSample)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris init: %v\n", err)
-		return 1
+		return failed(e, "iris init", err)
 	}
 
 	printInitResult(e, path, cfg)

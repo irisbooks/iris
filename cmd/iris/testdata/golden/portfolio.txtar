@@ -34,6 +34,12 @@ exists facts
 
 # A usage mistake is exit 2.
 exits 2 iris price add --books-dir books --unit FUND --json
+
+# A date that isn't one is a usage mistake.
+exits 2 iris networth --books-dir books --as-of 31/12/2026 --json
+! stdout .
+stderr 'invalid --as-of'
+
 -- books/household/config/book.yaml --
 schema_version: 1
 book_id: lb_golden00000000000000000002

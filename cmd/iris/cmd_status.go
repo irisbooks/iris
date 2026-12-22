@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"time"
@@ -50,8 +49,7 @@ func cmdStatus(e *env, args []string) int {
 		return 2
 	}
 	if *packages && (*task != "" || *record != "") {
-		fmt.Fprintln(e.Err, "iris status: --packages shows every package; use it without --task or --record")
-		return 2
+		return failed(e, "iris status", usagef("--packages shows every package; use it without --task or --record"))
 	}
 	path, rc := resolveBookPath("iris status", firstArg(fs), e.Err)
 	if rc != 0 {
@@ -60,12 +58,7 @@ func cmdStatus(e *env, args []string) int {
 
 	cfg, archived, err := book.LoadConfigForCommand(path)
 	if err != nil {
-		if errors.Is(err, book.ErrNotABook) {
-			fmt.Fprintf(e.Err, "iris status: %v\n", &book.NotBookError{Path: path})
-			return 1
-		}
-		fmt.Fprintf(e.Err, "iris status: %v\n", err)
-		return 1
+		return failed(e, "iris status", err)
 	}
 
 	// One task or record: the context for it, in the same shape as before
@@ -73,8 +66,7 @@ func cmdStatus(e *env, args []string) int {
 	if *task != "" || *record != "" {
 		result, err := loadBookContext(path, *task, *record, views)
 		if err != nil {
-			fmt.Fprintf(e.Err, "iris status: %v\n", err)
-			return 1
+			return failed(e, "iris status", err)
 		}
 		return emitOutput(e, result, nil, *jsonOut, textOptions{})
 	}

@@ -61,43 +61,33 @@ func cmdYearend(e *env, args []string) int {
 	}
 	if *bookRoot != "" {
 		if arg != "" {
-			fmt.Fprintln(e.Err, "iris yearend: choose --book-path or a positional book path")
-			return 2
+			return failed(e, "iris yearend", usagef("choose --book-path or a positional book path"))
 		}
 		arg = *bookRoot
 	}
 	carryNotes, carryRaw, err := parseCarry(*carry)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris yearend: %v\n", err)
-		return 2
+		return failed(e, "iris yearend", usageError{err})
 	}
 	bookPath, rc := resolveBookPath("iris yearend", arg, e.Err)
 	if rc != 0 {
 		return rc
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris yearend: %v\n", &book.NotBookError{Path: bookPath})
-		return 2
-	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris yearend: parse book.yaml: %v\n", err)
-		return 2
+		return failed(e, "iris yearend", usagef("parse book.yaml: %w", err))
 	}
 	if cfg.IsArchive() {
-		fmt.Fprintf(e.Err, "iris yearend: %s is an archive (read-only); year-end runs on a live book.\n", bookPath)
-		return 2
+		return failed(e, "iris yearend", usagef("%s is an archive (read-only); year-end runs on a live book.", bookPath))
 	}
 	fy, err := bookFiscalYear(cfg)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris yearend: %v.\n", err)
-		return 2
+		return failed(e, "iris yearend", usagef("%v.", err))
 	}
 
 	journals, chart, entry, ok, err := yearendClosing(bookPath, cfg, fy)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris yearend: %v\n", err)
-		return 1
+		return failed(e, "iris yearend", err)
 	}
 	if !*dryRun {
 		warnUnpostedDrafts(e, journals, book.FiscalYearLastDay(fy, cfg.StartMonth()))

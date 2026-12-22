@@ -103,8 +103,7 @@ func realMain(e *env, args []string) int {
 		}
 	}
 	if hint := commandHint(args[0]); hint != "" {
-		fmt.Fprintf(e.Err, "iris: unknown command %q. %s Run 'iris -h' for commands.\n", args[0], hint)
-		return 2
+		return failed(e, "iris", usagef("unknown command %q. %s Run 'iris -h' for commands.", args[0], hint))
 	}
 	fmt.Fprintf(e.Err, "iris: unknown command %q\n\n", args[0])
 	printUsage(e.Err)

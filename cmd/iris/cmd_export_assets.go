@@ -46,20 +46,14 @@ func cmdExportAssets(e *env, args []string) int {
 	if rc != 0 {
 		return rc
 	}
-	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris export assets: %v\n", &book.NotBookError{Path: bookPath})
-		return 1
-	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris export assets: load book: %v\n", err)
-		return 1
+		return failed(e, "iris export assets", fmt.Errorf("load book: %w", err))
 	}
 	book.PrintArchiveBanner(exportBannerOutput(e, *asJSON), cfg)
 	assets, err := loadAllAssets(bookPath)
 	if err != nil {
-		fmt.Fprintf(e.Err, "iris export assets: load assets: %v\n", err)
-		return 1
+		return failed(e, "iris export assets", fmt.Errorf("load assets: %w", err))
 	}
 
 	if *out == "" {
@@ -71,8 +65,7 @@ func cmdExportAssets(e *env, args []string) int {
 	if err := writeFile(*out, func(f *os.File) error {
 		return export.WriteAssets(f, assets, fyStart, fyEnd, cfg.Scale)
 	}); err != nil {
-		fmt.Fprintf(e.Err, "iris export assets: write: %v\n", err)
-		return 1
+		return failed(e, "iris export assets", fmt.Errorf("write: %w", err))
 	}
 
 	if *asJSON {

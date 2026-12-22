@@ -25,8 +25,7 @@ func emitJSON(e *env, v any) int { return emitJSONAt(e, v, nil) }
 // book). A result states amounts as decimal strings or fails to encode.
 func emitJSONAt(e *env, v any, scope amountjson.Scope) int {
 	if err := writeOutputJSONAt(e.Out, v, scope); err != nil {
-		fmt.Fprintf(e.Err, "iris: encode json: %v\n", err)
-		return 1
+		return failed(e, "iris", fmt.Errorf("encode json: %w", err))
 	}
 	return 0
 }
