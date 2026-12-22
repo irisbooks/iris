@@ -92,6 +92,10 @@ func cmdExport(e *env, args []string) int {
 	if err != nil {
 		return failed(e, "iris export", fmt.Errorf("load journals: %w", err))
 	}
+	// The files name journals with slashes on every system.
+	for i := range journals {
+		journals[i].FilePath = filepath.ToSlash(journals[i].FilePath)
+	}
 	// journals.csv + ledgers document the window; the trial balance always
 	// sees the whole book so it states BALANCES as of the cutoff — the
 	// book's opening-balances entry included.
