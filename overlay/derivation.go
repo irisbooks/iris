@@ -10,6 +10,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // Derivations are editing support: when this holds and this field is
@@ -240,7 +241,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 	}
 	args := map[string]any{"field": d.Field, "value": value, "line": line}
 	texts := make(map[string]string, len(d.Messages))
-	for lang, tpl := range d.Messages {
+	for lang, tpl := range bykey.All(d.Messages) {
 		texts[lang], err = render(tpl, args)
 		if err != nil {
 			budget.fail("rendered derivation output")

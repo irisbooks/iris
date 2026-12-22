@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/internal/atomicfile"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/jsonx"
 )
@@ -103,7 +104,7 @@ func (s *Store) apply(rows []Observation, cursor string) (int, error) {
 			}
 			groups[path] = append(groups[path], o)
 		}
-		for path, rows := range groups {
+		for path, rows := range bykey.All(groups) {
 			log, err := readLog(path)
 			if err != nil {
 				return err

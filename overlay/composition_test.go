@@ -276,3 +276,15 @@ func TestPersistentParameterTypesAndRecipeAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// With several requirements missing, the first by package ID is reported,
+// every time.
+func TestComposeReportsTheFirstMissingRequirement(t *testing.T) {
+	part := &Overlay{ID: "a", Version: "1", RequiresOverlays: map[string][]string{"z": {"1"}, "m": {"1"}, "c": {"1"}, "q": {"1"}}}
+	for range 50 {
+		_, err := Compose("JP", []*Overlay{part}, composedSource{})
+		if err == nil || err.Error() != "a@1 requires pinned overlay c" {
+			t.Fatal(err)
+		}
+	}
+}

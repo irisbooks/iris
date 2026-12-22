@@ -14,6 +14,7 @@ import (
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/money"
 )
@@ -236,7 +237,7 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 	if err != nil {
 		return out, err
 	}
-	for unit, rows := range openings {
+	for unit, rows := range bykey.All(openings) {
 		for _, h := range rows {
 			if line, found := carried[positions.Key{Account: h.Account, Unit: unit}]; found && (line.Quantity != h.Quantity || line.Amount != h.Carrying) {
 				return out, fmt.Errorf("%s/%s: opening journal and documented basis disagree", h.Account, unit)
@@ -272,7 +273,7 @@ func Calculate(cfg book.Config, journals []book.Journal, p Policy, from, to time
 		units[unit] = true
 	}
 	disposed := map[string]*Disposal{}
-	for unit := range units {
+	for unit := range bykey.All(units) {
 		u, _ := cfg.UnitTable().Lookup(unit)
 		quantum, err := power(u.Scale)
 		if err != nil {

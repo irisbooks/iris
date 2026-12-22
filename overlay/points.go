@@ -11,6 +11,7 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/internal/bykey"
 	"gopkg.in/yaml.v3"
 )
 
@@ -199,7 +200,7 @@ func (o *Overlay) PreparationPlan() ([]PreparationStep, error) {
 		if !ok || f.Owner != p.Owner || preparationCoreFields[root] != "" || f.Type != "string" && f.Type != "int" && f.Type != "bool" {
 			return nil, fmt.Errorf("point %s must export its own scalar concern-field schema: %s", id, p.Field)
 		}
-		for field, writer := range writers {
+		for field, writer := range bykey.All(writers) {
 			if field == p.Field || strings.HasPrefix(field, p.Field+".") || strings.HasPrefix(p.Field, field+".") {
 				return nil, fmt.Errorf("preparation output conflict: %s and %s", writer, id)
 			}

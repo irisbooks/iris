@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/minisign"
 	"github.com/irisbooks/iris/overlay/release"
@@ -180,13 +181,13 @@ func (e CatalogEntry) check() error {
 	if e.BundleBytes < 1 || e.BundleBytes > maxBundleBytes {
 		return fmt.Errorf("%s: bundle_bytes %d outside 1..%d", e.Pin, e.BundleBytes, maxBundleBytes)
 	}
-	for need, versions := range e.RequiresOverlays {
+	for need, versions := range bykey.All(e.RequiresOverlays) {
 		if !idRe.MatchString(need) || len(versions) == 0 {
 			return fmt.Errorf("%s: requires_overlays %q needs a package ID and versions", e.Pin, need)
 		}
 	}
 	for _, text := range []map[string]string{e.Title, e.Summary} {
-		for lang, s := range text {
+		for lang, s := range bykey.All(text) {
 			if !slices.Contains(catalogLangs, lang) || len(s) > maxCatalogText {
 				return fmt.Errorf("%s: title or summary %q is not a short en or ja text", e.Pin, lang)
 			}

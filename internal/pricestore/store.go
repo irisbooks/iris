@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/clock"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/internal/userconfig"
 	"github.com/irisbooks/iris/jsonx"
@@ -295,7 +296,7 @@ func (s *Store) migrate() error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	for name, rows := range groups {
+	for name, rows := range bykey.All(groups) {
 		if err := appendMany(filepath.Join(tmp, name), rows); err != nil {
 			return err
 		}

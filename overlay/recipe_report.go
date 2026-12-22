@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/irisbooks/iris/internal/bykey"
 )
 
 // Reports.
@@ -203,7 +205,7 @@ func compileReport(spec *reportSpec, r *Recipe) (*RecipeReport, error) {
 	for _, p := range r.Params {
 		params[p.Name] = p
 	}
-	for name, in := range spec.Inputs {
+	for name, in := range bykey.All(spec.Inputs) {
 		p, ok := params[name]
 		switch {
 		case !ok:
@@ -235,7 +237,7 @@ func compileReportFigure(f reportFigureSpec, top bool) (ReportFigure, error) {
 		if f.Kind != ReportText {
 			return ReportFigure{}, fmt.Errorf("figure %s: only text figures name their values", f.Key)
 		}
-		for value, label := range f.Values {
+		for value, label := range bykey.All(f.Values) {
 			if label["en"] == "" {
 				return ReportFigure{}, fmt.Errorf("figure %s: value %q: label.en is required", f.Key, value)
 			}

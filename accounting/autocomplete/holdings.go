@@ -7,6 +7,7 @@ import (
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/money"
 )
 
@@ -16,7 +17,7 @@ func completePolicyInventory(in Input, params map[string]any) (Result, error) {
 	if in.InventoryPolicy == nil {
 		return out, fmt.Errorf("an explicitly resolved inventory policy is required")
 	}
-	for key := range params {
+	for key := range bykey.All(params) {
 		if key != "policy" && key != "gain_account" {
 			return out, fmt.Errorf("unknown inventory-policy completion parameter %s", key)
 		}

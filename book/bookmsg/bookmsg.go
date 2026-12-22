@@ -779,10 +779,10 @@ var templates = map[Code]template{
 	RawTooLarge:  {en: "raw file exceeds 10 MB", ja: "raw ファイルが 10 MB を超えています"},
 }
 
-// Format renders the EN or JA template for code, substituting named
-// placeholders in args (each occurrence of `{{.key}}` is replaced with the
-// stringified value). Unknown codes fall back to a diagnostic message so
-// callers can still surface *something*; unknown languages fall back to EN.
+// Format renders the EN or JA template for code, replacing each `{{.key}}`
+// with args[key] as text. A value is inserted as it is: one that contains
+// `{{.other}}` is not expanded. An unknown code gives a diagnostic message,
+// so a caller can still show something; an unknown language gives English.
 func Format(code Code, args map[string]any, lang string) string {
 	tpl, ok := templates[code]
 	if !ok {
@@ -792,18 +792,17 @@ func Format(code Code, args map[string]any, lang string) string {
 	if lang == "ja" && tpl.ja != "" {
 		s = tpl.ja
 	}
+	pairs := make([]string, 0, 2*len(args))
 	for k, v := range args {
-		// An arg that is itself language-aware (a localText descriptor, say)
-		// resolves against the render lang here rather than being frozen to
-		// one language at construction time — so a JA template doesn't end up
-		// with EN "expected/got" descriptors baked into its placeholders.
-		rep := ""
+		// An arg that knows its languages (a localText, say) is resolved for
+		// the language being rendered, not when the message was made.
+		text := ""
 		if lz, ok := v.(interface{ For(string) string }); ok {
-			rep = lz.For(lang)
+			text = lz.For(lang)
 		} else {
-			rep = fmt.Sprint(v)
+			text = fmt.Sprint(v)
 		}
-		s = strings.ReplaceAll(s, "{{."+k+"}}", rep)
+		pairs = append(pairs, "{{."+k+"}}", text)
 	}
-	return s
+	return strings.NewReplacer(pairs...).Replace(s)
 }

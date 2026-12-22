@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/money"
 )
 
@@ -83,7 +84,7 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 			transfers[m.Transfer] = append(transfers[m.Transfer], m)
 		}
 	}
-	for id, pair := range transfers {
+	for id, pair := range bykey.All(transfers) {
 		if len(pair) != 2 || pair[0].Acquire == pair[1].Acquire || pair[0].Account == pair[1].Account || !pair[0].Date.Equal(pair[1].Date) || pair[0].Quantity != pair[1].Quantity || pair[0].Amount != pair[1].Amount {
 			return BasisResult{}, fmt.Errorf("transfer %s requires matching own-account movements", id)
 		}
@@ -219,7 +220,7 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 		}
 		out.Disposals = append(out.Disposals, BasisDisposal{Source: m.Source, Account: m.Account, Quantity: m.Quantity, Cost: cost, RecordedCost: m.Amount})
 	}
-	for _, h := range holdings {
+	for _, h := range bykey.All(holdings) {
 		if h.Quantity == 0 && h.Carrying != 0 {
 			return BasisResult{}, fmt.Errorf("%s: zero quantity retains a recorded carrying amount", h.Account)
 		}
@@ -227,6 +228,5 @@ func ReplayBasis(movements []Movement, opening []Holding, policy BasisPolicy) (B
 			out.Holdings = append(out.Holdings, h)
 		}
 	}
-	sort.Slice(out.Holdings, func(i, j int) bool { return out.Holdings[i].Account < out.Holdings[j].Account })
 	return out, nil
 }

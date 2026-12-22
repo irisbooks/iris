@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/irisbooks/iris/amountjson"
+	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -100,7 +101,7 @@ func outputJSONFields(raw jsontext.Value, value reflect.Value) (jsontext.Value, 
 			}
 		}
 		out := make(map[string]jsontext.Value, len(object))
-		for name, child := range object {
+		for name, child := range bykey.All(object) {
 			key := name
 			if field, ok := fields[name]; ok {
 				var err error
