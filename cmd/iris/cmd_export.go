@@ -135,7 +135,7 @@ func cmdExport(e *env, args []string) int {
 	fmt.Fprintf(e.Out, "  journals.csv       (%d entries, %s to %s)\n", len(journals), window.From.Format("2006-01-02"), asOf.Format("2006-01-02"))
 	fmt.Fprintf(e.Out, "  trial-balance.csv  (as of %s)\n", asOf.Format("2006-01-02"))
 	for _, name := range ledgerFiles {
-		fmt.Fprintf(e.Out, "  %s\n", name)
+		fmt.Fprintf(e.Out, "  %s\n", termSafeLine(name))
 	}
 	return 0
 }

@@ -306,3 +306,29 @@ func TestWhatABookSaysIsPrintedAsText(t *testing.T) {
 		assertInert(t, args[0], out+errs)
 	}
 }
+
+// A value with a line break doesn't add a line of its own to what a command
+// reports: whatever follows the break is indented, or on the same line.
+func TestABookCannotAddLinesToAReport(t *testing.T) {
+	root, _, _ := hostileBook(t)
+	config := readFileText(t, root, book.FileBook)
+	plant(t, root, book.FileBook, strings.Replace(config, "\nname:", "\nstrict_accounts: false\noverlays: [\"x@1\\nFORGED: a\"]\nname: \"U\\nFORGED: b\" #", 1))
+	plant(t, root, "journals/2026-02/a.md", "---\nschema_version: 1\ndate: 2026-02-05\nstatus: posted\nlines:\n  - account: \"Expenses:Food\\nFORGED: c\"\n    debit: 100\n  - account: Assets:Cash\n    credit: 100\n---\n")
+	plant(t, root, ".iris/sync/attention.json", `{"records":[{"path":"p\nFORGED: d","reason":"r\nFORGED: e","issues":[{"field":"f\nFORGED: f","message":"m\nFORGED: g","rule":"r\nFORGED: h"}]}]}`)
+	quoted := 0
+	for _, args := range [][]string{
+		{"validate", root}, {"status", root}, {"status", "--record", "journals/2026-02/a.md", root}, {"status", "--task", "x", root},
+		{"export", "--out", filepath.Join(t.TempDir(), "x"), root},
+	} {
+		_, out, errs := irisIn(t, args...)
+		quoted += strings.Count(out+errs, "FORGED")
+		for line := range strings.Lines(out + errs) {
+			if strings.HasPrefix(line, "FORGED") {
+				t.Errorf("%v printed the line %q", args[:len(args)-1], line)
+			}
+		}
+	}
+	if quoted < 8 {
+		t.Errorf("only %d planted values were printed; the test no longer reaches them", quoted)
+	}
+}

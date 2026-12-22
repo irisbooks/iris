@@ -338,7 +338,7 @@ func cmdValidate(e *env, args []string) int {
 	// Chart issues print first (preserving the prior inline placement) so
 	// the text stream is unchanged for existing scripts.
 	for _, iss := range chartIssues {
-		fmt.Fprintf(e.Err, "error: %s: %s\n", termSafeLine(iss.FilePath), termSafe(iss.Localize(lang)))
+		printIssue(e.Err, "error", iss.FilePath, iss.Localize(lang))
 	}
 
 	// Print report.
@@ -359,20 +359,17 @@ func cmdValidate(e *env, args []string) int {
 	warnings := 0
 	hints := 0
 	for _, issue := range rep.Issues {
-		// Messages quote book data (file names, account names), which a
-		// collaborator may have written; print it inert.
-		msg, file := termSafe(issue.Localize(lang)), termSafeLine(issue.FilePath)
 		switch issue.Severity {
 		case "error":
 			errors++
-			fmt.Fprintf(e.Err, "error: %s: %s\n", file, msg)
 		case "warning":
 			warnings++
-			fmt.Fprintf(e.Err, "warning: %s: %s\n", file, msg)
 		case "hint":
 			hints++
-			fmt.Fprintf(e.Err, "hint: %s: %s\n", file, msg)
+		default:
+			continue
 		}
+		printIssue(e.Err, issue.Severity, issue.FilePath, issue.Localize(lang))
 	}
 
 	if errors > 0 {
@@ -409,9 +406,9 @@ func printAttentionFooter(e *env, bookPath string) {
 			if reason == "" {
 				reason = r.Code
 			}
-			fmt.Fprintf(e.Out, "  %s: %s\n", r.Path, reason)
+			fmt.Fprintf(e.Out, "  %s: %s\n", termSafeLine(r.Path), termSafeLine(reason))
 			for _, iss := range r.Issues {
-				fmt.Fprintf(e.Out, "    - %s: %s%s\n", iss.Field, iss.Message, ruleSuffix(iss.Rule))
+				fmt.Fprintf(e.Out, "    - %s: %s%s\n", termSafeLine(iss.Field), termSafeLine(iss.Message), termSafeLine(ruleSuffix(iss.Rule)))
 			}
 		}
 	}

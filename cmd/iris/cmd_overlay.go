@@ -70,7 +70,7 @@ func openBookOverlay(e *env, cmd, arg string, ask *env) (string, book.Config, *o
 	}
 	ov, warnings := resolveBookOverlay(bookPath, cfg, ask)
 	for _, w := range warnings {
-		fmt.Fprintf(e.Err, "%s: %s: %s\n", w.Severity, w.FilePath, w.Localize(cfg.Language))
+		printIssue(e.Err, w.Severity, w.FilePath, w.Localize(cfg.Language))
 		if w.Severity == "error" {
 			return "", book.Config{}, nil, 1
 		}
@@ -83,11 +83,11 @@ func openBookOverlay(e *env, cmd, arg string, ask *env) (string, book.Config, *o
 // completions and guides — in the book's language.
 func printPackageListing(e *env, cfg book.Config, ov *overlay.Overlay) {
 	if ov == nil {
-		fmt.Fprintf(e.Out, "No optional packages enabled for %s. Core checks remain active.\n", cfg.Region)
+		fmt.Fprintf(e.Out, "No optional packages enabled for %s. Core checks remain active.\n", termSafeLine(cfg.Region))
 		printCompletions(e, ov)
 		return
 	}
-	fmt.Fprintf(e.Out, "Package: %s (pinned: %s)\n", ov.Pin(), cfgPinOrNone(cfg))
+	fmt.Fprintf(e.Out, "Package: %s (pinned: %s)\n", ov.Pin(), termSafeLine(cfgPinOrNone(cfg)))
 	if ov.BookSHA != "" {
 		fmt.Fprintf(e.Out, "Book layer: config/overlays/ (book:%s)\n", ov.BookSHA)
 	}

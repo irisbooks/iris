@@ -103,7 +103,7 @@ func cmdStatus(e *env, args []string) int {
 	if *packages && view != nil {
 		failed := false
 		for _, w := range view.warnings {
-			fmt.Fprintf(e.Err, "%s: %s: %s\n", w.Severity, w.FilePath, w.Localize(cfg.Language))
+			printIssue(e.Err, w.Severity, w.FilePath, w.Localize(cfg.Language))
 			failed = failed || w.Severity == "error"
 		}
 		if failed {
@@ -142,19 +142,19 @@ func cmdStatus(e *env, args []string) int {
 	if archived {
 		fmt.Fprintln(e.Out, book.ArchiveBannerLine(cfg))
 		fmt.Fprintln(e.Out)
-		fmt.Fprintf(e.Out, "  Source book: %s\n", cfg.Archive.SourceBookID)
+		fmt.Fprintf(e.Out, "  Source book: %s\n", termSafeLine(cfg.Archive.SourceBookID))
 		fmt.Fprintln(e.Out)
 	}
 
-	fmt.Fprintf(e.Out, "Name:           %s\n", cfg.Name)
+	fmt.Fprintf(e.Out, "Name:           %s\n", termSafeLine(cfg.Name))
 	if isLinkedID(cfg.BookID) {
 		fmt.Fprintf(e.Out, "  Book ID:      %s\n", cfg.BookID)
 	} else {
-		fmt.Fprintf(e.Out, "  Local ID:     %s (not online)\n", cfg.BookID)
+		fmt.Fprintf(e.Out, "  Local ID:     %s (not online)\n", termSafeLine(cfg.BookID))
 	}
-	fmt.Fprintf(e.Out, "  Region:       %s\n", cfg.Region)
-	fmt.Fprintf(e.Out, "  Language:     %s\n", cfg.Language)
-	fmt.Fprintf(e.Out, "  Currency:     %s\n", cfg.Currency)
+	fmt.Fprintf(e.Out, "  Region:       %s\n", termSafeLine(cfg.Region))
+	fmt.Fprintf(e.Out, "  Language:     %s\n", termSafeLine(cfg.Language))
+	fmt.Fprintf(e.Out, "  Currency:     %s\n", termSafeLine(cfg.Currency))
 	if cfg.FiscalYear != 0 {
 		start, end := book.FiscalYearRange(cfg.FiscalYear, cfg.FiscalStartMonth)
 		fmt.Fprintf(e.Out, "  Fiscal year:  FY%d (%s .. %s)\n", cfg.FiscalYear, start.Format("2006-01-02"), end.AddDate(0, 0, -1).Format("2006-01-02"))

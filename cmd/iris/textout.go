@@ -278,7 +278,7 @@ func (r *textRenderer) value(key string, n *textNode, indent int) {
 		case allKind(n.items, 's', 'l'):
 			cells := make([]string, len(n.items))
 			for i, item := range n.items {
-				cells[i] = scalarText(item)
+				cells[i] = inlineText(item)
 			}
 			r.line(indent, label+" "+strings.Join(cells, ", "))
 		case allKind(n.items, 'o'):
@@ -380,7 +380,7 @@ func (r *textRenderer) flatten(prefix string, n *textNode, row map[string]string
 		case 'a':
 			if headers := r.columns[key]; allKind(v.items, 's', 'l') && len(headers) == len(v.items) && len(v.items) > 0 {
 				for j, item := range v.items {
-					set(headers[j], scalarText(item))
+					set(headers[j], inlineText(item))
 				}
 				continue
 			}

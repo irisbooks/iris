@@ -31,6 +31,14 @@ func termSafe(s string) string { return escapeControls(s, true) }
 // fake a following line or break column alignment.
 func termSafeLine(s string) string { return escapeControls(s, false) }
 
+// printIssue prints a finding, `severity: file: message`. A message may have
+// several lines, its own or a value's in it. The ones after the first are
+// indented, so only the start of a finding stands at the start of a line.
+func printIssue(w io.Writer, severity, file, message string) {
+	message = strings.ReplaceAll(strings.TrimRight(message, "\n"), "\n", "\n    ")
+	fmt.Fprintf(w, "%s: %s: %s\n", severity, termSafeLine(file), termSafe(message))
+}
+
 func escapeControls(s string, keepLayout bool) string {
 	clean := func(r rune, size int) bool {
 		if r == utf8.RuneError && size == 1 {

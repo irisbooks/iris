@@ -120,13 +120,13 @@ func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
 	case len(selected) == 0:
 		fmt.Fprintln(e.Out, "  Packages:     none selected")
 	default:
-		fmt.Fprintf(e.Out, "  Packages:     %s\n", strings.Join(selected, ", "))
+		fmt.Fprintf(e.Out, "  Packages:     %s\n", termSafeLine(strings.Join(selected, ", ")))
 	}
 	if len(resolved) > 0 && strings.Join(resolved, ",") != strings.Join(selected, ",") {
-		fmt.Fprintf(e.Out, "  Resolved:     %s\n", strings.Join(resolved, ", "))
+		fmt.Fprintf(e.Out, "  Resolved:     %s\n", termSafeLine(strings.Join(resolved, ", ")))
 	}
 	if len(s.kept) > 0 {
-		fmt.Fprintf(e.Out, "  Not selected: %s (copied into the book)\n", strings.Join(s.kept, ", "))
+		fmt.Fprintf(e.Out, "  Not selected: %s (copied into the book)\n", termSafeLine(strings.Join(s.kept, ", ")))
 	}
 	if s.context.LocalLayer != "" {
 		fmt.Fprintf(e.Out, "  Local layer:  book:%s\n", s.context.LocalLayer)
@@ -134,7 +134,7 @@ func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
 	if ix := s.index; ix != nil {
 		switch {
 		case ix.Error != "":
-			fmt.Fprintf(e.Out, "  Index:        unreadable: %s\n", ix.Error)
+			fmt.Fprintf(e.Out, "  Index:        unreadable: %s\n", termSafeLine(ix.Error))
 		case ix.Source == "fetched" && ix.FetchedAt != nil:
 			fmt.Fprintf(e.Out, "  Index:        fetched %s (serial %d)\n", ix.FetchedAt.Local().Format("2006-01-02"), ix.Serial)
 		case ix.Source == "fetched":
@@ -144,15 +144,15 @@ func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
 			fmt.Fprintf(e.Out, "  Index:        built into iris (serial %d, %s)\n", ix.Serial, issued)
 		}
 		for _, u := range ix.Updates {
-			fmt.Fprintf(e.Out, "  Newer:        %s (this book: %s)\n", u.Newer, u.Pin)
+			fmt.Fprintf(e.Out, "  Newer:        %s (this book: %s)\n", u.Newer, termSafeLine(u.Pin))
 		}
 		if len(ix.NotInBook) > 0 {
-			fmt.Fprintf(e.Out, "  Not in book:  %s\n", strings.Join(ix.NotInBook, ", "))
+			fmt.Fprintf(e.Out, "  Not in book:  %s\n", termSafeLine(strings.Join(ix.NotInBook, ", ")))
 		}
 	}
 
 	if s.contextErr != nil {
-		fmt.Fprintf(e.Out, "  Problem:      %v\n", s.contextErr)
+		fmt.Fprintf(e.Out, "  Problem:      %s\n", termSafeLine(s.contextErr.Error()))
 		return
 	}
 	if s.overlay != nil && len(s.overlay.Tasks) > 0 {
@@ -186,7 +186,7 @@ func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
 			}
 			fmt.Fprintf(e.Out, "%s (%d):\n", list.heading, len(list.ids))
 			for _, id := range list.ids {
-				fmt.Fprintf(e.Out, "  %s\n", id)
+				fmt.Fprintf(e.Out, "  %s\n", termSafeLine(id))
 			}
 		}
 	}
@@ -196,6 +196,6 @@ func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
 	}
 	fmt.Fprintln(e.Out, "Diagnostics:")
 	for _, d := range s.context.Diagnostics {
-		fmt.Fprintf(e.Out, "  %s %s: %s\n", d.Severity, d.Code, d.Message)
+		fmt.Fprintf(e.Out, "  %s %s: %s\n", d.Severity, d.Code, termSafeLine(d.Message))
 	}
 }
