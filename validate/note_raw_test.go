@@ -27,7 +27,7 @@ func TestValidateNote_WrongExtension(t *testing.T) {
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if iss.Code == "NOTE_EXTENSION" {
+		if iss.Class == "NOTE_EXTENSION" {
 			found = true
 		}
 	}
@@ -96,8 +96,8 @@ func TestValidateRaw_Empty(t *testing.T) {
 	if len(pp.Warnings) != 1 {
 		t.Fatalf("expected 1 warning, got %+v", pp.Warnings)
 	}
-	if pp.Warnings[0].Code != "EMPTY_RAW" {
-		t.Fatalf("expected EMPTY_RAW code, got %q", pp.Warnings[0].Code)
+	if pp.Warnings[0].Class != "EMPTY_RAW" {
+		t.Fatalf("expected EMPTY_RAW code, got %q", pp.Warnings[0].Class)
 	}
 	if pp.Warnings[0].Severity != SeverityWarning {
 		t.Fatalf("expected warning severity, got %q", pp.Warnings[0].Severity)

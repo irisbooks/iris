@@ -56,7 +56,7 @@ func loadScenarioBook(t *testing.T, scenario, name string, journalCount int) all
 	report, err := book.ValidateBook(root, book.WithJournalValidator(func(j book.Journal, rel string) []book.Issue {
 		var issues []book.Issue
 		for _, issue := range accounting.ValidateJournal(j, chart) {
-			issues = append(issues, issue.ToIssue("error", rel))
+			issues = append(issues, issue.In(rel))
 		}
 		return issues
 	}))

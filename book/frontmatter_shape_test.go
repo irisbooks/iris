@@ -80,8 +80,8 @@ func TestFrontmatterShapeIssue_ToIssue_LocalizesDescriptors(t *testing.T) {
 		Example:   "attachments:\n  - path: raw/x.pdf",
 	}
 	iss := si.ToIssue("journals/x.md")
-	if iss.Code != MsgFrontmatterFieldShape {
-		t.Fatalf("Code = %q; want %q", iss.Code, MsgFrontmatterFieldShape)
+	if iss.MsgCode != MsgFrontmatterFieldShape {
+		t.Fatalf("Code = %q; want %q", iss.MsgCode, MsgFrontmatterFieldShape)
 	}
 	// EN Message is pre-rendered at construction and must equal Localize(en).
 	if iss.Message != iss.Localize("en") {

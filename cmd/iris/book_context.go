@@ -65,14 +65,14 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		}
 		parsed, err := book.ParseChartBytes(raw)
 		if err != nil {
-			input.Issues = append(input.Issues, book.Issue{Severity: "error", Code: "chart.invalid", Message: err.Error()})
+			input.Issues = append(input.Issues, book.Issue{Severity: "error", MsgCode: "chart.invalid", Message: err.Error()})
 		} else {
 			input.Chart = &parsed
 		}
 	}
 	input.Available, err = bookOverlaySource(root).Available()
 	if err != nil {
-		input.Issues = append(input.Issues, book.Issue{Severity: "error", Code: "overlay.snapshot-invalid", Message: err.Error()})
+		input.Issues = append(input.Issues, book.Issue{Severity: "error", MsgCode: "overlay.snapshot-invalid", Message: err.Error()})
 	}
 	if record != "" {
 		record = filepath.ToSlash(record)
@@ -92,14 +92,14 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		if assetRecord {
 			asset, err := book.ParseAssetBytes(record, raw, input.Config.Scale)
 			if err != nil {
-				input.Issues = append(input.Issues, book.Issue{Severity: "error", Code: "record.invalid", Message: err.Error()})
+				input.Issues = append(input.Issues, book.Issue{Severity: "error", MsgCode: "record.invalid", Message: err.Error()})
 			} else {
 				input.Asset = &asset
 			}
 		} else {
 			journal, err := book.ParseJournalBytes(record, raw, input.Config.Scale, input.Config.UnitTable())
 			if err != nil {
-				input.Issues = append(input.Issues, book.Issue{Severity: "error", Code: "record.invalid", Message: err.Error()})
+				input.Issues = append(input.Issues, book.Issue{Severity: "error", MsgCode: "record.invalid", Message: err.Error()})
 			} else {
 				input.Journal = &journal
 			}

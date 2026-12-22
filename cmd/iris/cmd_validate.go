@@ -14,72 +14,19 @@ import (
 	"github.com/irisbooks/iris/validate/verdict"
 )
 
-// validateIssueToBookIssue converts a write-boundary / invariant Issue
-// into the book.Issue shape ValidateBook returns. Used by the CLI to
-// merge server-style rejection causes into the existing report stream.
-// The severity vocabulary differs across the two layers (validate uses
-// constants; book uses strings) so we map explicitly.
-func validateIssueToBookIssue(iss validate.Issue, rel string) book.Issue {
-	sev := "error"
-	if iss.Severity == validate.SeverityWarning {
-		sev = "warning"
-	}
-	// book.Issue has no Field column; mirror accounting.ValidationError.
-	// ToIssue and prefix the field selector into the rendered Message
-	// and into Args["field"] so Localize keeps the "field: msg" shape.
-	msg := iss.Message
-	if iss.Field != "" {
-		msg = fmt.Sprintf("%s: %s", iss.Field, iss.Message)
-	}
-	args := iss.Args
-	if iss.Field != "" {
-		merged := make(map[string]any, len(args)+1)
-		for k, v := range args {
-			merged[k] = v
-		}
-		merged["field"] = iss.Field
-		args = merged
-	}
-	return book.Issue{
-		Severity: sev,
-		FilePath: rel,
-		Code:     iss.MsgCode,
-		Args:     args,
-		Message:  msg,
-	}
-}
-
 // assetIssuesForCLI runs both layers of asset validation against a
 // parsed Asset: the universal structural rules (mirrors what the
 // write-boundary applies) and the book's region overlay rules (e.g. JP
-// regime checks), when the book has one. Returns book.Issue values ready
-// to drop into the ValidateBook report.
+// regime checks), when the book has one. ValidateBook fills in the file.
 func assetIssuesForCLI(cfg book.Config, a book.Asset, ov *overlay.Overlay) []book.Issue {
 	var out []book.Issue
-	for _, vi := range validate.StructuralAssetIssues(a, cfg.Scale) {
-		sev := "error"
-		if vi.Severity == validate.SeverityWarning {
-			sev = "warning"
-		}
-		out = append(out, book.Issue{
-			Severity: sev,
-			Code:     vi.MsgCode,
-			Args:     assetIssueArgs(vi),
-			Message:  vi.Message,
-		})
+	for _, issue := range validate.StructuralAssetIssues(a, cfg.Scale) {
+		out = append(out, issue.In(""))
 	}
 	if ov != nil {
 		out = append(out, ov.ValidateAsset(cfg, a)...)
 	}
 	return ov.ReferenceIssues(out, overlay.TargetAsset)
-}
-
-func assetIssueArgs(issue validate.Issue) map[string]any {
-	args := map[string]any{"field": issue.Field}
-	for key, value := range issue.Args {
-		args[key] = value
-	}
-	return args
 }
 
 // assetAccountIssues judges an asset's accounts as the cloud does when the
@@ -98,8 +45,8 @@ func assetAccountIssues(a book.Asset, chart *accounting.Chart, strict bool) []bo
 	}
 	_, refusals := verdict.UnlistedAssetAccounts(unlisted, strict)
 	out := make([]book.Issue, 0, len(refusals))
-	for _, vi := range refusals {
-		out = append(out, book.Issue{Severity: "error", Code: vi.MsgCode, Args: assetIssueArgs(vi), Message: vi.Message})
+	for _, issue := range refusals {
+		out = append(out, issue.In(""))
 	}
 	return out
 }
@@ -134,7 +81,7 @@ func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValida
 			fmt.Fprintf(e.Err, "warning: chart-of-accounts has issues: %v\n", err)
 		}
 		for _, verr := range accounting.ValidateChart(chartFile) {
-			chartIssues = append(chartIssues, verr.ToIssue("error", book.FileChart))
+			chartIssues = append(chartIssues, verr.In(book.FileChart))
 		}
 	}
 
@@ -210,25 +157,24 @@ func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValida
 	rep, err := book.ValidateBook(path,
 		book.WithJournalValidator(func(j book.Journal, rel string) []book.Issue {
 			stats.countJournal(j)
-			errs := accounting.ValidateJournal(j, listed)
-			out := make([]book.Issue, 0, len(errs))
-			// Leave FilePath empty — ValidateBook fills it with the
-			// book-relative path so output is consistent with
-			// structural issues emitted by the book package.
-			for _, verr := range errs {
-				out = append(out, verr.AtScale(cfg.Scale).ToIssue("error", ""))
+			var out []book.Issue
+			// The rules name the file as it was parsed, by its absolute
+			// path; the report names it within the book.
+			add := func(issues []book.Issue) {
+				for _, issue := range issues {
+					out = append(out, issue.In(rel))
+				}
+			}
+			for _, issue := range accounting.ValidateJournal(j, listed) {
+				out = append(out, issue.AtScale(cfg.Scale).In(rel))
 			}
 			if !strict && chart != nil {
 				// A prefixed unlisted account is hinted at once for the
 				// book (accountHints), not on every journal that uses it.
 				_, refusals := accounting.UnlistedAccounts(j, chart)
-				for _, verr := range refusals {
-					out = append(out, verr.ToIssue("error", ""))
-				}
+				add(refusals)
 			}
-			for _, verr := range accounting.ClosedAccountLines(j, chart) {
-				out = append(out, verr.ToIssue("warning", ""))
-			}
+			add(accounting.ClosedAccountLines(j, chart))
 			out = append(out, checks.ReplayPreparedFields(j, rel)...)
 			// Server-side invariants that don't need DSQL — surface
 			// them here so users see MISSING_REF, DATE_OUT_OF_RANGE,
@@ -242,17 +188,9 @@ func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValida
 				Path:    rel,
 				Journal: &j,
 			}
-			for _, iss := range verdict.OfflineJournalChecks(
-				payload, rawAttachmentExists, today,
-			) {
-				out = append(out, validateIssueToBookIssue(iss, rel))
-			}
-			for _, iss := range validate.UnlinkedRawWarnings(&j) {
-				out = append(out, validateIssueToBookIssue(iss, rel))
-			}
-			for _, iss := range validate.OpenTodoWarnings(&j) {
-				out = append(out, validateIssueToBookIssue(iss, rel))
-			}
+			add(verdict.OfflineJournalChecks(payload, rawAttachmentExists, today))
+			add(validate.UnlinkedRawWarnings(&j))
+			add(validate.OpenTodoWarnings(&j))
 			// Region overlay journal + line rules (JP 税区分 / 税率).
 			// No-op when the book has no overlay or is a 免税事業者.
 			// Derivations are reported as hints; --apply records them.
@@ -560,7 +498,7 @@ func (run *bookValidation) body(lang string) validateBody {
 	// A suggestion --apply records is marked, so the page can offer to record it.
 	recordable := map[string]bool{}
 	for _, p := range run.proposals {
-		recordable[p.File+"\x00"+string(p.Issue.Code)+"\x00"+p.Issue.Message] = true
+		recordable[p.File+"\x00"+string(p.Issue.MsgCode)+"\x00"+p.Issue.Message] = true
 	}
 	for _, iss := range issues {
 		switch iss.Severity {
@@ -574,11 +512,11 @@ func (run *bookValidation) body(lang string) validateBody {
 		body.Issues = append(body.Issues, validateIssueJSON{
 			Severity:   iss.Severity,
 			File:       iss.FilePath,
-			Code:       iss.Code,
+			Code:       iss.MsgCode,
 			Message:    iss.Localize(lang),
 			References: iss.References,
 			Source:     iss.Source,
-			Recordable: recordable[iss.FilePath+"\x00"+string(iss.Code)+"\x00"+iss.Message],
+			Recordable: recordable[iss.FilePath+"\x00"+string(iss.MsgCode)+"\x00"+iss.Message],
 		})
 	}
 	body.OK = body.Errors == 0

@@ -91,7 +91,7 @@ func readSnapshot(root string, dirs []string) (*Snapshot, error) {
 			return fmt.Errorf("the book has more than %d records", maxSnapshotFiles)
 		}
 		if link {
-			s.records = append(s.records, Record{Path: rel, Err: fmt.Errorf("%s: a book's records must be real files and folders, not links", rel)})
+			s.records = append(s.records, Record{Path: rel, Err: &ParseError{Path: rel, Err: errors.New("a book's records must be real files and folders, not links")}})
 			return nil
 		}
 		raw, err := s.capture(dir, rel)
@@ -268,28 +268,28 @@ func readBookFile(dir *os.Root, rel string) ([]byte, error) {
 		return nil, &missingFileError{rel}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", rel, err)
+		return nil, &ParseError{Path: rel, Err: err}
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: must be a regular file", rel)
+		return nil, &ParseError{Path: rel, Err: errors.New("must be a regular file")}
 	}
 	if info.Size() > limit {
-		return nil, fmt.Errorf("%s: %w (%d bytes, limit %d)", rel, tooLarge, info.Size(), limit)
+		return nil, &ParseError{Path: rel, Err: fmt.Errorf("%w (%d bytes, limit %d)", tooLarge, info.Size(), limit)}
 	}
 	f, err := dir.Open(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, &missingFileError{rel}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", rel, err)
+		return nil, &ParseError{Path: rel, Err: err}
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", rel, err)
+		return nil, &ParseError{Path: rel, Err: err}
 	}
 	if int64(len(raw)) > limit {
-		return nil, fmt.Errorf("%s: %w (limit %d)", rel, tooLarge, limit)
+		return nil, &ParseError{Path: rel, Err: fmt.Errorf("%w (limit %d)", tooLarge, limit)}
 	}
 	return raw, nil
 }

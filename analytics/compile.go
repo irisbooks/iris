@@ -12,7 +12,6 @@ import (
 	"github.com/irisbooks/iris/accounting/networth"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
-	"github.com/irisbooks/iris/validate"
 )
 
 type position struct {
@@ -212,8 +211,8 @@ func CompileAvailable(in Input) (Dataset, error) {
 			if j.Date.Before(start) || !j.Date.Before(end) {
 				return fmt.Errorf("%s: %s is outside its fiscal year", c.BookID, j.FilePath)
 			}
-			if issues := validate.StructuralJournalIssues(j); len(issues) > 0 {
-				return fmt.Errorf("%s: %s", j.FilePath, issues[0].Message)
+			if issues := book.JournalIssues(j); len(issues) > 0 {
+				return issues[0].In(j.FilePath)
 			}
 			posted = append(posted, j)
 		}

@@ -90,7 +90,7 @@ func TestOpeningsContinueAcrossRetainedReleases(t *testing.T) {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		issues := NewValidation(o, cfg, copies).ValidateOpenings()
-		if c.ok != (len(issues) == 0) || !c.ok && (issues[0].Code != book.MsgOverlayOpeningNotContinued || issues[0].Severity != "error") {
+		if c.ok != (len(issues) == 0) || !c.ok && (issues[0].MsgCode != book.MsgOverlayOpeningNotContinued || issues[0].Severity != "error") {
 			t.Fatalf("%s: %+v", c.name, issues)
 		}
 		if !c.ok {
@@ -123,7 +123,7 @@ func TestFixesPointAtCorrectedResults(t *testing.T) {
 	cfg := carried(t, "jp-securities-basis@2026.10.2#jp-securities-basis.shares")
 	v := NewValidation(o, cfg, copies)
 	issues := v.ValidateOpenings()
-	if len(issues) != 1 || issues[0].Code != book.MsgOverlayOpeningCorrected || issues[0].Severity != "warning" ||
+	if len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayOpeningCorrected || issues[0].Severity != "warning" ||
 		!strings.Contains(issues[0].Texts["en"], "unit cost rounding corrected") || !strings.Contains(issues[0].Texts["ja"], "単価の端数処理を訂正") {
 		t.Fatalf("%+v", issues)
 	}
@@ -131,7 +131,7 @@ func TestFixesPointAtCorrectedResults(t *testing.T) {
 	// release itself and unrelated packages are not.
 	src := book.RecipeSource{Overlay: "jp-rsu@2026.10.2", InventoryPolicies: map[string]map[string]any{"jp-securities-basis.shares": {"source": "jp-securities-basis@2026.10.2"}}}
 	got := v.correctedResults("filings/2027.md", "filing figures", recipeSourcePins(src)...)
-	if len(got) != 1 || got[0].Code != book.MsgOverlayResultCorrected || got[0].FilePath != "filings/2027.md" {
+	if len(got) != 1 || got[0].MsgCode != book.MsgOverlayResultCorrected || got[0].FilePath != "filings/2027.md" {
 		t.Fatalf("%+v", got)
 	}
 	src.InventoryPolicies["jp-securities-basis.shares"]["source"] = fixed.Pin()

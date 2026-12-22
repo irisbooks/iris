@@ -38,7 +38,7 @@ func TestPreparedFieldsRetainExactSourcesAndReplayWithoutActiveSelection(t *test
 	}
 	delete(source, provider.Pin())
 	issues := ReplayPreparedFieldsFrom(source, prepared.Journal, in.Journal.FilePath)
-	if len(issues) != 1 || issues[0].Code != book.MsgPreparationReplayUnavailable || issues[0].Severity != "warning" {
+	if len(issues) != 1 || issues[0].MsgCode != book.MsgPreparationReplayUnavailable || issues[0].Severity != "warning" {
 		t.Fatal("missing exact provider silently substituted", issues)
 	}
 }
@@ -65,7 +65,7 @@ func TestPreparedReplayDetectsChangedFactsOutputsAndMalformedProvenance(t *testi
 		j := clonePreparationJournal(prepared.Journal)
 		mutate(&j)
 		issues := ReplayPreparedFieldsFrom(source, j, j.FilePath)
-		if len(issues) == 0 || issues[0].Code != book.MsgPreparationReplayInvalid || issues[0].Severity != "error" {
+		if len(issues) == 0 || issues[0].MsgCode != book.MsgPreparationReplayInvalid || issues[0].Severity != "error" {
 			t.Fatal("modified provenance or facts accepted", issues)
 		}
 	}

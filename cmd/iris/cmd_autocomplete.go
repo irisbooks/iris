@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/accounting/autocomplete"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
@@ -84,8 +83,8 @@ func completionReason(err error) string {
 			return known.reason
 		}
 	}
-	var invalid accounting.ValidationError
-	if errors.As(err, &invalid) && invalid.Code == book.MsgAccountMissing {
+	var invalid book.Issue
+	if errors.As(err, &invalid) && invalid.MsgCode == book.MsgAccountMissing {
 		return "completeAccount"
 	}
 	return "completeOther"

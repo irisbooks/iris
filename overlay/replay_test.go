@@ -45,16 +45,16 @@ result: head
 		t.Fatal("v1 record did not replay", issues)
 	}
 	a.Schedule = current.Rows
-	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].Code != book.MsgOverlayReplayMismatch {
+	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayMismatch {
 		t.Fatal("v2 rows accepted as v1 output", issues)
 	}
 	a.Schedule = old.Rows
 	a.ScheduleSource.Primitives = map[string]int{"declining_table": 99}
-	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].Code != book.MsgOverlayReplayUnavailable {
+	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayUnavailable {
 		t.Fatal("unknown version guessed", issues)
 	}
 	a.ScheduleSource.Primitives = nil
-	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].Code != book.MsgOverlayRecipeError {
+	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayRecipeError {
 		t.Fatal("missing version guessed", issues)
 	}
 	budget := newExecutionBudget()
@@ -72,9 +72,9 @@ result: head
 func replayCodes(issues []book.Issue) []book.MsgCode {
 	var out []book.MsgCode
 	for _, i := range issues {
-		switch i.Code {
+		switch i.MsgCode {
 		case book.MsgOverlayReplayMismatch, book.MsgOverlayReplayUnavailable, book.MsgOverlayRecipeError:
-			out = append(out, i.Code)
+			out = append(out, i.MsgCode)
 		}
 	}
 	return out

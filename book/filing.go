@@ -55,11 +55,11 @@ func ParseFilingBytes(filePath string, content []byte) (Filing, error) {
 	}
 	fm, body, err := SplitFrontmatter(Canonicalize(content))
 	if err != nil {
-		return Filing{}, fmt.Errorf("%s: %w", filePath, err)
+		return Filing{}, &ParseError{Path: filePath, Err: err}
 	}
 	var f Filing
 	if err := decodeWhole(fm, &f); err != nil {
-		return Filing{}, fmt.Errorf("%s: yaml: %w", filePath, err)
+		return Filing{}, &ParseError{Path: filePath, Err: fmt.Errorf("yaml: %w", err)}
 	}
 	f.Body = string(body)
 	f.FilePath = filePath

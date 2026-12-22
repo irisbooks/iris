@@ -174,7 +174,7 @@ func (run *bookValidation) checked(issues []book.Issue) validateChecked {
 		}
 		files := map[string]bool{}
 		for _, issue := range issues {
-			if !slices.Contains(g.codes, issue.Code) {
+			if !slices.Contains(g.codes, issue.MsgCode) {
 				continue
 			}
 			if g.byFile {
@@ -202,7 +202,7 @@ func (run *bookValidation) checked(issues []book.Issue) validateChecked {
 	out.Reproduced = append(out.Reproduced, s.filings...)
 	for _, schedule := range s.schedules {
 		schedule.OK = !slices.ContainsFunc(issues, func(issue book.Issue) bool {
-			return issue.FilePath == schedule.File && slices.Contains(replayCodes, issue.Code)
+			return issue.FilePath == schedule.File && slices.Contains(replayCodes, issue.MsgCode)
 		})
 		out.Reproduced = append(out.Reproduced, schedule)
 	}

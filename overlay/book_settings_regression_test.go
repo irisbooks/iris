@@ -52,7 +52,7 @@ func TestNewBookDefinitionsHaveStableSettingsOwner(t *testing.T) {
 			t.Fatalf("pins %v changed settings key: %v", ids, err)
 		}
 		issues := merged.ValidateJournal(cfg, book.Journal{Lines: []book.JournalLine{{Memo: "other"}}}, "x")
-		if len(issues) != 1 || issues[0].Code != "local.memo" {
+		if len(issues) != 1 || issues[0].MsgCode != "local.memo" {
 			t.Fatalf("pins %v: %v", ids, issues)
 		}
 		res, err := merged.RunRecipe("book.local", nil, RunContext{Book: cfg})

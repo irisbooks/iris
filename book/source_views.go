@@ -94,18 +94,18 @@ func HasAccountingViews(path string, content []byte) (bool, error) {
 		limit = MaxJournalBytes
 	}
 	if len(content) > limit {
-		return false, fmt.Errorf("%s: document exceeds %d bytes", path, limit)
+		return false, &ParseError{Path: path, Err: fmt.Errorf("document exceeds %d bytes", limit)}
 	}
 	if strings.HasSuffix(path, ".md") {
 		var err error
 		content, _, err = SplitFrontmatter(Canonicalize(content))
 		if err != nil {
-			return false, fmt.Errorf("%s: %w", path, err)
+			return false, &ParseError{Path: path, Err: err}
 		}
 	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(content, &node); err != nil {
-		return false, fmt.Errorf("%s: %w", path, err)
+		return false, &ParseError{Path: path, Err: err}
 	}
 	return hasAccountingViewNode(&node)
 }

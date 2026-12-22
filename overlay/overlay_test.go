@@ -114,7 +114,7 @@ func TestRuleRuntimeErrorBecomesWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := ov.ValidateAsset(book.Config{}, book.Asset{Name: "abc", FilePath: "assets/x.md"})
-	if len(got) != 1 || got[0].Severity != "warning" || got[0].Code != book.MsgOverlayRuleError {
+	if len(got) != 1 || got[0].Severity != "warning" || got[0].MsgCode != book.MsgOverlayRuleError {
 		t.Fatalf("got %+v", got)
 	}
 	if !strings.Contains(got[0].Message, "rule a") || got[0].FilePath != "assets/x.md" {

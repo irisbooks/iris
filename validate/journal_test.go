@@ -81,7 +81,7 @@ func TestValidateJournal_WrongExtension(t *testing.T) {
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if iss.Code == "JOURNAL_EXTENSION" && iss.Severity != SeverityWarning {
+		if iss.Class == "JOURNAL_EXTENSION" && iss.Severity != SeverityWarning {
 			found = true
 			break
 		}
@@ -132,7 +132,7 @@ bad line.
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if strings.Contains(iss.Message, "exactly one of debit or credit") {
+		if iss.MsgCode == book.MsgLineBothSides {
 			found = true
 		}
 	}
@@ -162,7 +162,7 @@ lines:
 		t.Fatalf("expected *Error, got %v", err)
 	}
 	for _, iss := range ve.Issues {
-		if strings.Contains(iss.Message, "exactly one of debit or credit") {
+		if iss.MsgCode == book.MsgLineBothSides {
 			return
 		}
 	}
@@ -199,7 +199,7 @@ empty line.
 func TestValidateJournal_TooManyLines(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("---\nschema_version: 1\ndate: 2026-04-19\nstatus: draft\nlines:\n")
-	for i := 0; i < maxJournalLines+5; i++ {
+	for i := 0; i < book.MaxJournalLines+5; i++ {
 		fmt.Fprintf(&b, "  - account: \"資産:銀行\"\n    debit: 1\n")
 	}
 	b.WriteString("---\n\nhuge.\n")
@@ -241,41 +241,36 @@ func TestValidateJournal_TooLarge(t *testing.T) {
 	}
 }
 
-func TestValidateJournal_NegativeIsWarning(t *testing.T) {
-	freezeNow(t, canonicalNow)
-	// Balanced but with flipped signs on both sides — sum(debit) ==
-	// sum(credit) so the unbalanced invariant would not fire, but both
-	// lines should still surface as warnings at the structural layer
-	// because the user almost certainly meant to swap which side is
-	// debit vs. credit.
-	bad := `---
+// A negative amount is refused in a draft too: written on the other side it
+// is the same entry, and a reversal is an entry with the sides swapped.
+func TestValidateJournal_NegativeIsRefused(t *testing.T) {
+	for _, status := range []string{"draft", "posted"} {
+		bad := `---
 schema_version: 1
 date: 2026-04-19
-status: draft
+status: ` + status + `
 lines:
   - account: "費用:会議費"
     debit: -100
   - account: "資産:銀行"
     credit: -100
 ---
-
-flipped sign on both sides.
 `
-	pp, err := ValidatePath("journals/2026-04/neg.md", []byte(bad), "", 0)
-	if err != nil {
-		t.Fatalf("negative should not block validation, got %v", err)
-	}
-	negCount := 0
-	for _, w := range pp.Warnings {
-		if w.Severity != SeverityWarning {
-			t.Errorf("warning severity should be warning, got %q", w.Severity)
+		_, err := ValidatePath("journals/2026-04/neg.md", []byte(bad), "", 0)
+		var ve *Error
+		if !errors.As(err, &ve) {
+			t.Fatalf("%s: a negative amount was accepted: %v", status, err)
 		}
-		if strings.Contains(w.Message, "negative") {
-			negCount++
+		var fields []string
+		for _, iss := range ve.Issues {
+			if iss.MsgCode != book.MsgLineNegative || !iss.IsError() {
+				t.Errorf("%s: unexpected issue %+v", status, iss)
+			}
+			fields = append(fields, iss.Field)
 		}
-	}
-	if negCount != 2 {
-		t.Fatalf("expected 2 negative-line warnings, got %+v", pp.Warnings)
+		if got := strings.Join(fields, " "); got != "frontmatter.lines[0].debit frontmatter.lines[1].credit" {
+			t.Errorf("%s: fields = %s", status, got)
+		}
 	}
 }
 
@@ -526,7 +521,7 @@ func TestValidateJournal_ManyLinesWarning(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("---\nschema_version: 1\ndate: 2026-04-19\nstatus: draft\nlines:\n")
 	// 250 lines, balanced pairs of small amounts — between threshold (200)
-	// and the hard cap (maxJournalLines).
+	// and the hard cap (book.MaxJournalLines).
 	const half = 125
 	for i := 0; i < half; i++ {
 		fmt.Fprintf(&b, "  - account: \"費用:会議費\"\n    debit: 1\n")
@@ -535,7 +530,7 @@ func TestValidateJournal_ManyLinesWarning(t *testing.T) {
 	b.WriteString("---\n\nlots of lines.\n")
 	pp, err := ValidatePath("journals/2026-04/many.md", []byte(b.String()), "", 0)
 	if err != nil {
-		t.Fatalf("250 lines should pass (well under maxJournalLines=%d), got %v", maxJournalLines, err)
+		t.Fatalf("250 lines should pass (well under book.MaxJournalLines=%d), got %v", book.MaxJournalLines, err)
 	}
 	found := false
 	for _, w := range pp.Warnings {
@@ -570,16 +565,16 @@ Work in progress.
 
 // The published cap and the measured transaction ceiling are separate
 // numbers with a required ordering: refuse before the write can fail.
-// Pinning it here means raising maxJournalLines past what the server can
+// Pinning it here means raising book.MaxJournalLines past what the server can
 // commit fails loudly instead of shipping.
 func TestMaxJournalLines_UnderMeasuredCeiling(t *testing.T) {
-	if maxJournalLines >= txCeilingLines {
-		t.Fatalf("maxJournalLines (%d) admits journals the write transaction cannot commit (measured ceiling %d)",
-			maxJournalLines, txCeilingLines)
+	if book.MaxJournalLines >= txCeilingLines {
+		t.Fatalf("book.MaxJournalLines (%d) admits journals the write transaction cannot commit (measured ceiling %d)",
+			book.MaxJournalLines, txCeilingLines)
 	}
-	if linesWarnThreshold >= maxJournalLines {
+	if linesWarnThreshold >= book.MaxJournalLines {
 		t.Fatalf("linesWarnThreshold (%d) must warn before the hard cap (%d)",
-			linesWarnThreshold, maxJournalLines)
+			linesWarnThreshold, book.MaxJournalLines)
 	}
 }
 
@@ -599,13 +594,13 @@ func TestValidateJournal_CapBoundary(t *testing.T) {
 		return []byte(b.String())
 	}
 
-	if _, err := ValidatePath("journals/2026-04/at-cap.md", build(maxJournalLines), "", 0); err != nil {
-		t.Fatalf("a journal of exactly maxJournalLines (%d) must be accepted, got %v", maxJournalLines, err)
+	if _, err := ValidatePath("journals/2026-04/at-cap.md", build(book.MaxJournalLines), "", 0); err != nil {
+		t.Fatalf("a journal of exactly book.MaxJournalLines (%d) must be accepted, got %v", book.MaxJournalLines, err)
 	}
-	_, err := ValidatePath("journals/2026-04/over-cap.md", build(maxJournalLines+1), "", 0)
+	_, err := ValidatePath("journals/2026-04/over-cap.md", build(book.MaxJournalLines+1), "", 0)
 	var ve *Error
 	if !errors.As(err, &ve) {
-		t.Fatalf("maxJournalLines+1 must be rejected, got %v", err)
+		t.Fatalf("book.MaxJournalLines+1 must be rejected, got %v", err)
 	}
 }
 

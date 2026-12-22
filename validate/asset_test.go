@@ -71,7 +71,7 @@ func TestValidateAsset_WrongExtension(t *testing.T) {
 	}
 	found := false
 	for _, iss := range ve.Issues {
-		if iss.Code == "ASSET_EXTENSION" {
+		if iss.Class == "ASSET_EXTENSION" {
 			found = true
 		}
 	}

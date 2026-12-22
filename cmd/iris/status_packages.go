@@ -53,7 +53,7 @@ func loadStatusPackages(root string, cfg book.Config, views []string, ask *env) 
 	out.overlay, out.warnings = resolveBookOverlay(root, cfg, ask)
 	pins, selected, err := viewPackagePins(viewBook{path: root, config: cfg})
 	if err != nil {
-		out.warnings = append(out.warnings, book.Issue{Severity: "warning", Code: "overlay.snapshot-invalid", Message: err.Error()})
+		out.warnings = append(out.warnings, book.Issue{Severity: "warning", MsgCode: "overlay.snapshot-invalid", Message: err.Error()})
 	}
 	for _, pin := range pins {
 		if !selected[pin] {

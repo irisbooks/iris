@@ -99,7 +99,7 @@ func TestCompleteFundWorkflowPreservesCashUnitsBasisAndDatedValue(t *testing.T) 
 	checked, err := book.ValidateBook(fundFixture, book.WithJournalValidator(func(j book.Journal, path string) []book.Issue {
 		var issues []book.Issue
 		for _, issue := range accounting.ValidateJournal(j, chart) {
-			issues = append(issues, issue.ToIssue("error", path))
+			issues = append(issues, issue.In(path))
 		}
 		return issues
 	}))

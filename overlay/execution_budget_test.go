@@ -62,7 +62,7 @@ func TestValidationSessionCannotResetBudgetBetweenRecords(t *testing.T) {
 		}
 		issues = append(issues, checks.ValidateAsset(a)...)
 	}
-	if !errors.Is(checks.Err(), errExecutionLimit) || len(issues) != 1 || issues[0].Severity != "error" || issues[0].Code != book.MsgOverlayChecksIncomplete || len(checks.PendingIssues()) != 0 {
+	if !errors.Is(checks.Err(), errExecutionLimit) || len(issues) != 1 || issues[0].Severity != "error" || issues[0].MsgCode != book.MsgOverlayChecksIncomplete || len(checks.PendingIssues()) != 0 {
 		t.Fatal("aggregate exhaustion was skipped/repeated", checks.Err(), issues)
 	}
 }
@@ -175,7 +175,7 @@ func TestOutputExhaustionIsAnErrorAndSubstitutionsAreLiteral(t *testing.T) {
 		t.Fatal(err)
 	}
 	issues := o.ValidateJournal(book.Config{}, book.Journal{Lines: []book.JournalLine{{Memo: strings.Repeat("x", 16385)}}}, "journals/large.md")
-	if len(issues) != 1 || issues[0].Code != book.MsgOverlayChecksIncomplete || issues[0].Severity != "error" {
+	if len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayChecksIncomplete || issues[0].Severity != "error" {
 		t.Fatal("output exhaustion passed as skipped warning", issues)
 	}
 	checks := NewValidation(o, book.Config{}, nil)

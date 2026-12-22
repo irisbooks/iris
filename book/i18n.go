@@ -49,7 +49,6 @@ const MsgInventorySameDayByName MsgCode = "inventory.same-day-by-name"
 const (
 	MsgSchemaVersionMissing     MsgCode = "schema.missing"
 	MsgSchemaVersionFuture      MsgCode = "schema.future"
-	MsgDateMissing              MsgCode = "date.missing"
 	MsgStatusInvalid            MsgCode = "status.invalid"
 	MsgLinesTooFew              MsgCode = "lines.too-few"
 	MsgLineBothSides            MsgCode = "line.both-sides"
@@ -264,30 +263,23 @@ const (
 	MsgOverlayOpeningCorrected    MsgCode = "overlay.opening-corrected"
 	MsgOverlayResultCorrected     MsgCode = "overlay.result-corrected"
 
-	// chart-of-accounts.yaml boundary checks (validateChart).
-	MsgChartBoundaryDuplicatePath   MsgCode = "chart-boundary.duplicate-path"
-	MsgChartBoundaryDuplicateCode   MsgCode = "chart-boundary.duplicate-code"
-	MsgChartBoundaryTypeInvalid     MsgCode = "chart-boundary.type-invalid"
-	MsgChartBoundaryRetainedType    MsgCode = "chart-boundary.retained-type"
-	MsgChartBoundaryRetainedTwice   MsgCode = "chart-boundary.retained-twice"
-	MsgChartBoundaryContraUnknown   MsgCode = "chart-boundary.contra-unknown"
-	MsgChartBoundaryContraSelf      MsgCode = "chart-boundary.contra-self"
-	MsgChartBoundaryContraType      MsgCode = "chart-boundary.contra-type"
-	MsgChartBoundaryContraChain     MsgCode = "chart-boundary.contra-chain"
-	MsgChartBoundarySectionUnknown  MsgCode = "chart-boundary.section-unknown"
-	MsgChartBoundarySectionType     MsgCode = "chart-boundary.section-type"
-	MsgChartBoundaryCashType        MsgCode = "chart-boundary.cash-type"
-	MsgChartBoundaryCashFlowUnknown MsgCode = "chart-boundary.cash-flow-unknown"
+	// chart-of-accounts.yaml checks (ChartIssues).
+	MsgChartRetainedType    MsgCode = "chart.retained-type"
+	MsgChartRetainedTwice   MsgCode = "chart.retained-twice"
+	MsgChartContraUnknown   MsgCode = "chart.contra-unknown"
+	MsgChartContraSelf      MsgCode = "chart.contra-self"
+	MsgChartContraType      MsgCode = "chart.contra-type"
+	MsgChartContraChain     MsgCode = "chart.contra-chain"
+	MsgChartSectionUnknown  MsgCode = "chart.section-unknown"
+	MsgChartSectionType     MsgCode = "chart.section-type"
+	MsgChartCashType        MsgCode = "chart.cash-type"
+	MsgChartCashFlowUnknown MsgCode = "chart.cash-flow-unknown"
 
-	// journal structural checks (validateJournal).
+	// journal checks (JournalIssues, and the write boundary's warnings).
 	MsgJournalDateRequired  MsgCode = "journal.date-required"
-	MsgJournalStatusInvalid MsgCode = "journal.status-invalid"
 	MsgJournalLinesRequired MsgCode = "journal.lines-required"
 	MsgJournalLinesTooMany  MsgCode = "journal.lines-too-many"
 	MsgJournalLinesWarn     MsgCode = "journal.lines-warn"
-	MsgJournalLineNegative  MsgCode = "journal.line-negative"
-	MsgJournalLineBothSides MsgCode = "journal.line-both-sides"
-	MsgJournalLineNoSide    MsgCode = "journal.line-no-side"
 	MsgJournalTooLargeParse MsgCode = "journal.too-large-parse"
 	MsgJournalDateFuture    MsgCode = "journal.date-future"
 	MsgJournalDatePast      MsgCode = "journal.date-past"
@@ -346,7 +338,6 @@ var msgTemplates = map[MsgCode]msgTemplate{
 
 	MsgSchemaVersionMissing: {en: "missing or zero", ja: "未指定または 0 です"},
 	MsgSchemaVersionFuture:  {en: "written by a newer iris (schema_version {{.got}}; this iris reads up to {{.max}}) — update iris", ja: "新しい iris で書かれています(schema_version {{.got}}。この iris が読めるのは {{.max}} まで)。iris を更新してください"},
-	MsgDateMissing:          {en: "missing", ja: "未指定"},
 	MsgStatusInvalid:        {en: "invalid status {{.got}} (must be draft or posted)", ja: "不正なステータス {{.got}}(draft または posted)"},
 	MsgLinesTooFew:          {en: "must have at least 2 lines, got {{.got}}", ja: "明細は2行以上必要です(現在 {{.got}} 行)"},
 	MsgLineBothSides:        {en: "cannot have both debit and credit on one line", ja: "1行に借方と貸方を同時に指定できません"},
@@ -374,7 +365,7 @@ var msgTemplates = map[MsgCode]msgTemplate{
 	MsgAccountNotInChart:  {en: "account {{.path}} not found in chart", ja: "勘定科目 {{.path}} は勘定科目表にありません"},
 	MsgChartDuplicatePath: {en: "duplicate account path {{.path}}", ja: "勘定科目パス {{.path}} が重複しています"},
 	MsgChartDuplicateCode: {en: "duplicate account code {{.code}}", ja: "勘定科目コード {{.code}} が重複しています"},
-	MsgChartInvalidType:   {en: "invalid type {{.got}}", ja: "不正な種別 {{.got}}"},
+	MsgChartInvalidType:   {en: "invalid type {{.got}} (must be asset, liability, equity, income or expense)", ja: "不正な種別 {{.got}}(asset・liability・equity・income・expense のいずれか)"},
 	MsgPathEmpty:          {en: "path must not be empty", ja: "パスを空にできません"},
 	MsgPathEmptySegment:   {en: "path must not contain empty segment", ja: "パスに空のセグメントを含められません"},
 	MsgPathTooShort:       {en: "path must have at least 2 segments separated by ':'", ja: "パスは ':' 区切りで2セグメント以上必要です"},
@@ -742,40 +733,33 @@ var msgTemplates = map[MsgCode]msgTemplate{
 		ja: "レシピ {{.recipe}} の実行に失敗しました: {{.err}}",
 	},
 
-	MsgChartBoundaryDuplicatePath: {en: "duplicate account path", ja: "勘定科目パスが重複しています"},
-	MsgChartBoundaryDuplicateCode: {en: "duplicate account code", ja: "勘定科目コードが重複しています"},
-	MsgChartBoundaryTypeInvalid:   {en: "must be one of: asset, liability, equity, income, expense", ja: "asset, liability, equity, income, expense のいずれかを指定してください"},
-	MsgChartBoundaryRetainedType:  {en: "only an equity account can set retained_earnings", ja: "retained_earnings は資本(equity)の勘定科目にのみ指定できます"},
-	MsgChartBoundaryRetainedTwice: {en: "retained_earnings is already set on {{.first}}; only one account may set it", ja: "retained_earnings は既に {{.first}} に指定されています。指定できるのは1科目だけです"},
-	MsgChartBoundaryContraUnknown: {en: "contra names {{.target}}, which is neither an account in this chart nor a parent of one", ja: "contra の {{.target}} は、この勘定科目表の科目でも、その親のパスでもありません"},
-	MsgChartBoundaryContraSelf:    {en: "contra must name another account or a parent path, not this account or one beneath it", ja: "contra には、この科目自身やその下の科目ではなく、別の科目か親のパスを指定してください"},
-	MsgChartBoundaryContraType:    {en: "contra names {{.target}}, a {{.got}} account; a contra account has the type of what it is deducted from ({{.want}})", ja: "contra の {{.target}} は {{.got}} の科目です。評価勘定の種類は、差し引く相手と同じ（{{.want}}）にしてください"},
-	MsgChartBoundaryContraChain:   {en: "contra names {{.target}}, which is itself a contra account", ja: "contra の {{.target}} 自体が評価勘定です"},
-	MsgChartBoundarySectionUnknown: {
+	MsgChartRetainedType:  {en: "only an equity account can set retained_earnings", ja: "retained_earnings は資本(equity)の勘定科目にのみ指定できます"},
+	MsgChartRetainedTwice: {en: "retained_earnings is already set on {{.first}}; only one account may set it", ja: "retained_earnings は既に {{.first}} に指定されています。指定できるのは1科目だけです"},
+	MsgChartContraUnknown: {en: "contra names {{.target}}, which is neither an account in this chart nor a parent of one", ja: "contra の {{.target}} は、この勘定科目表の科目でも、その親のパスでもありません"},
+	MsgChartContraSelf:    {en: "contra must name another account or a parent path, not this account or one beneath it", ja: "contra には、この科目自身やその下の科目ではなく、別の科目か親のパスを指定してください"},
+	MsgChartContraType:    {en: "contra names {{.target}}, a {{.got}} account; a contra account has the type of what it is deducted from ({{.want}})", ja: "contra の {{.target}} は {{.got}} の科目です。評価勘定の種類は、差し引く相手と同じ（{{.want}}）にしてください"},
+	MsgChartContraChain:   {en: "contra names {{.target}}, which is itself a contra account", ja: "contra の {{.target}} 自体が評価勘定です"},
+	MsgChartSectionUnknown: {
 		en: "unknown section {{.got}} — use sales, cost_of_sales, operating, non_operating, extraordinary or income_tax for income and expenses, current or non_current for assets and liabilities",
 		ja: "不明な section {{.got}} です: 収益・費用は sales・cost_of_sales・operating・non_operating・extraordinary・income_tax、資産・負債は current・non_current を指定してください",
 	},
-	MsgChartBoundarySectionType: {
+	MsgChartSectionType: {
 		en: "section {{.section}} is not used with {{.type}} accounts",
 		ja: "section {{.section}} は種類が {{.type}} の科目には使えません",
 	},
-	MsgChartBoundaryCashType: {
+	MsgChartCashType: {
 		en: "cash: true marks an asset account as cash; this account is {{.type}}",
 		ja: "cash: true は資産の科目を現金として扱う指定です。この科目の種類は {{.type}} です",
 	},
-	MsgChartBoundaryCashFlowUnknown: {
+	MsgChartCashFlowUnknown: {
 		en: "unknown cash_flow {{.got}} — use operating, investing or financing",
 		ja: "不明な cash_flow {{.got}} です: operating・investing・financing のいずれかを指定してください",
 	},
 
 	MsgJournalDateRequired:  {en: "required (YYYY-MM-DD)", ja: "必須です(YYYY-MM-DD)"},
-	MsgJournalStatusInvalid: {en: "must be draft or posted", ja: "draft または posted を指定してください"},
 	MsgJournalLinesRequired: {en: "required (at least one line)", ja: "必須です(1行以上)"},
 	MsgJournalLinesTooMany:  {en: "too many lines (max {{.max}})", ja: "明細行が多すぎます(上限 {{.max}})"},
 	MsgJournalLinesWarn:     {en: "journal has {{.count}} lines (warn ≥{{.warn}}, hard cap {{.cap}}) — consider splitting into multiple journals if this isn't payroll/depreciation", ja: "仕訳に {{.count}} 行あります(警告 ≥{{.warn}}、上限 {{.cap}})— 給与や減価償却でなければ複数の仕訳に分割することを検討してください"},
-	MsgJournalLineNegative:  {en: "debit/credit is negative — usually the side should be flipped", ja: "借方/貸方がマイナスです — 通常は貸借の側が逆になっています"},
-	MsgJournalLineBothSides: {en: "exactly one of debit or credit must be set", ja: "借方と貸方はいずれか一方のみ指定してください"},
-	MsgJournalLineNoSide:    {en: "either debit or credit must be set", ja: "借方または貸方のいずれかを指定してください"},
 	MsgJournalTooLargeParse: {en: "journal exceeds the {{.max}}-byte parse limit — a file this large under journals/ is usually malformed or binary", ja: "仕訳がパース上限 {{.max}} バイトを超えています — journals/ 配下でこのサイズのファイルは通常、不正な形式かバイナリです"},
 	MsgJournalDateFuture:    {en: "date {{.date}} is in the future (today: {{.today}}) — confirm this is a forward-dated entry", ja: "日付 {{.date}} は未来です(本日: {{.today}})— 先日付の仕訳であることをご確認ください"},
 	MsgJournalDatePast:      {en: "date {{.date}} is more than {{.days}} days in the past (today: {{.today}}) — confirm the year is correct", ja: "日付 {{.date}} は {{.days}} 日以上前です(本日: {{.today}})— 年が正しいかご確認ください"},
