@@ -37,9 +37,12 @@ cmp book/export/ledger-assets-bank.csv want/export/ledger-assets-bank.csv
 
 # Year end: the next book opens at this one's closing balance sheet, with the
 # year's profit folded into Equity:Owner. Its JSON names absolute paths, so it
-# is compared with cmpenv, which -update doesn't rewrite.
+# is compared with cmpenv, which -update doesn't rewrite. On Windows those
+# paths are escaped in the JSON and $WORK isn't, so there only the written
+# files and the next book's reports are compared.
 exits 0 iris yearend --to $WORK/next --json $WORK/book
-cmpenv stdout want/yearend.json
+[!windows] cmpenv stdout want/yearend.json
+[windows] stdout '"targetPath": '
 cmp next/journals/2027-01/0000-opening-balances.md want/next/opening-balances.md
 
 exits 0 iris validate --json next

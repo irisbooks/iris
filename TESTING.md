@@ -3,7 +3,8 @@
 **English** | [日本語](TESTING.ja.md)
 
 What must hold in iris, and what checks it. `go test ./...` runs all of it, and
-CI runs it on every pull request.
+CI runs it on every pull request, and the book format, validation and the CLI
+(`book`, `validate`, `cmd/iris`, goldens included) on Windows too.
 
 ## The golden contract
 
@@ -25,10 +26,19 @@ their AI assistants read. So:
   with `cmpenv` (`$WORK` stands for the test's folder); edit it by hand.
 - `journal complete --apply --revision` names the revision its preview printed.
   When a preview changes, copy its new `revision` into the apply line.
+- Every command has a golden: `TestEveryCommandHasAGolden` fails on one that no
+  golden runs. A parent that only routes to its subcommands has nothing of its
+  own to pin.
 - Goldens run only commands both editions have, and every command names its
-  dates, so nothing depends on the day the test runs.
+  dates, so nothing depends on the day the test runs. Where a command records
+  the moment it runs, `env IRIS_NOW=…` fixes it.
+- A golden never reaches the internet or the developer's own files: the
+  addresses iris downloads from point at a closed local port, and the per-user
+  files are in the test's folder. A command that needs the network is pinned on
+  what it does without it.
 - Pin output that programs and assistants rely on: JSON, CSV, written files, exit
-  codes. Text written for people changes freely and stays out.
+  codes. Text written for people changes freely and stays out; for those
+  commands a golden pins the exit code and which files appear.
 
 ## Package goldens
 

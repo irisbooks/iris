@@ -1,0 +1,4 @@
+# Every file is checked out as committed, with LF line endings, on every
+# system: the goldens compare bytes, the vendored packages are checked
+# against their release hashes, and gofmt expects LF.
+* text=auto eol=lf

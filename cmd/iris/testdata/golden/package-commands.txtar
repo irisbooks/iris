@@ -1,0 +1,647 @@
+# The package commands on a book that selects a region package with a
+# recipe and a guide, and a starter package with task examples: selecting,
+# reading guides and examples, running and recording a recipe, the
+# packages' own tests, trusting the book's own layer, and what fetch and
+# upgrade say when the network can't be reached.
+#
+# An apply names the revision its preview printed. When a preview changes,
+# -update rewrites the preview; copy its new "revision" into the apply line.
+
+exec iris overlay install book
+exec iris overlay install --pin journal-balance@2026.11.2 book
+
+exits 0 iris overlay select --pin jp-declining-balance@2026.11.2 --pin inventory-disposal@2026.11.3 --pin journal-balance@2026.11.2 --dry-run --json book
+cmp stdout want/select-preview.json
+exits 0 iris overlay select --pin jp-declining-balance@2026.11.2 --pin inventory-disposal@2026.11.3 --pin journal-balance@2026.11.2 --revision a7addebebb9a43c6c38881cce768c6624512f54570e3a37ce8e0d2442ff22952 --json book
+cmp stdout want/select-apply.json
+cmp book/config/book.yaml want/book-selected.yaml
+
+exits 0 iris overlay guide jp-declining-balance.schedule book
+cmp stdout want/guide.md
+exits 0 iris overlay example inventory-disposal.inventory 'tests/autocomplete.yaml#omitted method allocates FIFO across acquisitions' book
+cmp stdout want/example.txt
+
+exits 0 iris overlay recipe jp-declining-balance.teiritsu --set cost=480000 --set life=4 --set rate=0.500 --set guarantee=0.12499 --set revised=1.000 --set start=2027-03 --json book
+cmp stdout want/recipe.json
+exits 0 iris overlay recipe jp-declining-balance.teiritsu --set cost=480000 --set life=4 --set rate=0.500 --set guarantee=0.12499 --set revised=1.000 --set start=2027-03 --apply --out assets/2026/pc.md --json book
+cmp stdout want/recipe-apply.json
+cmp book/assets/2026/pc.md want/pc.md
+
+exits 0 iris overlay test --json book
+cmp stdout want/test.json
+
+# The book's own layer runs once it is trusted on this computer: its rule
+# then finds the entry with no payee.
+exits 0 iris validate --json book
+cmp stdout want/validate-untrusted.json
+exits 0 iris overlay trust book
+exits 1 iris validate --json book
+cmp stdout want/validate-trusted.json
+
+# Every pin is in the book, so fetch has nothing to download. Upgrade
+# looks up the published releases first, and says so when it can't: the
+# rest of that line is the system's own error.
+exits 0 iris overlay fetch book
+exits 1 iris overlay upgrade --dry-run --json book
+! stdout .
+stderr '^list releases: '
+-- book/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000007
+name: Golden Package Commands
+region: JP
+language: en
+currency: JPY
+scale: 0
+fiscal_start_month: 4
+fiscal_year: 2026
+overlays:
+  - jp-declining-balance@2026.11.2
+  - inventory-disposal@2026.11.3
+-- book/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Assets:Equipment', type: asset, section: non_current}
+  - {path: 'Assets:AccumulatedDepreciation', type: asset, section: non_current, contra: 'Assets:Equipment'}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Expenses:Depreciation', type: expense, section: operating}
+  - {path: 'Expenses:Supplies', type: expense, section: operating}
+-- book/config/overlays/overlay.yaml --
+id: local
+extends: jp-declining-balance@2026.11.2
+-- book/config/overlays/rules/payee.yaml --
+rules:
+  - id: payee-named
+    target: journal
+    assert: has(journal.payee) && journal.payee != ''
+    message:
+      en: "Name who was paid."
+-- book/journals/2026-04/opening.md --
+---
+schema_version: 1
+date: 2026-04-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: 1000000}
+  - {account: Equity:Owner, credit: 1000000}
+---
+Opening capital.
+-- book/journals/2026-05/supplies.md --
+---
+schema_version: 1
+date: 2026-05-10
+status: posted
+lines:
+  - {account: Expenses:Supplies, debit: 3000}
+  - {account: Assets:Bank, credit: 3000}
+---
+Supplies, payee not written down.
+-- book/journals/2026-06/pc.md --
+---
+schema_version: 1
+date: 2026-06-01
+payee: Example Computers
+status: posted
+lines:
+  - {account: Assets:Equipment, debit: 480000}
+  - {account: Assets:Bank, credit: 480000}
+---
+A computer.
+-- book/assets/2026/pc.md --
+---
+schema_version: 1
+name: Computer
+acquisition_date: 2026-06-01
+acquisition_cost: 480000
+salvage_value: 1
+useful_life_months: 48
+method: declining_balance
+asset_account: Assets:Equipment
+depreciation_expense_account: Expenses:Depreciation
+accumulated_depreciation_account: Assets:AccumulatedDepreciation
+acquisition_journal: "[[pc]]"
+---
+-- want/select-preview.json --
+{
+  "affectedResults": [],
+  "after": [
+    "inventory-disposal@2026.11.3",
+    "journal-balance@2026.11.2",
+    "jp-declining-balance@2026.11.2"
+  ],
+  "applied": false,
+  "before": [
+    "inventory-disposal@2026.11.3",
+    "jp-declining-balance@2026.11.2"
+  ],
+  "bindings": 7,
+  "book": "lb_golden00000000000000000007",
+  "canApply": true,
+  "changed": true,
+  "changes": [
+    {
+      "after": {
+        "hash": "0fe256112cc849512ed28f99ca9a4d64c771daaece9c33d1e46dc87c2b411395",
+        "id": "journal.balance",
+        "kind": "completion",
+        "source": "journal-balance@2026.11.2",
+        "target": "balance"
+      },
+      "id": "journal.balance",
+      "kind": "completion"
+    }
+  ],
+  "compatible": true,
+  "configHash": "sha256:d4926f34db280d0b232a84175c07ee28cc6cb6ec9e0eacfc509444773b1cd8cc",
+  "coreChecksRemain": true,
+  "dependencies": [],
+  "diagnostics": [
+    {
+      "code": "selection.local-untrusted",
+      "message": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576 remains inactive until explicitly trusted on this machine",
+      "severity": "warning"
+    }
+  ],
+  "fiscalYear": 2026,
+  "ledgerEvaluated": false,
+  "localEnabledAfter": false,
+  "localEnabledBefore": false,
+  "localSource": "book:c48cef918c727311e16d8d54984e016810155266b2906fa38c439543d0deb4a4",
+  "localSourceAfter": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576",
+  "localTrusted": false,
+  "localTrustedAfter": false,
+  "operation": "select",
+  "replayEvaluated": false,
+  "retainedResults": 0,
+  "revision": "a7addebebb9a43c6c38881cce768c6624512f54570e3a37ce8e0d2442ff22952",
+  "schemaVersion": 1
+}
+-- want/select-apply.json --
+{
+  "affectedResults": [],
+  "after": [
+    "inventory-disposal@2026.11.3",
+    "journal-balance@2026.11.2",
+    "jp-declining-balance@2026.11.2"
+  ],
+  "applied": true,
+  "before": [
+    "inventory-disposal@2026.11.3",
+    "jp-declining-balance@2026.11.2"
+  ],
+  "bindings": 7,
+  "book": "lb_golden00000000000000000007",
+  "canApply": true,
+  "changed": true,
+  "changes": [
+    {
+      "after": {
+        "hash": "0fe256112cc849512ed28f99ca9a4d64c771daaece9c33d1e46dc87c2b411395",
+        "id": "journal.balance",
+        "kind": "completion",
+        "source": "journal-balance@2026.11.2",
+        "target": "balance"
+      },
+      "id": "journal.balance",
+      "kind": "completion"
+    }
+  ],
+  "compatible": true,
+  "configHash": "sha256:d4926f34db280d0b232a84175c07ee28cc6cb6ec9e0eacfc509444773b1cd8cc",
+  "coreChecksRemain": true,
+  "dependencies": [],
+  "diagnostics": [
+    {
+      "code": "selection.local-untrusted",
+      "message": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576 remains inactive until explicitly trusted on this machine",
+      "severity": "warning"
+    }
+  ],
+  "fiscalYear": 2026,
+  "ledgerEvaluated": false,
+  "localEnabledAfter": false,
+  "localEnabledBefore": false,
+  "localSource": "book:c48cef918c727311e16d8d54984e016810155266b2906fa38c439543d0deb4a4",
+  "localSourceAfter": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576",
+  "localTrusted": false,
+  "localTrustedAfter": false,
+  "operation": "select",
+  "replayEvaluated": false,
+  "retainedResults": 0,
+  "revision": "a7addebebb9a43c6c38881cce768c6624512f54570e3a37ce8e0d2442ff22952",
+  "schemaVersion": 1
+}
+-- want/book-selected.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000007
+name: Golden Package Commands
+region: JP
+language: en
+currency: JPY
+scale: 0
+fiscal_start_month: 4
+fiscal_year: 2026
+overlays:
+    - inventory-disposal@2026.11.3
+    - journal-balance@2026.11.2
+    - jp-declining-balance@2026.11.2
+-- want/guide.md --
+# Calculate a full-year declining-balance schedule
+
+**English** | [日本語](schedule.ja.md)
+
+Confirm method eligibility, useful life and the rate table for the acquisition
+date. Supply the published declining, guarantee and revised rates, first
+year-end and salvage value. Use this recipe only when each service year covers twelve
+months: partial acquisition years are unsupported.
+
+From the Book folder, inspect `iris context --task jp-declining-balance.schedule`.
+The following previews the eight-year example in [the executable tests](../tests/recipes.yaml):
+
+```sh
+iris overlay recipe jp-declining-balance.teiritsu --set cost=1000000 --set life=8 --set rate=0.250 --set guarantee=0.07909 --set revised=0.334 --set start=2027-03
+```
+
+Use your asset's confirmed inputs. Preview prints rows without editing the asset.
+To save a reviewed schedule, repeat the command with
+`--apply --out assets/2026/equipment.md`, replacing the path with the existing asset.
+Saving writes `schedule` and `schedule_source`, including the package version,
+recipe and inputs. Run `iris validate` to replay the recorded calculation.
+
+Both local MCP modes use `list_recipes`, then
+`run_recipe(recipe="jp-declining-balance.teiritsu", params={...})` with the
+same confirmed inputs to preview. To save the reviewed result, add
+`apply=true, out="assets/2026/equipment.md"` outside `params`. `out` alone
+still previews. Parent mode also requires `book` on both calls.
+
+Saving creates neither depreciation journals nor financial-view acceptance.
+Selecting the package does not choose the asset's tax method.
+-- want/example.txt --
+book:
+    schema_version: 1
+    fiscal_year: 2026
+    fiscal_start_month: 1
+    currency: JPY
+    scale: 0
+    units: [{symbol: FUND, scale: 0}]
+    inventory:
+        params: {gain_account: 'Income:Gain'}
+case:
+    autocomplete:
+        chart:
+            accounts:
+                - {path: 'Assets:Bank', type: asset}
+                - {path: 'Assets:Fund', type: asset}
+                - {path: 'Income:Gain', type: income}
+        history:
+            - date: 2026-01-01
+              lines:
+                - {account: 'Assets:Fund', debit: 100000, quantity: 10, unit: FUND}
+                - {account: 'Assets:Bank', credit: 100000}
+              schema_version: 1
+              status: posted
+            - date: 2026-02-01
+              lines:
+                - {account: 'Assets:Fund', debit: 200000, quantity: 10, unit: FUND}
+                - {account: 'Assets:Bank', credit: 200000}
+              schema_version: 1
+              status: posted
+        journal:
+            date: 2026-03-01
+            lines:
+                - {account: 'Assets:Bank', debit: 120000}
+                - {account: 'Assets:Fund', credit: null, quantity: 5, unit: FUND}
+            schema_version: 1
+            status: draft
+    lines:
+        - {account: 'Assets:Bank', debit: 120000}
+        - {account: 'Assets:Fund', credit: 50000, quantity: 5, unit: FUND}
+        - {account: 'Income:Gain', credit: 70000}
+    name: omitted method allocates FIFO across acquisitions
+-- want/recipe.json --
+{
+  "output": "schedule",
+  "recipe": "jp-declining-balance.teiritsu",
+  "rows": [
+    {
+      "amount": "240000",
+      "period": "2027-03"
+    },
+    {
+      "amount": "120000",
+      "period": "2028-03"
+    },
+    {
+      "amount": "60000",
+      "period": "2029-03"
+    },
+    {
+      "amount": "59999",
+      "period": "2030-03"
+    }
+  ],
+  "source": {
+    "bindings": 7,
+    "overlay": "jp-declining-balance@2026.11.2",
+    "params": {
+      "cost": 480000,
+      "guarantee": 0.12499,
+      "life": 4,
+      "rate": 0.5,
+      "revised": 1,
+      "salvage": 1,
+      "start": "2027-03"
+    },
+    "primitives": {
+      "declining_table": 2,
+      "flat_table": 2
+    },
+    "recipe": "jp-declining-balance.teiritsu"
+  },
+  "total": "479999"
+}
+-- want/recipe-apply.json --
+{
+  "output": "schedule",
+  "recipe": "jp-declining-balance.teiritsu",
+  "rows": [
+    {
+      "amount": "240000",
+      "period": "2027-03"
+    },
+    {
+      "amount": "120000",
+      "period": "2028-03"
+    },
+    {
+      "amount": "60000",
+      "period": "2029-03"
+    },
+    {
+      "amount": "59999",
+      "period": "2030-03"
+    }
+  ],
+  "source": {
+    "bindings": 7,
+    "overlay": "jp-declining-balance@2026.11.2",
+    "params": {
+      "cost": 480000,
+      "guarantee": 0.12499,
+      "life": 4,
+      "rate": 0.5,
+      "revised": 1,
+      "salvage": 1,
+      "start": "2027-03"
+    },
+    "primitives": {
+      "declining_table": 2,
+      "flat_table": 2
+    },
+    "recipe": "jp-declining-balance.teiritsu"
+  },
+  "total": "479999",
+  "written": "assets/2026/pc.md"
+}
+-- want/pc.md --
+---
+schema_version: 1
+name: Computer
+acquisition_date: "2026-06-01"
+acquisition_cost: 480000
+salvage_value: 1
+useful_life_months: 48
+method: declining_balance
+asset_account: Assets:Equipment
+depreciation_expense_account: Expenses:Depreciation
+accumulated_depreciation_account: Assets:AccumulatedDepreciation
+acquisition_journal: '[[pc]]'
+schedule:
+  - period: 2027-03
+    amount: 240000
+  - period: 2028-03
+    amount: 120000
+  - period: 2029-03
+    amount: 60000
+  - period: 2030-03
+    amount: 59999
+schedule_source:
+  overlay: jp-declining-balance@2026.11.2
+  recipe: jp-declining-balance.teiritsu
+  bindings: 7
+  primitives:
+    declining_table: 2
+    flat_table: 2
+  params:
+    cost: 480000
+    guarantee: 0.12499
+    life: 4
+    rate: 0.5
+    revised: 1
+    salvage: 1
+    start: 2027-03
+---
+-- want/test.json --
+{
+  "cases": 7,
+  "failed": 0,
+  "ok": true,
+  "results": [
+    {
+      "layer": "inventory-disposal@2026.11.3",
+      "name": "omitted method allocates FIFO across acquisitions",
+      "passed": true,
+      "suite": "autocomplete.yaml"
+    },
+    {
+      "layer": "inventory-disposal@2026.11.3",
+      "name": "missing settlement is not inferred from cost",
+      "passed": true,
+      "suite": "autocomplete.yaml"
+    },
+    {
+      "layer": "journal-balance@2026.11.2",
+      "name": "money-only balance needs no extra journal fields",
+      "passed": true,
+      "suite": "autocomplete.yaml"
+    },
+    {
+      "layer": "jp-declining-balance@2026.11.2",
+      "name": "定率法 8 years ¥1,000,000 — the manual's worked example (200% table)",
+      "passed": true,
+      "suite": "recipes.yaml"
+    },
+    {
+      "layer": "jp-declining-balance@2026.11.2",
+      "name": "定率法 4 years ¥480,000 (rate 0.500, guarantee 0.12499, revised 1.000)",
+      "passed": true,
+      "suite": "recipes.yaml"
+    },
+    {
+      "layer": "jp-declining-balance@2026.11.2",
+      "name": "missing param is refused",
+      "passed": true,
+      "suite": "recipes.yaml"
+    },
+    {
+      "layer": "jp-declining-balance@2026.11.2",
+      "name": "unknown param is refused",
+      "passed": true,
+      "suite": "recipes.yaml"
+    }
+  ]
+}
+-- want/validate-untrusted.json --
+{
+  "assets": 1,
+  "book": "book",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 6,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 0,
+        "id": "balanced",
+        "of": 3,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "accounts",
+        "of": 6,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 0,
+        "id": "months",
+        "of": 3,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 6,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 6,
+    "packages": [],
+    "reproduced": [
+      {
+        "asset": "Computer",
+        "file": "book/assets/2026/pc.md",
+        "kind": "schedule",
+        "ok": true,
+        "source": "jp-declining-balance@2026.11.2"
+      }
+    ]
+  },
+  "errors": 0,
+  "hints": 0,
+  "issues": [
+    {
+      "code": "overlay.book-layer-untrusted",
+      "file": "config/overlays/overlay.yaml",
+      "message": "this book carries its own packages (config/overlays/, book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576) that this machine has not trusted yet — review them and run `iris overlay trust` to enable them; until then only the published packages apply",
+      "severity": "warning"
+    }
+  ],
+  "journals": 3,
+  "notes": 0,
+  "ok": true,
+  "warnings": 1
+}
+-- want/validate-trusted.json --
+{
+  "assets": 1,
+  "book": "book",
+  "bookOk": true,
+  "chartOk": true,
+  "checked": {
+    "accounts": 6,
+    "citations": 0,
+    "closedAccounts": 0,
+    "filings": 0,
+    "holds": [
+      {
+        "failing": 0,
+        "id": "balanced",
+        "of": 3,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "accounts",
+        "of": 6,
+        "unit": "lines"
+      },
+      {
+        "failing": 0,
+        "id": "documents",
+        "of": 0,
+        "unit": "citations"
+      },
+      {
+        "failing": 0,
+        "id": "months",
+        "of": 3,
+        "unit": "entries"
+      },
+      {
+        "failing": 0,
+        "id": "chart",
+        "of": 6,
+        "unit": "accounts"
+      }
+    ],
+    "lines": 6,
+    "packages": [
+      {
+        "found": 1,
+        "pin": "book",
+        "rules": 1,
+        "source": "book",
+        "suggestions": 0,
+        "targets": [
+          "journal"
+        ]
+      }
+    ],
+    "reproduced": [
+      {
+        "asset": "Computer",
+        "file": "book/assets/2026/pc.md",
+        "kind": "schedule",
+        "ok": true,
+        "source": "jp-declining-balance@2026.11.2"
+      }
+    ]
+  },
+  "errors": 1,
+  "hints": 0,
+  "issues": [
+    {
+      "code": "payee-named",
+      "file": "journals/2026-05/supplies.md",
+      "message": "Name who was paid.",
+      "severity": "error",
+      "source": "book"
+    }
+  ],
+  "journals": 3,
+  "notes": 0,
+  "ok": false,
+  "warnings": 0
+}

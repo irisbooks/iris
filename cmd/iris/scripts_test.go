@@ -32,12 +32,19 @@ var update = flag.Bool("update", false, "update testscript golden files")
 
 // TestMain registers `iris` as a testscript command. When a script runs
 // `exec iris …`, testscript re-enters this binary and dispatches here
-// instead of shelling out to a built binary. Both the test run and each
-// scripted iris run inside withTestStores, which removes what it made.
+// instead of shelling out to a built binary. Both run inside
+// withTestStores: the test run with stores it removes at the end, each
+// scripted iris with its script's stores, in the script's temporary folder,
+// which testscript removes. So a script's iris runs share a trust store and
+// package cache, as runs on one computer do.
 func TestMain(m *testing.M) {
 	testscript.Main(testRun{m}, map[string]func(){
 		"iris": func() {
-			os.Exit(withTestStores(func() int { return realMain(os.Args[1:], os.Stdout, os.Stderr) }))
+			dir := filepath.Join(os.TempDir(), "iris-test-stores")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				panic(err)
+			}
+			os.Exit(withTestStores(dir, func() int { return realMain(os.Args[1:], os.Stdout, os.Stderr) }))
 		},
 	})
 }
@@ -45,17 +52,19 @@ func TestMain(m *testing.M) {
 // testRun is the go test run of this binary, inside withTestStores.
 type testRun struct{ m *testing.M }
 
-func (r testRun) Run() int { return withTestStores(r.m.Run) }
-
-// withTestStores runs fn with a trust store and package cache of its own and
-// the vendored packages as the catalog, then puts everything back and
-// removes the stores: testscript.Main exits as soon as fn returns.
-func withTestStores(fn func() int) int {
+func (r testRun) Run() int {
 	dir, err := os.MkdirTemp("", "iris-trust-")
 	if err != nil {
 		panic(err)
 	}
 	defer os.RemoveAll(dir)
+	return withTestStores(dir, r.m.Run)
+}
+
+// withTestStores runs fn with the trust store and package cache in dir and
+// the vendored packages as the catalog, then puts everything back:
+// testscript.Main exits as soon as fn returns.
+func withTestStores(dir string, fn func() int) int {
 	trustStoreOverride = filepath.Join(dir, "trusted-overlays")
 	defer func() { trustStoreOverride = "" }()
 	// The binary carries only the every-region starter packages; these tests
