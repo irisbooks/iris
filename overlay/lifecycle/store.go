@@ -208,6 +208,52 @@ func writeStoreFile(root, rel string, raw []byte) error {
 	return nil
 }
 
+// CopyStore adds the package store of the book at source to the one at
+// target, which keeps its own selection, settings and local layer, and every
+// snapshot it already holds. It is how a next year's book gets the packages
+// earlier records replay with.
+func CopyStore(source, target string) error {
+	var files []book.SeedFile
+	var total int64
+	count := 0
+	err := filepath.WalkDir(filepath.Join(source, book.DirOverlayPackages), func(p string, d fs.DirEntry, err error) error {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("snapshot source %s is not a regular file", p)
+		}
+		rel, err := filepath.Rel(source, p)
+		if err != nil {
+			return err
+		}
+		count++
+		if count > book.MaxPackageStoreFiles {
+			return fmt.Errorf("retained snapshot store exceeds 1024 files")
+		}
+		raw, err := ReadStoreFile(source, filepath.ToSlash(rel))
+		if err != nil {
+			return err
+		}
+		total += int64(len(raw))
+		if total > book.MaxPackageStoreBytes {
+			return fmt.Errorf("retained snapshot store exceeds 64 MiB")
+		}
+		files = append(files, book.SeedFile{Path: filepath.ToSlash(rel), Content: raw})
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return Retain(target, files)
+}
+
 // Retain adds files to the package store at root. A file the store already
 // holds must have the same bytes, and is left as it is. The whole addition
 // is checked against the store limits before the first write, and a

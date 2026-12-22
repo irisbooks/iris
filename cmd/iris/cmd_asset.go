@@ -610,7 +610,7 @@ func cmdAssetSchedule(e *env, args []string) int {
 	result := assetScheduleResult{FiscalYear: year, PeriodStart: fyStart.Format("2006-01-02"), AsOf: fyEnd.AddDate(0, 0, -1).Format("2006-01-02"), Currency: cfg.Currency, Assets: []scheduleRow{}}
 	if len(assets) == 0 {
 		if *asJSON {
-			result.Totals = scheduleTotals(nil, fyStart, fyEnd, cfg.Scale)
+			result.Totals = scheduleTotals(nil, cfg.Scale)
 			return emitJSON(e, result)
 		}
 		fmt.Fprintf(e.Out, "No assets found under %s/assets/\n", bookPath)
@@ -624,7 +624,7 @@ func cmdAssetSchedule(e *env, args []string) int {
 	}
 	if *asJSON {
 		result.Assets = rows
-		result.Totals = scheduleTotals(rows, fyStart, fyEnd, cfg.Scale)
+		result.Totals = scheduleTotals(rows, cfg.Scale)
 		return emitJSON(e, result)
 	}
 
@@ -686,6 +686,8 @@ type scheduleRow struct {
 	// Booked is the fiscal year's depreciation draft for this asset, when
 	// `iris asset depreciate` wrote one: its path and status.
 	Booked *scheduleBooked `json:"booked,omitempty"`
+	// roll is the figures above as amounts, which scheduleTotals adds up.
+	roll asset.Roll
 }
 
 type scheduleBooked struct {
@@ -720,18 +722,17 @@ func sortScheduleRows(rows []scheduleRow) {
 // row on its own, so one broken asset doesn't hide the rest.
 func scheduleRowFor(bookPath string, cfg book.Config, a book.Asset, fyStart, fyEnd time.Time) (scheduleRow, error) {
 	scale := cfg.Scale
-	// Refuse errors before rendering; subsequent calculations use this same
-	// immutable input and cannot silently turn invalid schedules into zero.
-	if _, err := asset.ComputeSchedule(a); err != nil {
+	roll, err := asset.RollForward(a, fyStart, fyEnd)
+	if err != nil {
 		return scheduleRow{}, err
 	}
-	openNBV, _ := asset.BookValue(a, fyStart.AddDate(0, 0, -1))
-	closeNBV, _ := asset.BookValue(a, fyEnd.AddDate(0, 0, -1))
-	periodDep := sumDepreciationInRange(a, fyStart, fyEnd)
-	accumulated, _ := asset.Accumulated(a, fyEnd.AddDate(0, 0, -1))
+	bookValue, disposed, err := asset.DisposalBookValue(a)
+	if err != nil {
+		return scheduleRow{}, err
+	}
 	var disposalNBV string
-	if bv, ok, err := asset.DisposalBookValue(a); ok && err == nil {
-		disposalNBV = book.FormatDecimalAmount(bv, scale)
+	if disposed {
+		disposalNBV = book.FormatDecimalAmount(bookValue, scale)
 	}
 	row := scheduleRow{
 		File:        assetRelPath(bookPath, a),
@@ -740,12 +741,13 @@ func scheduleRowFor(bookPath string, cfg book.Config, a book.Asset, fyStart, fyE
 		Method:      string(a.Method),
 		LifeMonths:  a.UsefulLifeMonths,
 		Cost:        book.FormatDecimalAmount(a.AcquisitionCost, scale),
-		OpenNBV:     book.FormatDecimalAmount(openNBV, scale),
-		PeriodDep:   book.FormatDecimalAmount(periodDep, scale),
-		CloseNBV:    book.FormatDecimalAmount(closeNBV, scale),
-		Accumulated: book.FormatDecimalAmount(accumulated, scale),
+		OpenNBV:     book.FormatDecimalAmount(roll.Opening, scale),
+		PeriodDep:   book.FormatDecimalAmount(roll.Depreciation, scale),
+		CloseNBV:    book.FormatDecimalAmount(roll.Closing, scale),
+		Accumulated: book.FormatDecimalAmount(roll.Accumulated, scale),
 		DisposalNBV: disposalNBV,
 		Booked:      bookedDepreciation(bookPath, cfg, a, fyStart, fyEnd),
+		roll:        roll,
 	}
 	if a.Disposal != nil && !a.Disposal.Date.IsZero() {
 		row.Disposed = a.Disposal.Date.Format("2006-01-02")
@@ -789,39 +791,16 @@ func bookedDepreciation(bookPath string, cfg book.Config, a book.Asset, fyStart,
 	return booked
 }
 
-// scheduleTotals rolls the year forward over rows (one per asset, in any
-// order). An asset bought this year counts its cost as acquired; the
-// engine's schedule already writes one expensed on purchase off in full.
-func scheduleTotals(rows []scheduleRow, fyStart, fyEnd time.Time, scale int) scheduleTotal {
-	var cost, opening, acquired, depreciation, disposed, closing int64
+// scheduleTotals rolls the year forward over rows, one per asset.
+func scheduleTotals(rows []scheduleRow, scale int) scheduleTotal {
+	var sum asset.Roll
 	for _, row := range rows {
-		parse := func(value string) int64 {
-			amount, _ := book.ParseDecimalAmount(value, scale)
-			return amount
-		}
-		rowCost := parse(row.Cost)
-		cost += rowCost
-		opening += parse(row.OpenNBV)
-		depreciation += parse(row.PeriodDep)
-		closing += parse(row.CloseNBV)
-		acquiredOn, _ := time.Parse("2006-01-02", row.Acquired)
-		inYear := !acquiredOn.Before(fyStart) && acquiredOn.Before(fyEnd)
-		if inYear {
-			acquired += rowCost
-		}
-		if row.Disposed != "" {
-			if on, err := time.Parse("2006-01-02", row.Disposed); err == nil && !on.Before(fyStart) && on.Before(fyEnd) {
-				disposed += parse(row.DisposalNBV)
-			}
-		}
+		sum = sum.Add(row.roll)
 	}
 	f := func(amount int64) string { return book.FormatDecimalAmount(amount, scale) }
-	return scheduleTotal{Cost: f(cost), Opening: f(opening), Acquired: f(acquired), Depreciation: f(depreciation), Disposed: f(disposed), Closing: f(closing)}
+	return scheduleTotal{Cost: f(sum.Cost), Opening: f(sum.Opening), Acquired: f(sum.Acquired), Depreciation: f(sum.Depreciation), Disposed: f(sum.Disposed), Closing: f(sum.Closing)}
 }
 
-// sumDepreciationInRange totals the depreciation entries whose Period
-// falls in [start, end) — caller passes book.FiscalYearRange's
-// half-open window.
 // bookYearRange is the book's fiscal year as [start, end), the window the
 // asset lenses and exports cover. A book without fiscal_year, which
 // validate refuses, uses the year holding today, as the report window does.
@@ -832,18 +811,4 @@ func bookYearRange(cfg book.Config) (int, time.Time, time.Time) {
 	}
 	start, end := book.FiscalYearRange(fy, cfg.FiscalStartMonth)
 	return fy, start, end
-}
-
-func sumDepreciationInRange(a book.Asset, start, end time.Time) int64 {
-	s, err := asset.ComputeSchedule(a)
-	if err != nil {
-		return 0
-	}
-	var total int64
-	for _, item := range s.Entries {
-		if !item.Period.Before(start) && item.Period.Before(end) {
-			total += item.Amount
-		}
-	}
-	return total
 }
