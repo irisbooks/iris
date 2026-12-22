@@ -148,7 +148,7 @@ func paramCELType(t string) (*cel.Type, error) {
 	return nil, fmt.Errorf("unknown param type %q (int | double | string | bool | month | map | list)", t)
 }
 
-func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map[string][]functionSpec) (*Recipe, error) {
+func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, c exprCompiler) (*Recipe, error) {
 	if !idRe.MatchString(spec.ID) {
 		return nil, fmt.Errorf("id %q must be lowercase [a-z0-9-]", spec.ID)
 	}
@@ -190,7 +190,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 		return nil, fmt.Errorf("let: %w", err)
 	}
 	for _, p := range lets {
-		ast, prg, err := compileWithHelpers(env, p.expr, helpers)
+		ast, prg, err := c.program(env, p.expr)
 		if err != nil {
 			return nil, fmt.Errorf("let %s: %w", p.name, err)
 		}
@@ -231,7 +231,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 				}
 				arg.literal = lit
 			default:
-				_, prg, err := compileWithHelpers(env, v.Value, helpers)
+				_, prg, err := c.program(env, v.Value)
 				if err != nil {
 					return nil, fmt.Errorf("step %s: %s: %w", s.ID, k, err)
 				}
@@ -244,7 +244,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 			if err != nil {
 				return nil, err
 			}
-			if step.whilePrg, err = compileBoolWithHelpers(rowEnv, s.While, helpers); err != nil {
+			if step.whilePrg, err = c.boolean(rowEnv, s.While); err != nil {
 				return nil, fmt.Errorf("step %s: while: %w", s.ID, err)
 			}
 		}
@@ -254,7 +254,7 @@ func compileRecipe(base *cel.Env, overlayID string, spec recipeSpec, helpers map
 		}
 	}
 
-	ast, prg, err := compileWithHelpers(env, spec.Result, helpers)
+	ast, prg, err := c.program(env, spec.Result)
 	if err != nil {
 		return nil, fmt.Errorf("result: %w", err)
 	}

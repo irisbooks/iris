@@ -240,7 +240,7 @@ func Load(fsys fs.FS, dir string) (*Overlay, error) {
 		if err := yaml.Unmarshal(raw, &f); err != nil {
 			return nil, fmt.Errorf("overlay %s: functions.yaml: %w", m.ID, err)
 		}
-		if env, err = declareFunctions(env, f.Functions); err != nil {
+		if env, err = declareFunctions(env, f.Functions, o.compiler("published")); err != nil {
 			return nil, fmt.Errorf("overlay %s: functions.yaml: %w", m.ID, err)
 		}
 		for _, fn := range f.Functions {
@@ -271,8 +271,7 @@ func Load(fsys fs.FS, dir string) (*Overlay, error) {
 // matches an item already present replaces it (that is how a book layer
 // overrides a published item).
 func loadItems(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) error {
-	check := bookExprChecker(layer)
-	if err := loadRecipes(fsys, dir, env, o, layer, check); err != nil {
+	if err := loadRecipes(fsys, dir, env, o, layer); err != nil {
 		return err
 	}
 	envs := map[Target]envHandle{}
@@ -306,12 +305,7 @@ func loadItems(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) e
 			if !ok {
 				return fmt.Errorf("overlay %s: %s: rule %q: unknown target %q (asset | assets | journal | line)", o.ID, path.Base(file), spec.ID, spec.Target)
 			}
-			for _, e := range []string{spec.When, spec.Assert} {
-				if err := check(e); err != nil {
-					return fmt.Errorf("overlay %s: %s: rule %q: %w", o.ID, path.Base(file), spec.ID, err)
-				}
-			}
-			r, err := compileRule(te, spec, o.functionExprs)
+			r, err := compileRule(te, spec, o.compiler(layer))
 			if err != nil {
 				return fmt.Errorf("overlay %s: %s: rule %q: %w", o.ID, path.Base(file), spec.ID, err)
 			}
@@ -381,7 +375,7 @@ func (o *Overlay) replaceRecipe(r *Recipe) []*Recipe {
 
 // loadRecipes compiles recipes/*.yaml — one recipe per file — against
 // the layer's function environment.
-func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string, check func(string) error) error {
+func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) error {
 	files, err := fs.Glob(fsys, path.Join(dir, "recipes", "*.yaml"))
 	if err != nil {
 		return fmt.Errorf("overlay %s: %w", o.ID, err)
@@ -397,18 +391,6 @@ func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string,
 		if err := yaml.Unmarshal(raw, &spec); err != nil {
 			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
 		}
-		exprs := []string{spec.Result}
-		for _, st := range spec.Steps {
-			exprs = append(exprs, st.While)
-			for i := 1; i < len(st.With.Content); i += 2 {
-				exprs = append(exprs, st.With.Content[i].Value)
-			}
-		}
-		for _, e := range exprs {
-			if err := check(e); err != nil {
-				return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
-			}
-		}
 		prefix := o.ID
 		if layer == "book" {
 			// A book's own recipe is book.<id> whichever packages are
@@ -422,7 +404,7 @@ func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string,
 				prefix, spec.ID = pkg, name
 			}
 		}
-		r, err := compileRecipe(env, prefix, spec, o.functionExprs)
+		r, err := compileRecipe(env, prefix, spec, o.compiler(layer))
 		if err != nil {
 			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
 		}

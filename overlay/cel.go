@@ -178,7 +178,7 @@ type paramSpec struct {
 // caller's cost budget.
 var functionName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-func declareFunctions(env *cel.Env, specs []functionSpec) (*cel.Env, error) {
+func declareFunctions(env *cel.Env, specs []functionSpec, c exprCompiler) (*cel.Env, error) {
 	seen := map[string]bool{}
 	for _, f := range specs {
 		if f.Name == "" || strings.TrimSpace(f.Expr) == "" {
@@ -211,7 +211,7 @@ func declareFunctions(env *cel.Env, specs []functionSpec) (*cel.Env, error) {
 		if err != nil {
 			return nil, err
 		}
-		ast, _, err := compile(bodyEnv, f.Expr)
+		ast, err := c.compile(bodyEnv, f.Expr)
 		if err != nil {
 			return nil, fmt.Errorf("function %q: %w", f.Name, err)
 		}
@@ -299,19 +299,4 @@ func typeNamed(name string) (*cel.Type, error) {
 		return mapT, nil
 	}
 	return nil, fmt.Errorf("unknown type %q (dyn | string | int | bool | double | timestamp | list | map)", name)
-}
-
-func compile(env *cel.Env, expr string) (*cel.Ast, cel.Program, error) {
-	ast, iss := env.Compile(expr)
-	if iss != nil && iss.Err() != nil {
-		return nil, nil, iss.Err()
-	}
-	if err := checkWorkflowExpression(ast.Expr(), ""); err != nil {
-		return nil, nil, err
-	}
-	prg, err := env.Program(ast, cel.CostLimit(costLimit))
-	if err != nil {
-		return nil, nil, err
-	}
-	return ast, prg, nil
 }

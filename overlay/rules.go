@@ -62,7 +62,7 @@ type ruleSpec struct {
 	Message  map[string]string `yaml:"message"`
 }
 
-func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) (*Rule, error) {
+func compileRule(h envHandle, spec ruleSpec, c exprCompiler) (*Rule, error) {
 	if spec.ID == "" {
 		return nil, fmt.Errorf("id is required")
 	}
@@ -86,7 +86,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 	}
 	r.Params = params
 	if strings.TrimSpace(spec.When) != "" {
-		if r.when, err = compileBoolWithHelpers(env, spec.When, helpers); err != nil {
+		if r.when, err = c.boolean(env, spec.When); err != nil {
 			return nil, fmt.Errorf("when: %w", err)
 		}
 	}
@@ -95,7 +95,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 		return nil, fmt.Errorf("let: %w", err)
 	}
 	for _, p := range lets {
-		ast, prg, err := compileWithHelpers(env, p.expr, helpers)
+		ast, prg, err := c.program(env, p.expr)
 		if err != nil {
 			return nil, fmt.Errorf("let %s: %w", p.name, err)
 		}
@@ -104,7 +104,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 		}
 		r.lets = append(r.lets, namedProgram{p.name, prg})
 	}
-	if r.assert, err = compileBoolWithHelpers(env, spec.Assert, helpers); err != nil {
+	if r.assert, err = c.boolean(env, spec.Assert); err != nil {
 		return nil, fmt.Errorf("assert: %w", err)
 	}
 	args, err := orderedPairs(spec.Args)
@@ -112,7 +112,7 @@ func compileRule(h envHandle, spec ruleSpec, helpers map[string][]functionSpec) 
 		return nil, fmt.Errorf("args: %w", err)
 	}
 	for _, p := range args {
-		_, prg, err := compileWithHelpers(env, p.expr, helpers)
+		_, prg, err := c.program(env, p.expr)
 		if err != nil {
 			return nil, fmt.Errorf("args %s: %w", p.name, err)
 		}

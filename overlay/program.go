@@ -285,33 +285,3 @@ func cloneExpressionNode(source *exprpb.Expr) *exprpb.Expr {
 	}
 	return e
 }
-
-// Keep the original checked type for caller declarations, while the executable
-// program includes every private helper in the same tracked evaluation.
-func compileWithHelpers(env *cel.Env, expr string, helpers map[string][]functionSpec) (*cel.Ast, cel.Program, error) {
-	ast, _, err := compile(env, expr)
-	if err != nil {
-		return nil, nil, err
-	}
-	env, err = env.Extend(eagerResultFunction())
-	if err != nil {
-		return nil, nil, err
-	}
-	expanded, err := expandPrivateHelpers(env, ast, helpers, false, 32768)
-	if err != nil {
-		return nil, nil, err
-	}
-	program, err := env.Program(expanded, cel.CostTracking(expressionAllocationCost{}), cel.CostLimit(costLimit))
-	return ast, program, err
-}
-
-func compileBoolWithHelpers(env *cel.Env, expr string, helpers map[string][]functionSpec) (cel.Program, error) {
-	ast, program, err := compileWithHelpers(env, expr, helpers)
-	if err != nil {
-		return nil, err
-	}
-	if !cel.BoolType.IsAssignableType(ast.OutputType()) {
-		return nil, fmt.Errorf("must be bool, is %s", ast.OutputType())
-	}
-	return program, nil
-}

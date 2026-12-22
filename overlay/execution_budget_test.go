@@ -28,7 +28,7 @@ func TestPrivateComprehensionsShareCallerCostAndLexicalScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, program, err := compileWithHelpers(env, "scoped(values, 7, 10)", o.functionExprs)
+	_, program, err := o.compiler("published").program(env, "scoped(values, 7, 10)")
 	if err != nil {
 		t.Fatal(err)
 	}

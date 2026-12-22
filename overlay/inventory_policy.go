@@ -68,20 +68,16 @@ func loadInventoryPolicies(fsys fs.FS, dir string, o *Overlay) error {
 		if err := checkWording("inventory policy description", spec.Description, 240); err != nil {
 			return err
 		}
-		for _, expr := range []string{spec.When, spec.With} {
-			if err := bookExprChecker("published")(expr); err != nil {
-				return err
-			}
-		}
 		env, err := o.env.Extend(cel.Variable("book", mapT))
 		if err != nil {
 			return err
 		}
-		when, err := compileBoolWithHelpers(env, spec.When, o.functionExprs)
+		compiler := o.compiler("published")
+		when, err := compiler.boolean(env, spec.When)
 		if err != nil {
 			return err
 		}
-		_, input, err := compileWithHelpers(env, spec.With, o.functionExprs)
+		_, input, err := compiler.program(env, spec.With)
 		if err != nil {
 			return err
 		}
