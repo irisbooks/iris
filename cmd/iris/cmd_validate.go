@@ -169,6 +169,12 @@ func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValida
 			for _, issue := range accounting.ValidateJournal(j, listed) {
 				out = append(out, issue.AtScale(cfg.Scale).In(rel))
 			}
+			// Each entry may balance and still be past what the book's
+			// reports can add up; the first that is, is named once.
+			if !stats.tooLarge && stats.totals.Add(j) != nil {
+				stats.tooLarge = true
+				out = append(out, book.NewIssue("error", rel, bookmsg.BookAmountsTooLarge, nil))
+			}
 			if !strict && chart != nil {
 				// A prefixed unlisted account is hinted at once for the
 				// book (accountHints), not on every journal that uses it.

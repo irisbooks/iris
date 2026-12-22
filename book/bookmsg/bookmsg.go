@@ -57,6 +57,8 @@ const (
 	LineNoSide               Code = "line.no-side"
 	LineNegative             Code = "line.negative"
 	LineImbalance            Code = "line.imbalance"
+	AmountsTooLarge          Code = "lines.amounts-too-large"
+	BookAmountsTooLarge      Code = "book.amounts-too-large"
 	AccountMissing           Code = "account.missing"
 	AccountBadPath           Code = "account.bad-path"
 	AccountClosed            Code = "account.closed"
@@ -346,6 +348,8 @@ var templates = map[Code]template{
 	LineNoSide:           {en: "must have either debit or credit", ja: "借方または貸方のいずれかを指定してください"},
 	LineNegative:         {en: "must be non-negative (use reversing entries, not negatives)", ja: "マイナス値は使えません(逆仕訳を立ててください)"},
 	LineImbalance:        {en: "double-entry imbalance: debits={{.debits}}, credits={{.credits}} (diff={{.diff}})", ja: "貸借が不一致: 借方={{.debits}}、貸方={{.credits}}(差 {{.diff}})"},
+	AmountsTooLarge:      {en: "the amounts are too large for iris to add up exactly; check them", ja: "金額が大きすぎて、iris が正確に合計できません。金額を確認してください"},
+	BookAmountsTooLarge:  {en: "with this entry, the book's amounts add up to more than iris can calculate exactly, so its reports stop; check the amounts", ja: "この仕訳まで合計すると、帳簿の金額が iris の正確に計算できる範囲を超えるため、レポートを作成できません。金額を確認してください"},
 	AccountMissing:       {en: "missing", ja: "未指定"},
 	AccountBadPath:       {en: "invalid account path: {{.err}}", ja: "不正な勘定科目パス: {{.err}}"},
 	AccountNoSection: {

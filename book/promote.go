@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/money"
 )
 
 // PromoteError is a PromoteToPosted refusal carrying a catalog message
@@ -64,7 +65,6 @@ func PromoteToPosted(j *Journal) error {
 	if len(j.Lines) == 0 {
 		return &PromoteError{Field: "lines", Code: bookmsg.JournalLinesRequired}
 	}
-	var debits, credits int64
 	for i, line := range j.Lines {
 		hasDebit := line.Debit != 0
 		hasCredit := line.Credit != 0
@@ -80,14 +80,33 @@ func PromoteToPosted(j *Journal) error {
 		if line.Credit < 0 {
 			return &PromoteError{Field: fmt.Sprintf("lines[%d].credit", i), Code: bookmsg.LineNegative}
 		}
-		debits += line.Debit
-		credits += line.Credit
 	}
-	if debits != credits {
-		return &PromoteError{Field: "lines", Code: bookmsg.LineImbalance, Args: map[string]any{
-			"debits": debits, "credits": credits, "diff": debits - credits,
-		}}
+	if code, args := Imbalance(j.Lines); code != "" {
+		return &PromoteError{Field: "lines", Code: code, Args: args}
 	}
 	j.Status = StatusPosted
 	return nil
+}
+
+// Imbalance checks that lines balance: the same total on each side. It returns
+// the message that says they don't, or that their amounts are too large to add
+// up, and "" when they do.
+func Imbalance(lines []JournalLine) (bookmsg.Code, map[string]any) {
+	var debits, credits int64
+	for _, line := range lines {
+		var overDebit, overCredit error
+		debits, overDebit = money.Add(debits, line.Debit)
+		credits, overCredit = money.Add(credits, line.Credit)
+		if overDebit != nil || overCredit != nil {
+			return bookmsg.AmountsTooLarge, nil
+		}
+	}
+	if debits == credits {
+		return "", nil
+	}
+	diff, err := money.Sub(debits, credits)
+	if err != nil {
+		return bookmsg.AmountsTooLarge, nil
+	}
+	return bookmsg.LineImbalance, map[string]any{"debits": debits, "credits": credits, "diff": diff}
 }

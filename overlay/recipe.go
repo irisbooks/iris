@@ -16,6 +16,7 @@ import (
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/money"
 )
 
 // Recipes.
@@ -614,13 +615,14 @@ func (o *Overlay) runRecipe(id string, params map[string]any, rc RunContext, def
 	return res, nil
 }
 
-// rowsFromValue converts a CEL list of {period, amount} maps to rows.
+// rowsFromNative converts a CEL list of {period, amount} maps to rows.
 func rowsFromNative(raw any) ([]book.ScheduleRow, error) {
 	list, ok := raw.([]any)
 	if !ok {
 		return nil, fmt.Errorf("schedule result must be a row list")
 	}
 	rows := make([]book.ScheduleRow, 0, len(list))
+	var total int64 // what reads the rows adds them up
 	for i, e := range list {
 		m, ok := e.(map[string]any)
 		if !ok {
@@ -633,6 +635,9 @@ func rowsFromNative(raw any) ([]book.ScheduleRow, error) {
 		amt, ok := asset.ArgInt(m["amount"])
 		if !ok {
 			return nil, fmt.Errorf("row %d: amount %v is not an integer", i, m["amount"])
+		}
+		if total, err = money.Add(total, amt); err != nil {
+			return nil, fmt.Errorf("row %d: the rows' total: %w", i, err)
 		}
 		rows = append(rows, book.ScheduleRow{Period: p, Amount: amt})
 	}

@@ -1,9 +1,11 @@
 package asset
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 // Roll is an asset's book value carried across a period: Opening + Acquired
@@ -28,7 +30,8 @@ type Roll struct {
 	Accumulated int64
 }
 
-// Add is the roll of both.
+// Add is the roll of both. No figure of a roll is above its Cost, so rolls of
+// assets that pass CheckTotals add up without checking.
 func (r Roll) Add(o Roll) Roll {
 	return Roll{
 		Cost:         r.Cost + o.Cost,
@@ -39,6 +42,19 @@ func (r Roll) Add(o Roll) Roll {
 		Closing:      r.Closing + o.Closing,
 		Accumulated:  r.Accumulated + o.Accumulated,
 	}
+}
+
+// CheckTotals reports whether the assets' figures can be added up. What reads
+// a book's assets asks it once.
+func CheckTotals(assets []book.Asset) error {
+	var total int64
+	for _, a := range assets {
+		var err error
+		if total, err = money.Add(total, max(a.AcquisitionCost, 0)); err != nil {
+			return fmt.Errorf("%s: with this asset, the acquisition costs add up to more than iris can calculate exactly; check its cost: %w", a.FilePath, err)
+		}
+	}
+	return nil
 }
 
 // RollForward is a's roll over [start, end), which are the first days of

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
@@ -83,6 +84,9 @@ type validateStats struct {
 	// order met.
 	used     []string
 	usedSeen map[string]bool
+	// totals adds up the journals met; tooLarge says it already failed.
+	totals   accounting.Totals
+	tooLarge bool
 }
 
 func (s *validateStats) countChart(accounts []book.Account) {
@@ -146,7 +150,7 @@ var validateGuarantees = []struct {
 	// byFile counts failing records by file (one entry), not by finding (one line).
 	byFile bool
 }{
-	{"balanced", "entries", []bookmsg.Code{bookmsg.LineImbalance, bookmsg.UnbalancedJournal}, true},
+	{"balanced", "entries", []bookmsg.Code{bookmsg.LineImbalance, bookmsg.UnbalancedJournal, bookmsg.AmountsTooLarge, bookmsg.BookAmountsTooLarge}, true},
 	{"accounts", "lines", []bookmsg.Code{bookmsg.AccountNotInChart, bookmsg.UnknownAccountStrict, bookmsg.UnknownAccountLenient, bookmsg.UnknownAccountNoPrefix}, false},
 	{"documents", "citations", []bookmsg.Code{bookmsg.MissingRefForward}, false},
 	{"months", "entries", []bookmsg.Code{bookmsg.PathMonthMismatch, bookmsg.PathDateMismatch, bookmsg.DateOutOfRange}, true},

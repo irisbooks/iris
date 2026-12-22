@@ -4,6 +4,8 @@ import (
 	"math/big"
 	"sort"
 	"time"
+
+	"github.com/irisbooks/iris/money"
 )
 
 // MoverKind classifies why a position's value moved over the period, so the
@@ -96,15 +98,18 @@ func sumByKey(st Statement) map[moverKey]moverPos {
 		}
 		cur.value += vp.Value
 		q := vp.Quantity
+		var err error
 		switch {
 		case vp.UnitScale > cur.scale:
-			cur.quantity = rescale(cur.quantity, vp.UnitScale-cur.scale)
+			cur.quantity, err = rescale(cur.quantity, vp.UnitScale-cur.scale)
 			cur.scale = vp.UnitScale
 		case vp.UnitScale < cur.scale:
-			q = rescale(q, cur.scale-vp.UnitScale)
+			q, err = rescale(q, cur.scale-vp.UnitScale)
 		}
-		cur.quantity += q
-		if micro != cur.valueMicro {
+		var tooMany error
+		cur.quantity, tooMany = money.Add(cur.quantity, q)
+		// A quantity too large to hold can't split the change by price.
+		if micro != cur.valueMicro || err != nil || tooMany != nil {
 			mixed[k] = true
 		}
 		out[k] = cur
@@ -117,8 +122,26 @@ func sumByKey(st Statement) map[moverKey]moverPos {
 	return out
 }
 
-func rescale(q int64, digits int) int64 {
-	return new(big.Int).Mul(big.NewInt(q), pow10big(digits)).Int64()
+func rescale(q int64, digits int) (int64, error) {
+	return money.Ratio(new(big.Int).Mul(big.NewInt(q), money.Pow10(digits)), big.NewInt(1), money.Down)
+}
+
+func sameQuantity(a, b moverPos) bool {
+	return new(big.Int).Mul(big.NewInt(a.quantity), money.Pow10(b.scale)).Cmp(new(big.Int).Mul(big.NewInt(b.quantity), money.Pow10(a.scale))) == 0
+}
+
+// quantityEffect is the change in quantity from prev to curr, valued at the
+// old price.
+func quantityEffect(curr, prev moverPos, currencyScale int) (int64, error) {
+	now, err := valueMinor(curr.quantity, curr.scale, prev.valueMicro, currencyScale)
+	if err != nil {
+		return 0, err
+	}
+	before, err := valueMinor(prev.quantity, prev.scale, prev.valueMicro, currencyScale)
+	if err != nil {
+		return 0, err
+	}
+	return money.Sub(now, before)
 }
 
 // Movers explains the change in net worth from prev to curr by diffing the two
@@ -181,18 +204,19 @@ func Movers(curr, prev Statement) MoversResult {
 			m.QuantityEffect = delta
 			m.Kind = MoverFlow
 		default:
-			scale, qc, qp := pv.scale, cv.quantity, pv.quantity
-			switch {
-			case cv.scale > scale:
-				qp = rescale(qp, cv.scale-scale)
-				scale = cv.scale
-			case cv.scale < scale:
-				qc = rescale(qc, scale-cv.scale)
+			effect, err := quantityEffect(cv, pv, curr.CurrencyScale)
+			var rest int64
+			if err == nil {
+				rest, err = money.Sub(delta, effect)
 			}
-			m.QuantityEffect = valueMinor(qc, scale, pv.valueMicro, curr.CurrencyScale) -
-				valueMinor(qp, scale, pv.valueMicro, curr.CurrencyScale)
-			m.PriceEffect = delta - m.QuantityEffect
-			if qc == qp {
+			if err != nil {
+				// Too large to split: the whole change is flow.
+				m.QuantityEffect = delta
+				m.Kind = MoverFlow
+				break
+			}
+			m.QuantityEffect, m.PriceEffect = effect, rest
+			if sameQuantity(cv, pv) {
 				m.Kind = MoverPrice
 			} else {
 				m.Kind = MoverFlow

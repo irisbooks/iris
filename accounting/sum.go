@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 // SumBy is the generic group-by aggregation over posted journal lines —
@@ -42,6 +43,9 @@ type SumStatement struct {
 	TotalCredit int64    `json:"totalCredit" amount:"currency"`
 	TotalNet    int64    `json:"totalNet" amount:"currency"`
 	TotalLines  int      `json:"totalLines"`
+	// Diagnostics say that the figures leave lines out: the amounts were too
+	// large to add up.
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
 // SumBy aggregates posted journal lines dated in [from, to] into one row per
@@ -51,7 +55,10 @@ func SumBy(journals []book.Journal, keys []string, from, to time.Time, mode ...R
 	requireEnd("a sum", to)
 	a := NewSumAccumulator(keys, from, to, mode...)
 	for _, j := range journals {
-		_ = a.Add(context.Background(), j, SumLimits{})
+		if err := a.Add(context.Background(), j, SumLimits{}); err != nil {
+			a.st.Diagnostics = totalsDiagnostics(journals)
+			break
+		}
 	}
 	return a.Statement()
 }
@@ -110,6 +117,11 @@ func (a *SumAccumulator) Add(ctx context.Context, j book.Journal, limits SumLimi
 		if limits.Lines > 0 && a.st.TotalLines >= limits.Lines {
 			return &SumCapacityError{Resource: "lines", Limit: limits.Lines}
 		}
+		totalDebit, overDebit := money.Add(a.st.TotalDebit, line.Debit)
+		totalCredit, overCredit := money.Add(a.st.TotalCredit, line.Credit)
+		if overDebit != nil || overCredit != nil {
+			return &TotalsError{FilePath: j.FilePath}
+		}
 		vals := make([]string, len(a.st.GroupBy))
 		for i, k := range a.st.GroupBy {
 			vals[i] = sumKeyValue(j, line, k)
@@ -135,8 +147,7 @@ func (a *SumAccumulator) Add(ctx context.Context, j book.Journal, limits SumLimi
 		r.Debit += line.Debit
 		r.Credit += line.Credit
 		r.Lines++
-		a.st.TotalDebit += line.Debit
-		a.st.TotalCredit += line.Credit
+		a.st.TotalDebit, a.st.TotalCredit = totalDebit, totalCredit
 		a.st.TotalLines++
 	}
 	return nil

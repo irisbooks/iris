@@ -4,7 +4,6 @@ package ledger
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -17,6 +16,7 @@ import (
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/booktext"
+	"github.com/irisbooks/iris/money"
 	"github.com/irisbooks/iris/validate"
 )
 
@@ -96,6 +96,9 @@ func Build(in Inputs, selection Selection) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("views %q: %w", selected, err)
 		}
+	}
+	if err := accounting.CheckTotals(result.Journals); err != nil {
+		return Result{}, err
 	}
 	return result, nil
 }
@@ -308,10 +311,10 @@ func reconcileInventorySource(source, effective book.Journal, settings positions
 				amount = 0 // Disposal carrying amounts are calculation outputs.
 			}
 			var err error
-			if v.amount, err = addAmount(v.amount, amount); err != nil {
+			if v.amount, err = money.Add(v.amount, amount); err != nil {
 				return nil, err
 			}
-			if v.quantity, err = addAmount(v.quantity, l.Quantity); err != nil {
+			if v.quantity, err = money.Add(v.quantity, l.Quantity); err != nil {
 				return nil, err
 			}
 			out[k] = v
@@ -386,7 +389,7 @@ func calculateInventory(out *Result, settings positions.Settings, sources map[st
 				continue
 			}
 			var err error
-			if cost, err = addAmount(cost, d.Cost); err != nil {
+			if cost, err = money.Add(cost, d.Cost); err != nil {
 				return err
 			}
 			for _, a := range d.Allocations {
@@ -406,7 +409,7 @@ func calculateInventory(out *Result, settings positions.Settings, sources map[st
 		for _, l := range j.Lines {
 			if settings.Covers(positions.Key{Account: l.Account, Unit: l.Unit}) && l.Side == book.SideCredit {
 				var err error
-				if recordedCost, err = addAmount(recordedCost, l.Credit); err != nil {
+				if recordedCost, err = money.Add(recordedCost, l.Credit); err != nil {
 					return err
 				}
 				continue
@@ -423,13 +426,6 @@ func calculateInventory(out *Result, settings positions.Settings, sources map[st
 		out.Journals[i] = j
 	}
 	return nil
-}
-
-func addAmount(a, b int64) (int64, error) {
-	if b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b {
-		return 0, fmt.Errorf("inventory journal amount overflow")
-	}
-	return a + b, nil
 }
 
 func correctGain(lines []book.JournalLine, account string, correction int64) ([]book.JournalLine, error) {
@@ -449,19 +445,20 @@ func correctGain(lines []book.JournalLine, account string, correction int64) ([]
 	if count == 1 {
 		line = lines[index]
 		var err error
-		correction, err = addAmount(line.Credit-line.Debit, correction)
+		correction, err = money.Add(line.Credit-line.Debit, correction)
 		if err != nil {
 			return nil, err
 		}
-	}
-	if correction == math.MinInt64 {
-		return nil, fmt.Errorf("inventory journal amount overflow")
 	}
 	line.Debit, line.Credit = 0, 0
 	if correction > 0 {
 		line.Side, line.Credit = book.SideCredit, correction
 	} else {
-		line.Side, line.Debit = book.SideDebit, -correction
+		debit, err := money.Neg(correction)
+		if err != nil {
+			return nil, err
+		}
+		line.Side, line.Debit = book.SideDebit, debit
 	}
 	if count == 1 {
 		if correction == 0 {

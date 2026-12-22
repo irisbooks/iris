@@ -6,11 +6,11 @@ package positions
 
 import (
 	"fmt"
-	"math"
 	"sort"
 
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 // Key names a holding: one unit in one account.
@@ -64,14 +64,6 @@ func Preceding(journals []book.Journal, j book.Journal) []book.Journal {
 		}
 	}
 	return Ordered(out)
-}
-
-// Add adds two amounts or quantities, refusing an overflow.
-func Add(a, b int64) (int64, error) {
-	if b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b {
-		return 0, fmt.Errorf("inventory amount overflow")
-	}
-	return a + b, nil
 }
 
 // Acquires reports whether a line adds to its account.
@@ -140,10 +132,10 @@ func CarriedIn(cfg book.Config, journals []book.Journal, covers func(Key) bool) 
 			}
 			c := out[k]
 			var err error
-			if c.Quantity, err = Add(c.Quantity, SignedQuantity(l)); err != nil {
+			if c.Quantity, err = money.Add(c.Quantity, SignedQuantity(l)); err != nil {
 				return nil, err
 			}
-			if c.Amount, err = Add(c.Amount, l.Debit-l.Credit); err != nil {
+			if c.Amount, err = money.Add(c.Amount, l.Debit-l.Credit); err != nil {
 				return nil, err
 			}
 			out[k] = c

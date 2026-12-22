@@ -5,6 +5,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 // Opening is the state a position starts the year in, at acquisition cost in
@@ -67,10 +68,10 @@ func CheckOpenings(cfg book.Config, carried map[Key]Carried) error {
 			}
 			ids[l.ID] = true
 			var err error
-			if quantity, err = Add(quantity, l.Quantity); err != nil {
+			if quantity, err = money.Add(quantity, l.Quantity); err != nil {
 				return err
 			}
-			if cost, err = Add(cost, l.CostMinor); err != nil {
+			if cost, err = money.Add(cost, l.CostMinor); err != nil {
 				return err
 			}
 		}

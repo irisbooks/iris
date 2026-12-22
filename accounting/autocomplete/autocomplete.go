@@ -13,6 +13,7 @@ import (
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/money"
 )
 
 const Version = 1
@@ -102,13 +103,6 @@ func Call(name string, in Input, params map[string]any) (Result, error) {
 	return result, nil
 }
 
-func add(a, b int64) (int64, error) {
-	if b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b {
-		return 0, fmt.Errorf("journal amount overflow")
-	}
-	return a + b, nil
-}
-
 func imbalance(j book.Journal) (int64, error) {
 	var debit, credit int64
 	for _, l := range j.Lines {
@@ -116,11 +110,11 @@ func imbalance(j book.Journal) (int64, error) {
 			return 0, fmt.Errorf("journal amounts must be nonnegative and use one side")
 		}
 		var err error
-		debit, err = add(debit, l.Debit)
+		debit, err = money.Add(debit, l.Debit)
 		if err != nil {
 			return 0, err
 		}
-		credit, err = add(credit, l.Credit)
+		credit, err = money.Add(credit, l.Credit)
 		if err != nil {
 			return 0, err
 		}

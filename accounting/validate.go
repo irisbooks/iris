@@ -36,10 +36,7 @@ func ValidateJournal(j book.Journal, chart *Chart) []book.Issue {
 		push("lines", bookmsg.LinesTooFew, map[string]any{"got": len(j.Lines)})
 	}
 
-	var sumDebits, sumCredits int64
 	for i, line := range j.Lines {
-		sumDebits += line.Debit
-		sumCredits += line.Credit
 		if line.Account == "" {
 			continue
 		}
@@ -51,12 +48,8 @@ func ValidateJournal(j book.Journal, chart *Chart) []book.Issue {
 			push(field, bookmsg.AccountNotInChart, map[string]any{"path": fmt.Sprintf("%q", line.Account)})
 		}
 	}
-	if sumDebits != sumCredits {
-		push("lines", bookmsg.LineImbalance, map[string]any{
-			"debits":  sumDebits,
-			"credits": sumCredits,
-			"diff":    sumDebits - sumCredits,
-		})
+	if code, args := book.Imbalance(j.Lines); code != "" {
+		push("lines", code, args)
 	}
 
 	for i := range errs {

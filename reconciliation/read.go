@@ -1,5 +1,6 @@
-// Package reconciliation captures local assertion inputs. The accounting
-// check itself is pure and shared with other hosts through accounting.
+// Package reconciliation checks a book's recorded balance observations against
+// its ledger. CheckBalanceAssertions is pure and shared with other hosts;
+// ReadBook captures its inputs from a local book.
 package reconciliation
 
 import (

@@ -69,7 +69,7 @@ func (d Dataset) StatementAt(at time.Time) networth.Statement {
 			opened[openingKey{l.BookID, l.Account}] = true
 		}
 	}
-	out.Diagnostics = append(signDiagnostics(selected, opened), costDiagnostics(selected)...)
+	out.Diagnostics = append(out.Diagnostics, append(signDiagnostics(selected, opened), costDiagnostics(selected)...)...)
 	for _, u := range d.Unreadable {
 		reason := u.Reason
 		if reason == "" {

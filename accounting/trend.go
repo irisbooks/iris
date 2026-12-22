@@ -59,6 +59,9 @@ type TrendStatement struct {
 	// out the statements (TrendLayout); absent when the chart sets no
 	// section.
 	Lines *TrendLines `json:"lines,omitempty"`
+	// Diagnostics say that the figures are wrong: the amounts were too large
+	// to add up (DiagAmountOverflow), and then Balanced is false.
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
 // MonthlyNet is one account's signed debit−credit movement in a calendar
@@ -84,7 +87,11 @@ func MonthlyTrend(journals []book.Journal, chart []book.Account, from, to time.T
 			nets = append(nets, MonthlyNet{Account: l.Account, Month: month, Net: l.Debit - l.Credit})
 		}
 	}
-	return TrendFromNets(nets, chart, from, to)
+	st := TrendFromNets(nets, chart, from, to)
+	if overflow := totalsDiagnostics(journals); overflow != nil {
+		st.Balanced, st.Diagnostics = false, overflow
+	}
+	return st
 }
 
 // MaxTrendMonths caps a 推移表's columns. Every column costs a value per
@@ -157,7 +164,12 @@ func TrendFromNets(nets []MonthlyNet, chart []book.Account, from, to time.Time) 
 	}
 	byAccount := map[string]*acc{}
 	var paths []string
+	var size Totals
+	var tooLarge error
 	for _, net := range nets {
+		if tooLarge == nil {
+			tooLarge = size.count(net.Net)
+		}
 		o, ok := parseMonthOrdinal(net.Month)
 		if !ok || o > last {
 			continue
@@ -222,7 +234,7 @@ func TrendFromNets(nets []MonthlyNet, chart []book.Account, from, to time.Time) 
 		}
 		*rows[t] = append(*rows[t], row)
 	}
-	st.Balanced = true
+	st.Balanced, st.Diagnostics = tooLarge == nil, overflowDiagnostics(tooLarge)
 	for i := range st.Months {
 		if st.TotalAssets.Values[i] != st.TotalLiabilities.Values[i]+st.TotalEquity.Values[i]+st.CurrentEarnings.Values[i] {
 			st.Balanced = false
