@@ -66,7 +66,7 @@ type editionHooks struct {
 }
 
 // edition is the edition this binary is. The online edition replaces it whole
-// in init (edition_online.go). Here a folder is plain files: the facts the
+// in init. Here a folder is plain files: the facts the
 // online edition keeps from the cloud in .iris/sync/ (closed years, the post
 // approval setting, the seal state, a deleted cloud copy) come from the
 // server and only the online edition refreshes them, so the oss edition

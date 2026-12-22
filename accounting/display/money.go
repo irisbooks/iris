@@ -21,8 +21,7 @@ var currencySymbols = map[string]string{
 }
 
 // FormatAmount renders an integer minor-unit amount as a human-readable
-// string. The single source of truth used by every CLI display + CSV
-// export site; the frontend has its own mirror in components/utils.ts.
+// string, for every CLI display and CSV export.
 //
 //	FormatAmount(1234, "JPY", 0) → "¥1,234"
 //	FormatAmount(1234, "USD", 2) → "$12.34"

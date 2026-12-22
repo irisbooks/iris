@@ -16,8 +16,7 @@ import (
 // Recipes in region overlays and the MCP calculator tools both call the
 // primitives through here, by name with named arguments, so the Go
 // signatures above can change freely while the public contract stays
-// put. The contract's rules (bindings compatibility, see
-// architecture/2026-09-16-cel-region-overlays.md §2):
+// put. The contract's rules:
 //
 //   - every added argument has a default that reproduces prior output
 //     bit-for-bit, and defaults are frozen forever;

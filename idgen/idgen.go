@@ -98,9 +98,7 @@ func IsLocalBookID(s string) bool {
 // IsBookID reports whether s is the on-disk form of a server book id
 // (`bk_<26 lowercase Crockford>`). Disjoint from IsLocalBookID.
 //
-// Note: this does NOT accept legacy raw UUIDs. Callers that need to
-// recognize linked-but-pre-display-id-rollout books should compose with
-// their own UUID check (see cmd/desktop/sync.go:isLinkedBookID).
+// Note: this does NOT accept a raw UUID, which older books were linked by.
 func IsBookID(s string) bool {
 	return hasCrockfordShape(s, PrefixBook)
 }

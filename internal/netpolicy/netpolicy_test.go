@@ -320,7 +320,7 @@ func collect(nodes map[string]*node, pkg *packages.Package, name string, body as
 }
 
 // collectHooks gives each hook assigned in body what is assigned to it:
-// edition_online.go's init sets edition = editionHooks{…}.
+// the online edition's init sets edition = editionHooks{…}.
 func collectHooks(nodes map[string]*node, pkg *packages.Package, body ast.Node) {
 	ast.Inspect(body, func(x ast.Node) bool {
 		assign, ok := x.(*ast.AssignStmt)

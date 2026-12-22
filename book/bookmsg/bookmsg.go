@@ -35,7 +35,7 @@ const (
 	// frontmatter shape mismatch — surfaces "expected X, got Y" plus
 	// an example. Replaces the cryptic yaml-library "cannot unmarshal
 	// !!str into book.Attachment" for the cases the shape walker
-	// covers. See internal/book/frontmatter_shape.go.
+	// covers.
 	FrontmatterFieldShape Code = "frontmatter.field-shape"
 )
 
@@ -74,11 +74,9 @@ const (
 	PathTooShort             Code = "path.too-short"
 )
 
-// Stateful-invariant codes (emitted by internal/validate/invariants and the
-// write-boundary validators in internal/validate). Each one corresponds to a
-// distinct rejection / warning surface from
-// architecture/2026-05-01-server-validation-hardening.md and the conventions-
-// over-validators sweep. The HTTP `code` field on the rejection response is
+// Codes for the checks that compare a write with the rest of the book, and
+// for the write-boundary validators in validate. Each one is a distinct
+// rejection or warning. The HTTP `code` field on the rejection response is
 // the SCREAMING_SNAKE family (IMMUTABLE, MISSING_REF, ...); Code is finer-
 // grained because one HTTP code can have several distinct messages (IMMUTABLE
 // has one per frozen field, UNKNOWN_ACCOUNT has strict / lenient / no-prefix
@@ -173,8 +171,8 @@ const (
 	CurrencyScaleMismatch Code = "currency-scale-mismatch"
 
 	// Asset family — emitted by validate.validateAsset (structural,
-	// write-boundary) and validate/invariants.AssetReferentialIntegrity
-	// (stateful, post-write chart membership).
+	// write-boundary) and by the server's check that the accounts are in the
+	// chart.
 	AssetNameMissing                   Code = "asset.name-missing"
 	AssetAcquisitionDateMissing        Code = "asset.acquisition-date-missing"
 	AssetAcquisitionCostNonPositive    Code = "asset.acquisition-cost-non-positive"
@@ -203,7 +201,7 @@ const (
 	AssetScheduleLimit                 Code = "asset.schedule-limit"
 )
 
-// Write-boundary structural codes — emitted by the iris/validate package's
+// Write-boundary structural codes — emitted by the validate package's
 // per-path validators (validateBookConfig, validateChart, validateJournal,
 // validateNote, validateRaw, checkPathShape). These are the lighter pre-parse
 // / shape checks, distinct from the semantic accounting.* and invariants.*
@@ -242,7 +240,7 @@ const (
 	ConfigFiscalStartRange      Code = "config.fiscal-start-range"
 	ConfigScaleRange            Code = "config.scale-range"
 
-	// Region-overlay resolution (iris/overlay). The rules themselves carry
+	// Region-overlay resolution (overlay). The rules themselves carry
 	// their own message.{en,ja} inside the overlay files; these are the
 	// engine's messages *about* an overlay — a pin this binary cannot
 	// honour, or a rule that failed to evaluate and was skipped.
@@ -656,7 +654,7 @@ var templates = map[Code]template{
 		ja: "{{.field}} が実装上の上限 {{.limit}} 行・か月を超えています",
 	},
 
-	// Write-boundary structural codes (iris/validate). EN strings match the
+	// Write-boundary structural codes (validate). EN strings match the
 	// pre-localization literals verbatim so the wire contract is unchanged.
 	FieldRequired:           {en: "required", ja: "必須です"},
 	FrontmatterMissing:      {en: "missing YAML frontmatter (expected leading --- delimiter)", ja: "YAML フロントマターがありません(先頭に --- 区切りが必要です)"},

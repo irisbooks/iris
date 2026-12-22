@@ -63,5 +63,5 @@ func validateOverlayFile(path string, body []byte, contentType string) (*ParsedP
 	return &ParsedPayload{Kind: KindOverlay, Path: path, Size: len(body), ContentType: contentType, Body: body}, nil
 }
 
-// maxOverlayFileBytes mirrors the book-layer cap in iris/overlay.
+// maxOverlayFileBytes mirrors the book-layer cap in package overlay.
 const maxOverlayFileBytes = 64 * 1024

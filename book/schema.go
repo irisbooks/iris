@@ -96,8 +96,7 @@ type Config struct {
 	// `consumption_tax:` block — as opaque passthrough via yaml.v3's
 	// inline mechanism. The region-agnostic engine ignores them; the
 	// region overlay selected via Region reads its own concern block
-	// (the JP rules read `book.consumption_tax`, see iris/overlays/jp@<version>).
-	// See architecture/2026-06-20-region-discriminated-overlays.md.
+	// (the JP rules read `book.consumption_tax`).
 	Extra map[string]any `yaml:",inline" json:"extra,omitempty"`
 }
 
@@ -127,7 +126,7 @@ type InventoryOpeningLot struct {
 
 // ArchiveMarker is the `archive:` block injected into config/book.yaml
 // when an archive zip is built. Its presence + Locked=true is what
-// flips the CLI / desktop into archive-mode.
+// puts the CLI into archive mode.
 //
 // SourceBookID is the original (live) book id this archive was minted
 // from.
@@ -289,10 +288,7 @@ func (c Config) UnitTable() Units { return Units{Units: c.Units} }
 // universal — a property of the unit, not the jurisdiction.
 //
 // Per-unit jurisdiction policy (JP cost-basis method / income class on
-// disposal, etc.) is intentionally absent — it had no engine consumer
-// (YAGNI). When one lands it rides as a concern field decoded by the
-// region overlay selected via book.yaml `region`, per
-// architecture/2026-06-20-region-discriminated-overlays.md.
+// disposal, etc.) is intentionally absent: it belongs to region overlays.
 type UnitDef struct {
 	Symbol string `yaml:"symbol" json:"symbol"`                 // canonical id, e.g. "BTC"
 	Scale  int    `yaml:"scale" json:"scale"`                   // decimal places
@@ -385,7 +381,7 @@ type Journal struct {
 //
 // Users can transition in either direction (e.g. reopen a posted entry to fix
 // a typo). Whether an entry is "closed" (covered by a fiscal-year seal) is
-// derived from seals/, not stored in the frontmatter — see IRISBOOK-SPEC §8.4.
+// derived from seals/, not stored in the frontmatter.
 type JournalStatus string
 
 const (
@@ -426,7 +422,7 @@ func NormalizeStatus(s JournalStatus) JournalStatus {
 // attachment (Type != "") is the entry's causal source — the origin
 // document the entry was derived from. An untyped attachment is
 // supporting material (contracts, correspondence, anything alongside
-// the source). See IRISBOOK-SPEC §8.5.
+// the source).
 //
 // When a tool must pick a single "primary" source — e.g. for rule
 // matching or audit-export labeling — it uses the first typed
@@ -468,8 +464,7 @@ func (t AttachmentType) IsValid() bool {
 // year's book, or a user-authored opening entry at book inception.
 // Balances need nothing special — it is the book's first entry — but
 // cashflow skips it (a carried balance is not an inflow), and `iris
-// yearend` never moves one into a book that gets its own. See
-// architecture/2026-09-30-book-per-fiscal-year.md.
+// yearend` never moves one into a book that gets its own.
 const TagOpeningBalance = "opening-balance"
 
 // HasTag reports whether the journal carries the given tag.
@@ -534,8 +529,7 @@ type JournalLine struct {
 	// without naming them; the region overlay selected by book.yaml
 	// `region` decodes its own typed view from the same bytes. A
 	// jurisdiction concept must never become a typed field on this
-	// universal struct. See
-	// architecture/2026-06-20-region-discriminated-overlays.md.
+	// universal struct.
 	Extra map[string]any `yaml:",inline" json:"extra,omitempty"`
 }
 
@@ -552,8 +546,7 @@ type JournalLine struct {
 // 償却資産税 metadata) sits at the top level too, grouped by concern,
 // captured opaquely in Extra. The generic engine reads only the
 // universal fields; the region overlay selected via book.yaml `region`
-// decodes its own concern fields from Extra. See
-// architecture/2026-06-20-region-discriminated-overlays.md.
+// decodes its own concern fields from Extra.
 //
 // Account references (AssetAccount, DepreciationExpenseAccount,
 // AccumulatedDepreciationAccount) are chart paths — same shape as
@@ -632,7 +625,7 @@ type Asset struct {
 	// shoukyaku_shisanzei, …) as opaque passthrough — yaml.v3's inline
 	// mechanism decodes unknown top-level keys into map[string]any. The
 	// generic engine ignores them; the region overlay's rules
-	// (iris/overlays/<id>@<version>/, evaluated by iris/overlay) read their own
+	// (overlays/<id>@<version>/, evaluated by package overlay) read their own
 	// concern fields. yaml.v3 alphabetizes map keys on emit so round-trips
 	// are canonical, regardless of source order.
 	Extra map[string]any `yaml:",inline" json:"extra,omitempty"`

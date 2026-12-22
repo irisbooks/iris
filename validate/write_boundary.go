@@ -8,7 +8,7 @@
 // POST /journals API and the stateful invariant package.
 //
 // The validator dispatches by path prefix. Known prefixes are parsed
-// against the matching schema in internal/book. Unknown prefixes are
+// against the matching schema in package book. Unknown prefixes are
 // rejected 400 so the reserved book subtrees cannot be polluted by
 // typoed writes.
 package validate
@@ -237,8 +237,7 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 		// Unknown config/*.yaml — accept as opaque bytes (the user may be
 		// using config/ for their own automation). Emit a soft warning
 		// only when the path looks like a typo of one of the canonical
-		// names so silent typos don't slip through. See
-		// architecture/2026-05-06-conventions-over-validators.md.
+		// names so silent typos don't slip through.
 		pp := &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}
 		if canonical, ok := nearTypoCanonicalConfig(path); ok {
 			pp.Warnings = append(pp.Warnings, MsgWarning(
@@ -270,11 +269,8 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil
 
 	case strings.HasPrefix(path, "witnesses/"):
-		// Phase-0 witness chain was retired (commit 1c90679). Legacy
-		// witnesses/*.json files in pre-pivot clones are tolerated as
-		// opaque bytes — accepting them lets such books sync without
-		// rejection. No projection. See
-		// architecture/2026-05-06-conventions-over-validators.md.
+		// iris no longer writes witnesses/*.json. Older books still hold
+		// them, so they are accepted as opaque bytes and such a book syncs.
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil
 
 	case !strings.Contains(path, "/"):

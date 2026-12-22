@@ -79,10 +79,8 @@ func TestValidatePath_TopLevel(t *testing.T) {
 	}
 }
 
-// TestValidatePath_WitnessesOpaque confirms legacy Phase-0 witnesses/
-// files now sync as opaque bytes rather than being rejected (commit
-// 1c90679 retired the chain; this completes the cleanup so pre-pivot
-// clones can sync). See architecture/2026-05-06-conventions-over-validators.md.
+// TestValidatePath_WitnessesOpaque confirms the witnesses/ files an
+// older book holds sync as opaque bytes rather than being rejected.
 func TestValidatePath_WitnessesOpaque(t *testing.T) {
 	pp, err := ValidatePath("witnesses/2026-04-19.json", []byte("{}"), "application/json", 0)
 	if err != nil {

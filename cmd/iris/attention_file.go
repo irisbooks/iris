@@ -14,10 +14,9 @@ import (
 // and prints the current reasons; `iris validate` names them from this file
 // without contacting the server.
 
-// attentionRecord is the on-disk shape — kept in sync with
-// internal/syncclient/attention.go::AttentionRecord. Duplicating the
-// struct here lets cmd/iris read the file without pulling in the full
-// sync client (HTTP, auth) just to look at JSON.
+// attentionRecord is the on-disk shape, the same as the online
+// edition's sync client writes. A copy here lets this edition read the file
+// without the sync client.
 type attentionRecord struct {
 	Path       string           `json:"path"`
 	LocalFS    string           `json:"local_fs,omitempty"`

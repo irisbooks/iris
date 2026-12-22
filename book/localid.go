@@ -34,9 +34,7 @@ const FileLocalID = ".iris/local-id"
 // disjoint by prefix from server-minted `bk_*` ids, so a caller can
 // tell the two apart without consulting any other state.
 //
-// Callers: desktop opens and any other local tooling that needs a
-// stable per-book key (primarily index.Open for the SQLite filename
-// and cmd/desktop/sync.go for the sync queue dir).
+// Callers: local tooling that needs a stable per-book key.
 //
 // Self-heal cases (in priority order):
 //

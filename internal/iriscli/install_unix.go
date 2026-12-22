@@ -130,7 +130,7 @@ func removePathEntry(_ string) error {
 // must already exist OR be a canonical name that we can safely create
 // (zsh and bash both source these on login). We don't touch /etc/* —
 // system-wide PATH editing requires sudo and is out of scope for the
-// user-only Wave 10 Slice 1 install path.
+// user-only install.
 func candidateRCFiles() ([]string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
