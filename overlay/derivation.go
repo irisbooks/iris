@@ -247,7 +247,7 @@ func (o *Overlay) derive(d *Derivation, act map[string]any, file string, line in
 		}
 	}
 	return &Proposal{
-		Issue: book.Issue{Severity: "hint", FilePath: file, Code: book.MsgCode(d.ID), Args: args, Message: texts["en"], Texts: texts, Source: d.Owner},
+		Issue: book.Issue{Severity: "hint", FilePath: file, MsgCode: book.MsgCode(d.ID), Args: args, Message: texts["en"], Texts: texts, Source: d.Owner},
 		File:  file, Line: line, Field: d.Field, Value: value,
 	}, nil
 }

@@ -63,12 +63,12 @@ func ParseDocument(path string, content []byte) (*Document, error) {
 	if d.markdown {
 		fm, d.body, err = SplitFrontmatter(canonical)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, &ParseError{Path: path, Err: err}
 		}
 	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(fm, &node); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, &ParseError{Path: path, Err: err}
 	}
 	if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%s: root must be a mapping", path)
@@ -76,7 +76,7 @@ func ParseDocument(path string, content []byte) (*Document, error) {
 	d.root = node.Content[0]
 	work := 0
 	if err := checkDocumentNode(d.root, 0, &work); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, &ParseError{Path: path, Err: err}
 	}
 	if _, err := d.entries(); err != nil {
 		return nil, err

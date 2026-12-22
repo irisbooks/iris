@@ -307,7 +307,7 @@ func TestATrustedLayerThatCannotLoadSaysTheBookStops(t *testing.T) {
 		if trusted {
 			want, severity = book.MsgOverlayBookLayerStopped, "error"
 		}
-		if len(issues) != 1 || issues[0].Code != want || issues[0].Severity != severity || (active == nil) != trusted {
+		if len(issues) != 1 || issues[0].MsgCode != want || issues[0].Severity != severity || (active == nil) != trusted {
 			t.Fatalf("trusted %v: %v %v", trusted, active != nil, issues)
 		}
 	}

@@ -17,6 +17,7 @@ package book
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -241,6 +242,15 @@ const (
 	AccountExpense   AccountType = "expense"
 )
 
+// IsValid reports whether t is one of the five account types.
+func (t AccountType) IsValid() bool {
+	switch t {
+	case AccountAsset, AccountLiability, AccountEquity, AccountIncome, AccountExpense:
+		return true
+	}
+	return false
+}
+
 // Side indicates which side of a journal entry (debit or credit).
 type Side string
 
@@ -396,6 +406,9 @@ const (
 func ValidStatuses() []JournalStatus {
 	return []JournalStatus{StatusDraft, StatusPosted}
 }
+
+// IsValid reports whether s is a defined status.
+func (s JournalStatus) IsValid() bool { return slices.Contains(ValidStatuses(), s) }
 
 // NormalizeStatus maps legacy status spellings onto the current enum.
 // Parse paths call this so downstream code only ever sees canonical

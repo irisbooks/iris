@@ -238,10 +238,10 @@ lines:
 	}
 	// The chart sets sections and no listed parent has one, so the one hint
 	// is the section hint for an unlisted account.
-	if len(hints) != 1 || hints[0].Severity != "hint" || hints[0].Code != book.MsgAccountNoSectionUnlisted {
+	if len(hints) != 1 || hints[0].Severity != "hint" || hints[0].MsgCode != book.MsgAccountNoSectionUnlisted {
 		t.Errorf("chart findings for the unlisted account: %+v, want one section hint", hints)
 	}
-	if got := found[unprefixed]; got.Severity != "error" || got.Code != book.MsgUnknownAccountNoPrefix {
+	if got := found[unprefixed]; got.Severity != "error" || got.MsgCode != book.MsgUnknownAccountNoPrefix {
 		t.Errorf("unprefixed unlisted account: %+v, want the no-prefix error", got)
 	}
 	for _, hold := range run.checked(run.report.Issues).Holds {

@@ -22,7 +22,7 @@ func validateFiling(path string, body []byte) (*ParsedPayload, error) {
 	}
 	f, err := book.ParseFilingBytes(path, body)
 	if err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: stripPathPrefix(err.Error())}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
 	}
 	var issues []Issue
 	if strings.TrimSpace(f.Filing) == "" {
@@ -56,7 +56,7 @@ func validateOverlayFile(path string, body []byte, contentType string) (*ParsedP
 	}
 	var top map[string]any
 	if err := yaml.Unmarshal(body, &top); err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: err.Error(), Code: "OVERLAY_INVALID"}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: err.Error(), Class: "OVERLAY_INVALID"}}}
 	}
 	return &ParsedPayload{Kind: KindOverlay, Path: path, Size: len(body), ContentType: contentType, Body: body}, nil
 }

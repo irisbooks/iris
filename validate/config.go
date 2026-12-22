@@ -2,7 +2,6 @@ package validate
 
 import (
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/irisbooks/iris/book"
@@ -24,7 +23,7 @@ func validateBookConfig(path string, body []byte) (*ParsedPayload, error) {
 		if errors.As(err, &scale) && !scale.Unit {
 			return nil, &Error{Path: path, Issues: []Issue{MsgError("scale", "", book.MsgConfigScaleRange, map[string]any{"max": scale.Max})}}
 		}
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: stripPathPrefix(err.Error())}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
 	}
 
 	var issues []Issue
@@ -69,110 +68,10 @@ func validateChart(path string, body []byte) (*ParsedPayload, error) {
 
 	chart, err := book.ParseChartBytes(body)
 	if err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: stripPathPrefix(err.Error())}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
 	}
 
-	var issues []Issue
-	seenPaths := make(map[string]bool, len(chart.Accounts))
-	seenCodes := make(map[string]bool)
-	retained := ""
-	for i, acc := range chart.Accounts {
-		if strings.TrimSpace(acc.Path) == "" {
-			issues = append(issues, MsgError(fieldForAccount(i, "path"), "", book.MsgFieldRequired, nil))
-		} else if seenPaths[acc.Path] {
-			issues = append(issues, MsgError(fieldForAccount(i, "path"), "", book.MsgChartBoundaryDuplicatePath, nil))
-		} else {
-			seenPaths[acc.Path] = true
-		}
-		if acc.Code != "" {
-			if seenCodes[acc.Code] {
-				issues = append(issues, MsgError(fieldForAccount(i, "code"), "", book.MsgChartBoundaryDuplicateCode, nil))
-			} else {
-				seenCodes[acc.Code] = true
-			}
-		}
-		if !isValidAccountType(acc.Type) {
-			issues = append(issues, MsgError(fieldForAccount(i, "type"), "", book.MsgChartBoundaryTypeInvalid, nil))
-		}
-		// `iris yearend` folds net income into this one account, so it
-		// must be equity and unambiguous.
-		if acc.RetainedEarnings {
-			if acc.Type != book.AccountEquity {
-				issues = append(issues, MsgError(fieldForAccount(i, "retained_earnings"), "", book.MsgChartBoundaryRetainedType, nil))
-			}
-			if retained != "" {
-				issues = append(issues, MsgError(fieldForAccount(i, "retained_earnings"), "", book.MsgChartBoundaryRetainedTwice, map[string]any{"first": retained}))
-			} else {
-				retained = acc.Path
-			}
-		}
-		// Statement sections (D4): a known section for the account's type,
-		// cash only on an asset, a known cash flow category.
-		if acc.Section != "" {
-			if !acc.Section.Known() {
-				issues = append(issues, MsgError(fieldForAccount(i, "section"), "", book.MsgChartBoundarySectionUnknown, map[string]any{"got": strconv.Quote(string(acc.Section))}))
-			} else if isValidAccountType(acc.Type) && !book.SectionAllows(acc.Section, acc.Type) {
-				issues = append(issues, MsgError(fieldForAccount(i, "section"), "", book.MsgChartBoundarySectionType, map[string]any{"section": string(acc.Section), "type": string(acc.Type)}))
-			}
-		}
-		if acc.Cash && isValidAccountType(acc.Type) && acc.Type != book.AccountAsset {
-			issues = append(issues, MsgError(fieldForAccount(i, "cash"), "", book.MsgChartBoundaryCashType, map[string]any{"type": string(acc.Type)}))
-		}
-		if acc.CashFlow != "" && !acc.CashFlow.Known() {
-			issues = append(issues, MsgError(fieldForAccount(i, "cash_flow"), "", book.MsgChartBoundaryCashFlowUnknown, map[string]any{"got": strconv.Quote(string(acc.CashFlow))}))
-		}
-	}
-
-	// A contra account (評価勘定) names an account or a parent path it is
-	// deducted from: another one, of its own type, that is not itself a
-	// contra account, so the statements can place the deduction.
-	types := make(map[string]book.AccountType, len(chart.Accounts))
-	contras := map[string]bool{}
-	for _, acc := range chart.Accounts {
-		if _, seen := types[acc.Path]; !seen {
-			types[acc.Path] = acc.Type
-		}
-		if acc.Contra != "" {
-			contras[acc.Path] = true
-		}
-	}
-	for i, acc := range chart.Accounts {
-		target := strings.TrimSpace(acc.Contra)
-		if target == "" {
-			continue
-		}
-		field := fieldForAccount(i, "contra")
-		if target == acc.Path || strings.HasPrefix(target, acc.Path+":") {
-			issues = append(issues, MsgError(field, "", book.MsgChartBoundaryContraSelf, nil))
-			continue
-		}
-		var under []book.AccountType
-		if t, ok := types[target]; ok {
-			under = append(under, t)
-		} else {
-			for _, other := range chart.Accounts {
-				if strings.HasPrefix(other.Path, target+":") && other.Path != acc.Path {
-					under = append(under, other.Type)
-				}
-			}
-		}
-		if len(under) == 0 {
-			issues = append(issues, MsgError(field, "", book.MsgChartBoundaryContraUnknown, map[string]any{"target": target}))
-			continue
-		}
-		if contras[target] {
-			issues = append(issues, MsgError(field, "", book.MsgChartBoundaryContraChain, map[string]any{"target": target}))
-			continue
-		}
-		for _, t := range under {
-			if t != acc.Type {
-				issues = append(issues, MsgError(field, "", book.MsgChartBoundaryContraType, map[string]any{"target": target, "got": string(t), "want": string(acc.Type)}))
-				break
-			}
-		}
-	}
-
-	if len(issues) > 0 {
+	if issues := book.ChartIssues(chart); len(issues) > 0 {
 		return nil, &Error{Path: path, Issues: issues}
 	}
 
@@ -192,57 +91,8 @@ func validateRules(path string, body []byte) (*ParsedPayload, error) {
 
 	rules, err := book.ParseRulesBytes(body)
 	if err != nil {
-		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: stripPathPrefix(err.Error())}}}
+		return nil, &Error{Path: path, Issues: []Issue{{Field: "yaml", Message: book.PathlessMessage(err)}}}
 	}
 
 	return &ParsedPayload{Kind: KindRules, Path: path, Size: len(body), Rules: &rules}, nil
-}
-
-func isValidAccountType(t book.AccountType) bool {
-	switch t {
-	case book.AccountAsset, book.AccountLiability, book.AccountEquity,
-		book.AccountIncome, book.AccountExpense:
-		return true
-	}
-	return false
-}
-
-func fieldForAccount(i int, field string) string {
-	return "accounts[" + itoa(i) + "]." + field
-}
-
-// itoa is a tiny dependency-free stringifier (avoids importing strconv
-// into every file in the package).
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
-}
-
-// stripPathPrefix removes the parser's leading "path: " prefix so issue
-// messages read naturally. book.ParseConfigBytes wraps errors as
-// "book.yaml: ...", which is redundant with our Path field.
-func stripPathPrefix(s string) string {
-	for _, prefix := range []string{"book.yaml: ", "chart-of-accounts.yaml: ", "rules.yaml: "} {
-		if strings.HasPrefix(s, prefix) {
-			return s[len(prefix):]
-		}
-	}
-	return s
 }

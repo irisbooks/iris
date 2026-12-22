@@ -11,7 +11,6 @@ import (
 
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/book"
-	"github.com/irisbooks/iris/validate"
 )
 
 // Key names a holding: one unit in one account.
@@ -190,8 +189,8 @@ func Replay(cfg book.Config, s Settings, journals []book.Journal, covers func(Ke
 				if j.Date.Before(start) || !j.Date.Before(end) {
 					return nil, 0, fmt.Errorf("%s is outside its fiscal year", j.FilePath)
 				}
-				if issues := validate.StructuralJournalIssues(j); len(issues) > 0 {
-					return nil, 0, fmt.Errorf("%s: %s", j.FilePath, issues[0].Message)
+				if issues := book.JournalIssues(j); len(issues) > 0 {
+					return nil, 0, issues[0].In(j.FilePath)
 				}
 				seen[j.FilePath] = true
 			}

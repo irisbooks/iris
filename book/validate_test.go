@@ -104,7 +104,7 @@ func TestValidateBook_MixedJournalLayout(t *testing.T) {
 func TestValidateBook_FiscalYear(t *testing.T) {
 	issue := func(rep Report, code MsgCode) *Issue {
 		for i := range rep.Issues {
-			if rep.Issues[i].Code == code {
+			if rep.Issues[i].MsgCode == code {
 				return &rep.Issues[i]
 			}
 		}
@@ -228,7 +228,7 @@ func TestValidateBook_FileRemovedDuringPass(t *testing.T) {
 			t.Fatalf("ValidateBook while files are removed: %v", err)
 		}
 		for _, issue := range rep.Issues {
-			if issue.Code == MsgJournalParseError || issue.Code == MsgAssetParseError {
+			if issue.MsgCode == MsgJournalParseError || issue.MsgCode == MsgAssetParseError {
 				t.Fatalf("a removed file is reported unreadable: %+v", issue)
 			}
 		}

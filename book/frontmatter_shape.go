@@ -134,14 +134,9 @@ func (i FrontmatterShapeIssue) Localize(lang string) string {
 // surfaces render fully-Japanese rather than a JA template with EN
 // "expected/got" fragments.
 func (i FrontmatterShapeIssue) ToIssue(filePath string) Issue {
-	args := i.args()
-	return Issue{
-		Severity: "error",
-		FilePath: filePath,
-		Code:     MsgFrontmatterFieldShape,
-		Args:     args,
-		Message:  FormatMessage(MsgFrontmatterFieldShape, args, "en"),
-	}
+	issue := NewIssue(SeverityError, filePath, MsgFrontmatterFieldShape, i.args())
+	issue.Field = i.Field
+	return issue
 }
 
 // FrontmatterError is the error type returned by ParseJournal* when the

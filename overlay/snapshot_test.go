@@ -179,7 +179,7 @@ func TestDisabledPackageReplaysOnlyRecordedOutput(t *testing.T) {
 	}
 	a.Schedule[0].Amount++
 	issues := ReplayAssetFrom(src, book.Config{Overlays: []string{}}, a)
-	if len(issues) != 1 || issues[0].Code != book.MsgOverlayReplayMismatch {
+	if len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayMismatch {
 		t.Fatal("disabled package lost exact replay", issues)
 	}
 }

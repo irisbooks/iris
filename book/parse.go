@@ -55,7 +55,7 @@ func SplitFrontmatter(content []byte) (frontmatter []byte, body []byte, err erro
 }
 
 // MaxJournalBytes bounds the raw input ParseJournalBytes accepts before it
-// parses. The write-boundary line cap (validate.maxJournalLines) counts
+// parses. The write-boundary line cap (MaxJournalLines) counts
 // j.Lines *after* the YAML parse, so it does not shield the parser itself
 // from an adversarial document (deeply nested maps, anchor/alias fan-out)
 // dropped under journals/.
@@ -64,7 +64,7 @@ func SplitFrontmatter(content []byte) (frontmatter []byte, body []byte, err erro
 // only an account and an amount, and 216 KB at the most verbose shape the
 // format allows (long account paths, memos, a per-line JP tax block). So
 // the LINE cap binds first, by roughly 5x — reaching 1 MiB would take
-// ~4,900 lines, which validate.maxJournalLines refuses long before. This
+// ~4,900 lines, which MaxJournalLines refuses long before. This
 // limit is therefore not a bound on legitimate journals; it is purely the
 // guard against an adversarial document, and it stays an order of
 // magnitude below the ~6 MB sync transport limit. Enforced here so every
@@ -115,12 +115,12 @@ func parseJournalBytes(filePath string, content []byte, scale int, units Units, 
 	// buffer). Rejecting up front protects against resource-exhaustion via
 	// a pathological YAML document delivered with a .md extension.
 	if len(content) > MaxJournalBytes {
-		return Journal{}, fmt.Errorf("%s: %w (%d bytes, limit %d)", filePath, ErrJournalTooLarge, len(content), MaxJournalBytes)
+		return Journal{}, &ParseError{Path: filePath, Err: fmt.Errorf("%w (%d bytes, limit %d)", ErrJournalTooLarge, len(content), MaxJournalBytes)}
 	}
 	canonical := Canonicalize(content)
 	fm, body, err := SplitFrontmatter(canonical)
 	if err != nil {
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 
 	// Two-stage parse: walk into a generic yaml.Node first so we can
@@ -131,10 +131,10 @@ func parseJournalBytes(filePath string, content []byte, scale int, units Units, 
 	// safety net for shape rules the walker doesn't (yet) cover.
 	var node yaml.Node
 	if err := yaml.Unmarshal(fm, &node); err != nil {
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 	if err := rejectYAMLAliases(&node); err != nil {
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 	for _, key := range []string{"source", "source.ref"} {
 		if value := mappingValue(unwrapDoc(&node), key); value != nil {
@@ -152,10 +152,10 @@ func parseJournalBytes(filePath string, content []byte, scale int, units Units, 
 	}
 
 	if err := rejectAccountingViewNode(&node, "a journal"); err != nil {
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 	if err := rejectFractions(&node, reflect.TypeFor[rawJournal]()); err != nil {
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 
 	var raw rawJournal
@@ -164,11 +164,11 @@ func parseJournalBytes(filePath string, content []byte, scale int, units Units, 
 		// "yaml:" — gopkg.in/yaml.v3 already emits its errors starting
 		// with "yaml:", so wrapping with another "yaml:" reads
 		// "yaml: yaml: unmarshal errors: …" downstream.
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 
 	if err := preserveExtraNumbers(raw.Extra, unwrapDoc(&node)); err != nil {
-		return Journal{}, fmt.Errorf("%s: %w", filePath, err)
+		return Journal{}, &ParseError{Path: filePath, Err: err}
 	}
 	j := Journal{
 		SchemaVersion: raw.SchemaVersion,
@@ -229,36 +229,36 @@ func parseJournalLines(filePath string, rawLines []rawJournalLine, scale int, un
 
 		debit, err := parseAmountNode(rl.Debit, scale)
 		if err != nil {
-			return nil, fmt.Errorf("%s: lines[%d].debit: %w", filePath, i, err)
+			return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d].debit: %w", i, err)}
 		}
 		credit, err := parseAmountNode(rl.Credit, scale)
 		if err != nil {
-			return nil, fmt.Errorf("%s: lines[%d].credit: %w", filePath, i, err)
+			return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d].credit: %w", i, err)}
 		}
 		line.Debit = debit
 		line.Credit = credit
 
 		qtyText, hasQuantity, err := amountNodeText(rl.Quantity)
 		if err != nil {
-			return nil, fmt.Errorf("%s: lines[%d].quantity: %w", filePath, i, err)
+			return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d].quantity: %w", i, err)}
 		}
 		hasUnit := rl.Unit != ""
 		switch {
 		case hasQuantity && !hasUnit:
-			return nil, fmt.Errorf("%s: lines[%d]: quantity set without unit", filePath, i)
+			return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d]: quantity set without unit", i)}
 		case hasUnit && !hasQuantity:
-			return nil, fmt.Errorf("%s: lines[%d]: unit %q set without quantity", filePath, i, rl.Unit)
+			return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d]: unit %q set without quantity", i, rl.Unit)}
 		case hasUnit:
 			u, ok := units.Lookup(rl.Unit)
 			if !ok {
-				return nil, fmt.Errorf("%s: lines[%d]: unknown unit %q (not a built-in currency or declared in config/book.yaml#units)", filePath, i, rl.Unit)
+				return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d]: unknown unit %q (not a built-in currency or declared in config/book.yaml#units)", i, rl.Unit)}
 			}
 			amt, err := ParseDecimalAmount(qtyText, u.Scale)
 			if err != nil {
-				return nil, fmt.Errorf("%s: lines[%d].quantity: %w", filePath, i, err)
+				return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d].quantity: %w", i, err)}
 			}
 			if amt <= 0 {
-				return nil, fmt.Errorf("%s: lines[%d].quantity: must be positive (direction comes from debit/credit, not from quantity sign); got %q", filePath, i, qtyText)
+				return nil, &ParseError{Path: filePath, Err: fmt.Errorf("lines[%d].quantity: must be positive (direction comes from debit/credit, not from quantity sign); got %q", i, qtyText)}
 			}
 			line.Quantity = amt
 		}
@@ -361,8 +361,7 @@ const MaxConfigBytes = 256 << 10 // 256 KiB
 // checkConfigSize bounds parser input before any parse work happens.
 func checkConfigSize(name string, content []byte) error {
 	if len(content) > MaxConfigBytes {
-		return fmt.Errorf("%s: %w (%d bytes, limit %d)",
-			name, ErrConfigTooLarge, len(content), MaxConfigBytes)
+		return &ParseError{Path: name, Err: fmt.Errorf("%w (%d bytes, limit %d)", ErrConfigTooLarge, len(content), MaxConfigBytes)}
 	}
 	return nil
 }
@@ -415,20 +414,20 @@ func ParseConfigBytes(content []byte) (Config, error) {
 	}
 	var source yaml.Node
 	if err := yaml.Unmarshal(content, &source); err != nil {
-		return Config{}, fmt.Errorf("book.yaml: %w", err)
+		return Config{}, &ParseError{Path: "book.yaml", Err: err}
 	}
 	if err := rejectAccountingViewNode(&source, "configuration"); err != nil {
-		return Config{}, fmt.Errorf("book.yaml: %w", err)
+		return Config{}, &ParseError{Path: "book.yaml", Err: err}
 	}
 	if err := rejectYAMLReferences(&source); err != nil {
-		return Config{}, fmt.Errorf("book.yaml: %w", err)
+		return Config{}, &ParseError{Path: "book.yaml", Err: err}
 	}
 	var c Config
 	if err := yaml.Unmarshal(content, &c); err != nil {
-		return Config{}, fmt.Errorf("book.yaml: %w", err)
+		return Config{}, &ParseError{Path: "book.yaml", Err: err}
 	}
 	if c.Overlay != "" && c.Overlays != nil {
-		return Config{}, fmt.Errorf("book.yaml: use overlay or overlays, not both")
+		return Config{}, &ParseError{Path: "book.yaml", Err: errors.New("use overlay or overlays, not both")}
 	}
 	return c, nil
 }
@@ -450,11 +449,11 @@ func ParseChartBytes(content []byte) (ChartOfAccounts, error) {
 	if views, err := HasAccountingViews(FileChart, content); err != nil {
 		return ChartOfAccounts{}, err
 	} else if views {
-		return ChartOfAccounts{}, fmt.Errorf("chart-of-accounts.yaml: resolve accounting views before decoding a chart")
+		return ChartOfAccounts{}, &ParseError{Path: "chart-of-accounts.yaml", Err: errors.New("resolve accounting views before decoding a chart")}
 	}
 	var c ChartOfAccounts
 	if err := decodeWhole(content, &c); err != nil {
-		return ChartOfAccounts{}, fmt.Errorf("chart-of-accounts.yaml: %w", err)
+		return ChartOfAccounts{}, &ParseError{Path: "chart-of-accounts.yaml", Err: err}
 	}
 	return c, nil
 }
@@ -476,16 +475,16 @@ func ParseRulesBytes(content []byte) (Rules, error) {
 	if views, err := HasAccountingViews(FileRules, content); err != nil {
 		return Rules{}, err
 	} else if views {
-		return Rules{}, fmt.Errorf("rules.yaml: resolve accounting views before decoding rules")
+		return Rules{}, &ParseError{Path: "rules.yaml", Err: errors.New("resolve accounting views before decoding rules")}
 	}
 	var r Rules
 	if err := decodeWhole(content, &r); err != nil {
-		return Rules{}, fmt.Errorf("rules.yaml: %w", err)
+		return Rules{}, &ParseError{Path: "rules.yaml", Err: err}
 	}
 	for i, rule := range r.Categorization {
 		for _, amount := range [...]struct{ field, text string }{{"amount_min", rule.When.AmountMin}, {"amount_max", rule.When.AmountMax}} {
 			if err := checkDecimalText(amount.text); amount.text != "" && err != nil {
-				return Rules{}, fmt.Errorf("rules.yaml: categorization[%d].when.%s: %w", i, amount.field, err)
+				return Rules{}, &ParseError{Path: "rules.yaml", Err: fmt.Errorf("categorization[%d].when.%s: %w", i, amount.field, err)}
 			}
 		}
 	}

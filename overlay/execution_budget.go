@@ -182,7 +182,7 @@ func (b *executionBudget) addIssue(out *[]book.Issue, issue book.Issue) {
 	if b.err != nil {
 		return
 	}
-	if len(issue.FilePath) > 4096 || len(issue.Code) > 4096 || len(issue.Message) > 16384 || len(issue.Texts) > 32 || len(issue.References) > 256 {
+	if len(issue.FilePath) > 4096 || len(issue.MsgCode) > 4096 || len(issue.Message) > 16384 || len(issue.Texts) > 32 || len(issue.References) > 256 {
 		b.fail("issue field allocation")
 		return
 	}
@@ -192,7 +192,14 @@ func (b *executionBudget) addIssue(out *[]book.Issue, issue book.Issue) {
 			return
 		}
 	}
-	raw, err := jsonx.Marshal(issue)
+	// The whole issue counts, not only the fields the cloud's answers carry.
+	raw, err := jsonx.Marshal(struct {
+		Severity, FilePath, Code, Message string
+		Args                              map[string]any
+		Texts                             map[string]string
+		References                        []string
+		Source                            string
+	}{issue.Severity, issue.FilePath, string(issue.MsgCode), issue.Message, issue.Args, issue.Texts, issue.References, issue.Source})
 	if err != nil {
 		b.fail("non-data issue output")
 		return

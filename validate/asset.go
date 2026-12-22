@@ -1,7 +1,6 @@
 package validate
 
 import (
-	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -39,7 +38,7 @@ func validateAsset(path string, body []byte, scale int) (*ParsedPayload, error) 
 
 	a, perr := book.ParseAssetBytes(path, body, scale)
 	if perr != nil {
-		return nil, &Error{Path: path, Issues: classifyAssetParseError(perr)}
+		return nil, &Error{Path: path, Issues: recordParseIssues(perr)}
 	}
 
 	if issues := StructuralAssetIssues(a, scale); len(issues) > 0 {
@@ -301,24 +300,4 @@ func assetMethodList() string {
 		out[i] = string(m)
 	}
 	return strings.Join(out, ", ")
-}
-
-// classifyAssetParseError maps the parser's error into field-level
-// Issues, matching the journal-side helper.
-func classifyAssetParseError(err error) []Issue {
-	switch {
-	case errors.Is(err, book.ErrMissingFrontmatter):
-		return []Issue{MsgError("frontmatter", "", book.MsgFrontmatterMissing, nil)}
-	case errors.Is(err, book.ErrUnterminatedFrontmatter):
-		return []Issue{MsgError("frontmatter", "", book.MsgFrontmatterUnterminated, nil)}
-	case errors.Is(err, book.ErrEmptyFrontmatter):
-		return []Issue{MsgError("frontmatter", "", book.MsgFrontmatterEmpty, nil)}
-	default:
-		// Left un-coded: external yaml.v3 text, nothing to localize.
-		msg := err.Error()
-		if i := strings.Index(msg, ": "); i > 0 && strings.HasSuffix(msg[:i], ".md") {
-			msg = strings.TrimSpace(msg[i+1:])
-		}
-		return []Issue{{Field: "frontmatter", Message: msg}}
-	}
 }

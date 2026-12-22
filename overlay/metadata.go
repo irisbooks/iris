@@ -282,7 +282,7 @@ func (f Field) validate(act map[string]any, file string) *book.Issue {
 func (f Field) validateWithBudget(act map[string]any, file string, budget *executionBudget) *book.Issue {
 	fail := func(err error) *book.Issue {
 		issue := book.NewIssue("error", file, book.MsgOverlayFieldInvalid, map[string]any{"field": f.Path, "err": err.Error(), "overlay": f.Owner})
-		issue.Texts = map[string]string{"en": issue.Message, "ja": book.FormatMessage(issue.Code, issue.Args, "ja")}
+		issue.Texts = map[string]string{"en": issue.Message, "ja": book.FormatMessage(issue.MsgCode, issue.Args, "ja")}
 		return &issue
 	}
 	if err := budget.charge(uint64(len(f.Path)+len(f.Enum)) + 1); err != nil {

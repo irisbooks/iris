@@ -38,11 +38,8 @@ import (
 // the same as a create — both were assumed otherwise before the
 // measurement.
 //
-// maxJournalLines is the PUBLISHED limit — the number users and their
-// LLMs see, in the manual and in the rejection message. 999 is a product
-// decision, not a derived one: a four-digit journal is a generator bug,
-// not bookkeeping, and a three-digit cap is a number people can hold in
-// their head and design around.
+// book.MaxJournalLines is the PUBLISHED limit — the number users and their
+// LLMs see, in the manual and in the rejection message.
 //
 // It sits far below txCeilingLines on purpose. The technical ceiling is
 // the point of FAILURE; the published cap is the point of REFUSAL, and
@@ -52,11 +49,10 @@ import (
 // ordering.
 //
 // RE-RUN THE PROBE when the per-write row set changes, and move
-// txCeilingLines to whatever it reports. maxJournalLines only needs
+// txCeilingLines to whatever it reports. book.MaxJournalLines only needs
 // revisiting if the ceiling ever drops near it.
 const (
-	txCeilingLines  = 2997
-	maxJournalLines = 999
+	txCeilingLines = 2997
 )
 
 // PayloadKind identifies which branch of ParsedPayload is populated.
@@ -117,88 +113,31 @@ type ParsedPayload struct {
 	Warnings []Issue
 }
 
-// Severity is the severity level of an Issue. Empty/SeverityError fails
-// validation; SeverityWarning surfaces alongside a successful parse via
-// ParsedPayload.Warnings.
-type Severity string
+// Issue is the finding every check speaks (book.Issue). Here Field, Message,
+// Severity, Class and Rule are the wire contract: the handler renders them as
+// { "field", "message", "severity", "code", "rule" }, with severity left out
+// for an error.
+type Issue = book.Issue
 
 const (
-	SeverityError   Severity = "error"
-	SeverityWarning Severity = "warning"
+	SeverityError   = book.SeverityError
+	SeverityWarning = book.SeverityWarning
 )
 
-// Issue is a single field-level validation finding in the plan's error
-// contract shape: { "field": "...", "message": "...", "severity": "..." }.
-// Severity defaults to error when empty (omitted from JSON). Code is a
-// stable machine-readable identifier (e.g. EMPTY_RAW, JOURNAL_EXTENSION,
-// PATH_DATE_MISMATCH) used by the desktop attention queue and `iris
-// organize` to match findings by class without parsing Message — see
-// architecture/2026-05-06-conventions-over-validators.md.
-//
-// MsgCode + Args carry the localizable form (book.MsgCode template key +
-// substitution map). Message is pre-rendered EN at construction so the
-// existing wire contract is unchanged; Localize(lang) re-renders for
-// surfaces that know the user's language. Both fields are JSON-omitted
-// today — until the wire grows a locale-resolution policy, the
-// pre-rendered EN Message is what callers see.
-type Issue struct {
-	Field    string         `json:"field"`
-	Message  string         `json:"message"`
-	Severity Severity       `json:"severity,omitempty"`
-	Code     string         `json:"code,omitempty"`
-	MsgCode  book.MsgCode   `json:"-"`
-	Args     map[string]any `json:"-"`
-	// Texts is the message pre-rendered per language for issues whose
-	// template is not in the catalog (region-overlay rules carry their
-	// own message.{en,ja}); Localize prefers it over MsgCode.
-	Texts map[string]string `json:"-"`
-	// Rule is the region-overlay rule id behind an OVERLAY_RULE issue
-	// (e.g. asset.shoutoku-cost-max), so a client can name the rule;
-	// `iris status --packages` shows it.
-	Rule string `json:"rule,omitempty"`
+// MsgError builds an error from a catalog message. class is the
+// SCREAMING_SNAKE kind of refusal (e.g. UNKNOWN_ACCOUNT, IMMUTABLE), empty for
+// the rules on a file's content, where the handler renders PARSE_ERROR.
+func MsgError(field, class string, code book.MsgCode, args map[string]any) Issue {
+	issue := book.FieldIssue(field, code, args)
+	issue.Class = class
+	return issue
 }
 
-// Localize renders the issue in the given language: the pre-rendered
-// Texts when present (falling back to their EN), else the catalog
-// template for MsgCode, else the pre-rendered Message (legacy emit sites
-// or messages that aren't in the catalog yet).
-func (i Issue) Localize(lang string) string {
-	if t := i.Texts[lang]; t != "" {
-		return t
-	}
-	if t := i.Texts["en"]; t != "" {
-		return t
-	}
-	if i.MsgCode == "" {
-		return i.Message
-	}
-	return book.FormatMessage(i.MsgCode, i.Args, lang)
-}
-
-// MsgError builds an error-severity Issue with a MsgCode template + args,
-// pre-rendering the EN Message so legacy wire callers keep working. httpCode
-// is the SCREAMING_SNAKE class (e.g. UNKNOWN_ACCOUNT, IMMUTABLE) — empty for
-// structural validators where the handler renders PARSE_ERROR.
-func MsgError(field, httpCode string, code book.MsgCode, args map[string]any) Issue {
-	return Issue{
-		Field:   field,
-		Message: book.FormatMessage(code, args, "en"),
-		Code:    httpCode,
-		MsgCode: code,
-		Args:    args,
-	}
-}
-
-// MsgWarning is the Severity=warning variant of MsgError. Same arg shape.
-func MsgWarning(field, httpCode string, code book.MsgCode, args map[string]any) Issue {
-	return Issue{
-		Field:    field,
-		Message:  book.FormatMessage(code, args, "en"),
-		Severity: SeverityWarning,
-		Code:     httpCode,
-		MsgCode:  code,
-		Args:     args,
-	}
+// MsgWarning is the Severity=warning variant of MsgError.
+func MsgWarning(field, class string, code book.MsgCode, args map[string]any) Issue {
+	issue := MsgError(field, class, code, args)
+	issue.Severity = SeverityWarning
+	return issue
 }
 
 // Error is returned by ValidatePath when the body does not satisfy the
@@ -272,17 +211,17 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 		return validateRules(path, body)
 	case path == book.FileBalanceAssertions:
 		if _, err := book.ParseBalanceAssertionsBytes(body); err != nil {
-			return nil, &Error{Path: path, Issues: []Issue{{Field: "assertions", Code: "BALANCE_ASSERTION_INVALID", Message: err.Error()}}}
+			return nil, &Error{Path: path, Issues: []Issue{{Field: "assertions", Class: "BALANCE_ASSERTION_INVALID", Message: err.Error()}}}
 		}
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil
 	case path == book.FilePriorYear:
 		if _, err := book.ParsePriorYearBytes(body, scale); err != nil {
-			return nil, &Error{Path: path, Issues: []Issue{{Field: "prior_year", Code: "PRIOR_YEAR_INVALID", Message: err.Error()}}}
+			return nil, &Error{Path: path, Issues: []Issue{{Field: "prior_year", Class: "PRIOR_YEAR_INVALID", Message: err.Error()}}}
 		}
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil
 	case strings.HasPrefix(path, book.DirOverlayPackages+"/"):
 		if len(body) > book.MaxPackageStoreFileBytes {
-			return nil, &Error{Path: path, Issues: []Issue{{Field: "body", Code: "OVERLAY_SNAPSHOT_LIMIT", Message: "snapshot file exceeds 4 MiB"}}}
+			return nil, &Error{Path: path, Issues: []Issue{{Field: "body", Class: "OVERLAY_SNAPSHOT_LIMIT", Message: "snapshot file exceeds 4 MiB"}}}
 		}
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil
 

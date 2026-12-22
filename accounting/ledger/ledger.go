@@ -186,8 +186,8 @@ func buildView(in Inputs, set book.ViewSet, names []string, selection Selection,
 		if j.Status != book.StatusPosted && j.Status != book.StatusDraft {
 			return Result{}, fmt.Errorf("%s: invalid journal status", doc.Path)
 		}
-		if issues := validate.StructuralJournalIssues(j); len(issues) > 0 {
-			return Result{}, fmt.Errorf("%s: %s", doc.Path, issues[0].Message)
+		if issues := book.JournalIssues(j); len(issues) > 0 {
+			return Result{}, issues[0].In(doc.Path)
 		}
 		if selection.Mode == accounting.Comparison && (base.Status != book.StatusPosted || !reflect.DeepEqual(base.Lines, j.Lines) || !base.Date.Equal(j.Date.Time)) {
 			j.Status = book.StatusDraft

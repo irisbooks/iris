@@ -250,7 +250,7 @@ func (o *Overlay) issue(r *Rule, file string, args map[string]any) (book.Issue, 
 	return book.Issue{
 		Severity: r.Severity,
 		FilePath: file,
-		Code:     book.MsgCode(r.ID),
+		MsgCode:  book.MsgCode(r.ID),
 		Args:     args,
 		Message:  texts["en"],
 		Texts:    texts,

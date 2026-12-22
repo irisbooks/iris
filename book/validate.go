@@ -24,48 +24,10 @@ type Report struct {
 	Issues         []Issue
 }
 
-// Issue is a single validation finding.
-//
-// Code + Args carry the localizable form; Message is the rendered English
-// so existing callers keep working without a locale. Use Localize(lang) to
-// render in another language.
-type Issue struct {
-	Severity string // "error" | "warning" | "hint"
-	FilePath string
-	Code     MsgCode        // optional — empty for legacy call sites
-	Args     map[string]any // optional — substitution values for Code's template
-	Message  string         // rendered English (back-compat; always populated)
-	// Texts is the message pre-rendered per language for issues whose
-	// template lives outside the catalog — region-overlay rules carry
-	// their own message.{en,ja}. Localize prefers it over Code.
-	Texts map[string]string
-	// References are task/field/example/guide selectors, never instructions.
-	References []string
-	// Source is the package that raised the issue, by its ID, or "book" for
-	// the book's own package layer. Empty for iris's own checks.
-	Source string
-}
-
-// Localize returns the message rendered in the given language: the
-// pre-rendered Texts when present (falling back to their EN), else the
-// catalog template for Code, else Message.
-func (i Issue) Localize(lang string) string {
-	if t := i.Texts[lang]; t != "" {
-		return t
-	}
-	if t := i.Texts["en"]; t != "" {
-		return t
-	}
-	if i.Code == "" {
-		return i.Message
-	}
-	return FormatMessage(i.Code, i.Args, lang)
-}
-
 // Err returns true if the report contains any error-severity issues.
 func (r Report) Err() bool {
 	for _, i := range r.Issues {
-		if i.Severity == "error" {
+		if i.IsError() {
 			return true
 		}
 	}
@@ -115,20 +77,6 @@ type validator struct {
 	filingValidator     func(f Filing, rel string) []Issue
 }
 
-// NewIssue constructs an Issue with both the structured Code form and a
-// rendered English Message (for callers that haven't switched to
-// Localize). Central helper keeps both fields in sync so every emit site
-// carries a MsgCode.
-func NewIssue(severity, filePath string, code MsgCode, args map[string]any) Issue {
-	return Issue{
-		Severity: severity,
-		FilePath: filePath,
-		Code:     code,
-		Args:     args,
-		Message:  FormatMessage(code, args, "en"),
-	}
-}
-
 // bookRel is path relative to root, slash-separated on every system: an
 // issue names its file the way the book's own references do. It is "" when
 // path isn't under root.
@@ -138,17 +86,6 @@ func bookRel(root, path string) string {
 		return ""
 	}
 	return filepath.ToSlash(rel)
-}
-
-// stripPathPrefix removes the "<path>: " that a parse error starts with. The
-// Issue it goes into already carries the book-relative path.
-func stripPathPrefix(err string, paths ...string) string {
-	for _, path := range paths {
-		if rest, ok := strings.CutPrefix(err, path+": "); ok {
-			return rest
-		}
-	}
-	return err
 }
 
 // ValidateBook walks a book and reports all issues found.
@@ -258,7 +195,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 			// YAML, frontmatter split failure, etc.). ParseJournalBytes
 			// wraps with the absolute path — strip it because the
 			// Issue's FilePath already carries the book-relative path.
-			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgJournalParseError, map[string]any{"err": stripPathPrefix(err.Error(), path, rel)}))
+			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgJournalParseError, map[string]any{"err": PathlessMessage(err)}))
 			continue
 		}
 		// A book covers one fiscal year. An entry dated before it
@@ -316,7 +253,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 		}
 		if err != nil {
 			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgAssetParseError,
-				map[string]any{"err": stripPathPrefix(err.Error(), path, rel)}))
+				map[string]any{"err": PathlessMessage(err)}))
 			continue
 		}
 		if v.assetValidator != nil {
@@ -358,7 +295,7 @@ func ValidateBook(root string, opts ...ValidatorOption) (Report, error) {
 		}
 		if perr != nil {
 			rep.Issues = append(rep.Issues, NewIssue("error", rel, MsgFilingParseError,
-				map[string]any{"err": stripPathPrefix(perr.Error(), path, rel)}))
+				map[string]any{"err": PathlessMessage(perr)}))
 			continue
 		}
 		if v.filingValidator != nil {

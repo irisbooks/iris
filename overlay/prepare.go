@@ -12,7 +12,6 @@ import (
 	"github.com/irisbooks/iris/accounting/autocomplete"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
-	"github.com/irisbooks/iris/validate"
 )
 
 const PreparationLineLimit = 64
@@ -364,14 +363,14 @@ func (o *Overlay) prepareJournal(in autocomplete.Input, checks *Validation) (Jou
 	if err != nil {
 		return out, err
 	}
-	if issues := validate.StructuralJournalIssues(candidate); len(issues) > 0 {
-		return out, fmt.Errorf("prepared journal: %s", issues[0].Message)
+	if issues := book.JournalIssues(candidate); len(issues) > 0 {
+		return out, fmt.Errorf("prepared journal: %w", issues[0])
 	}
 	if !in.Config.StrictAccountsEnabled() {
 		chart = nil
 	}
 	if issues := accounting.ValidateJournal(candidate, chart); len(issues) > 0 {
-		return out, fmt.Errorf("prepared journal: %s", issues[0].Error())
+		return out, fmt.Errorf("prepared journal: %w", issues[0])
 	}
 	for _, issue := range checks.ValidateJournal(candidate, in.Journal.FilePath) {
 		if issue.Severity == "error" {

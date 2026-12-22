@@ -205,7 +205,7 @@ func TestValidateConfig_NearTypo_EmitsWarning(t *testing.T) {
 	if pp.Kind != KindOpaque {
 		t.Fatalf("kind = %q, want opaque", pp.Kind)
 	}
-	if len(pp.Warnings) != 1 || pp.Warnings[0].Code != "UNKNOWN_CONFIG_TYPO" {
+	if len(pp.Warnings) != 1 || pp.Warnings[0].Class != "UNKNOWN_CONFIG_TYPO" {
 		t.Fatalf("expected one UNKNOWN_CONFIG_TYPO warning, got %+v", pp.Warnings)
 	}
 	if !strings.Contains(pp.Warnings[0].Message, "config/chart-of-accounts.yaml") {

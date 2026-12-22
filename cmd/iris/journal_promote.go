@@ -122,7 +122,7 @@ func unlistedAccountRefusal(j book.Journal, chart *accounting.Chart, strict bool
 		if len(refusals) == 0 {
 			return nil
 		}
-		return &book.PromoteError{Field: refusals[0].Field, Code: refusals[0].Code, Args: refusals[0].Args}
+		return &book.PromoteError{Field: refusals[0].Field, Code: refusals[0].MsgCode, Args: refusals[0].Args}
 	}
 	for i, line := range j.Lines {
 		if line.Account != "" && chart.Lookup(line.Account) == nil {

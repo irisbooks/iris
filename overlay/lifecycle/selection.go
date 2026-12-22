@@ -444,7 +444,7 @@ func (s *state) previewCandidate(requested []string, locked bool, next *state, p
 	// selection would stop continuing, and any it corrects. Warnings only: a
 	// deliberate package swap is allowed and repaired from the prior year.
 	for _, issue := range overlay.NewValidation(after, cfg, next.source()).ValidateOpenings() {
-		out.Diagnostics = append(out.Diagnostics, Diagnostic{"warning", string(issue.Code), issue.Message})
+		out.Diagnostics = append(out.Diagnostics, Diagnostic{"warning", string(issue.MsgCode), issue.Message})
 	}
 	if out.LocalSourceAfter != "" && !out.LocalTrustedAfter {
 		diagnostic("warning", "selection.local-untrusted", fmt.Errorf("%s remains inactive until explicitly trusted on this machine", out.LocalSourceAfter))

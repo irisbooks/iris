@@ -70,6 +70,12 @@ func PromoteToPosted(j *Journal) error {
 		if !hasDebit && !hasCredit {
 			return &PromoteError{Field: fmt.Sprintf("lines[%d]", i), Code: MsgLineNoSide}
 		}
+		if line.Debit < 0 {
+			return &PromoteError{Field: fmt.Sprintf("lines[%d].debit", i), Code: MsgLineNegative}
+		}
+		if line.Credit < 0 {
+			return &PromoteError{Field: fmt.Sprintf("lines[%d].credit", i), Code: MsgLineNegative}
+		}
 		debits += line.Debit
 		credits += line.Credit
 	}
