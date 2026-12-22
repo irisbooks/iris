@@ -71,6 +71,15 @@ func main() {
 }
 
 func realMain(e *env, args []string) int {
+	out, errOut := &inertWriter{w: e.Out}, &inertWriter{w: e.Err}
+	defer out.flush()
+	defer errOut.flush()
+	return runCommand(&env{In: e.In, Out: out, Err: errOut}, args)
+}
+
+// runCommand runs the command args name. Only realMain calls it: what it
+// prints is not yet safe for a terminal.
+func runCommand(e *env, args []string) int {
 	if err := clock.Check(); err != nil {
 		return failed(e, "iris", usageError{err})
 	}

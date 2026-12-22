@@ -33,7 +33,7 @@ func TestTermSafe(t *testing.T) {
 		{"plain 領収書.pdf", "plain 領収書.pdf", "plain 領収書.pdf"},
 		{"a\x1b[2Kb", `a\x1b[2Kb`, `a\x1b[2Kb`},
 		{"bell\x07", `bell\x07`, `bell\x07`},
-		{"del\x7f", `del\x7f`, `del\x7f`},
+		{"del\x7f", `del\u007f`, `del\u007f`},
 		{"csi\u009bx", `csi\u009bx`, `csi\u009bx`},
 		{"bad\xffbyte", `bad\xffbyte`, `bad\xffbyte`},
 		{"cr\rline", `cr\x0dline`, `cr\x0dline`},
@@ -76,5 +76,33 @@ func TestTextRendererEscapesControls(t *testing.T) {
 	assertInert(t, "textRenderer", out.String())
 	if !strings.Contains(out.String(), `\x1b]52;c;`) {
 		t.Errorf("escaped sequence not visible in output:\n%s", out.String())
+	}
+}
+
+// However the output is cut into writes, a character stays whole and a
+// control character is spelled out.
+func TestInertWriterAtAnyCut(t *testing.T) {
+	text := "領収書 😀 " + hostile + "\n\u009b é"
+	for size := 1; size <= len(text); size++ {
+		var out strings.Builder
+		w := &inertWriter{w: &out}
+		for rest := text; rest != ""; {
+			n := min(size, len(rest))
+			if got, err := w.Write([]byte(rest[:n])); got != n || err != nil {
+				t.Fatalf("Write = %d, %v; want %d", got, err, n)
+			}
+			rest = rest[n:]
+		}
+		w.flush()
+		if out.String() != termSafe(text) {
+			t.Fatalf("in writes of %d: %q; want %q", size, out.String(), termSafe(text))
+		}
+	}
+	var out strings.Builder
+	w := &inertWriter{w: &out}
+	_, _ = w.Write([]byte("a\xe9\xa0"))
+	w.flush()
+	if out.String() != `a\xe9\xa0` {
+		t.Errorf("an unfinished character came out as %q", out.String())
 	}
 }

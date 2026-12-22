@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,4 +271,38 @@ func TestAFilingIsWrittenInTheBook(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	untouched(t, outside)
+}
+
+// Every command's output goes through one writer, so what a book's author
+// wrote is text wherever it comes out: a result, an error, or --json.
+func TestWhatABookSaysIsPrintedAsText(t *testing.T) {
+	root, _, _ := hostileBook(t)
+	config := readFileText(t, root, book.FileBook)
+	const planted = "\\e[31m\\u009b2J\\x7fname"
+	plant(t, root, book.FileBook, strings.Replace(config, "\nname:", "\nname: \""+planted+"\" #", 1))
+	plant(t, root, "assets/pc.md", "---\nschema_version: 1\nname: \""+planted+"\"\nacquisition_date: 2026-01-10\nacquisition_cost: 240000\nsalvage_value: 0\nuseful_life_months: 48\nmethod: straight_line\nasset_account: Assets:Equipment\naccumulated_depreciation_account: Assets:EquipmentAccumulatedDepreciation\ndepreciation_expense_account: Expenses:Depreciation\n---\n")
+	for _, args := range [][]string{
+		{"status", root}, {"status", "--json", root}, {"asset", "schedule", root}, {"asset", "schedule", "--json", root},
+	} {
+		code, out, errs := irisIn(t, args...)
+		if code != 0 || !strings.Contains(out, `\u009b2J\u007fname`) {
+			t.Errorf("%v: exit %d, %q, %q", args, code, out, errs)
+		}
+		assertInert(t, strings.Join(args[:2], " "), out+errs)
+		if args[len(args)-2] == "--json" {
+			var v any
+			if err := json.Unmarshal([]byte(out), &v); err != nil || !strings.Contains(fmt.Sprint(v), "\x1b[31m\u009b2J\x7fname") {
+				t.Errorf("%v: %v: the JSON doesn't hold the name as written: %s", args, err, out)
+			}
+		}
+	}
+	// An error that quotes the book, printed by failed.
+	plant(t, root, book.FileBook, strings.Replace(config, "schema_version: 1", "schema_version: !x%1B%5B31m 1", 1))
+	for _, args := range [][]string{{"export", root}, {"report", "tb", root}, {"validate", root}} {
+		code, out, errs := irisIn(t, args...)
+		if code == 0 || !strings.Contains(out+errs, `\x1b[31m`) {
+			t.Errorf("%v: exit %d, %q, %q", args, code, out, errs)
+		}
+		assertInert(t, args[0], out+errs)
+	}
 }
