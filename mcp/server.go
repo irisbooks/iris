@@ -16,9 +16,8 @@
 // object per line, UTF-8, no embedded newlines — which is the MCP stdio
 // framing (distinct from LSP's Content-Length framing). Requests are
 // processed strictly sequentially: a single client drives one explicit
-// loop, and sequential processing lets tool handlers safely capture
-// os.Stdout. HTTP transports carry one message per POST (HandlePOST)
-// and reuse the same dispatch.
+// loop. HTTP transports carry one message per POST (HandlePOST), handled
+// side by side, and reuse the same dispatch.
 //
 // This package is deliberately dependency-free (stdlib only) so the
 // iris CLI stays lean; it is also transport- and tool-agnostic — the
@@ -149,9 +148,8 @@ func NewHandler(info ServerInfo, tools []Tool) *Handler {
 // Serve runs the stdio JSON-RPC loop against r/w until r reaches EOF (the
 // client closed the pipe) or a write fails. It returns nil on clean EOF.
 //
-// w is bound once here, so tool handlers may freely swap the process's
-// os.Stdout to capture verb output without disturbing response framing —
-// responses still go to the original writer.
+// Responses go to w alone. A tool handler that wrote to the process's
+// stdout would corrupt the framing when w is os.Stdout.
 func Serve(ctx context.Context, r io.Reader, w io.Writer, info ServerInfo, tools []Tool) error {
 	h := NewHandler(info, tools)
 	br := bufio.NewReader(r)

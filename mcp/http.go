@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/irisbooks/iris/jsonx"
 )
@@ -112,12 +111,10 @@ func decodeHeaderValue(v string) (string, bool) {
 // notification). Every other method gets 405: there is no server→client
 // SSE stream and no session to delete.
 //
-// Dispatch is serialized behind a mutex: tool handlers capture the
-// process-global os.Stdout, so two concurrent verb runs would race. One
-// request at a time preserves the same invariant the stdio loop relies on.
+// Requests are handled side by side as they arrive, so tool handlers must
+// be safe to run at once: none may capture the process's os.Stdout.
 func HTTPHandler(ctx context.Context, info ServerInfo, tools []Tool, token string) http.Handler {
 	h := NewHandler(info, tools)
-	var mu sync.Mutex
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if !originAllowed(r) {
@@ -138,9 +135,7 @@ func HTTPHandler(ctx context.Context, info ServerInfo, tools []Tool, token strin
 			http.Error(w, "read body: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		mu.Lock()
 		status, out := h.HandlePOST(r.Context(), r.Header, body)
-		mu.Unlock()
 		if out == nil {
 			w.WriteHeader(status)
 			return
