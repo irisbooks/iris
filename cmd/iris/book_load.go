@@ -24,7 +24,8 @@ func loadAllJournals(bookPath string) ([]book.Journal, error) {
 		if record.Err != nil {
 			return nil, record.Err
 		}
-		path := filepath.Join(bookPath, filepath.FromSlash(record.Path))
+		// Slashes on every system: export writes this path out.
+		path := filepath.ToSlash(filepath.Join(bookPath, filepath.FromSlash(record.Path)))
 		j, err := book.ParseJournalBytes(path, record.Raw, cfg.Scale, cfg.UnitTable())
 		if err != nil {
 			return nil, err
