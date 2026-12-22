@@ -26,6 +26,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Install DuckDB
+        shell: bash
+        run: .github/install-duckdb.sh
       - name: Formatting
         run: |
           unformatted="$(gofmt -l .)"
@@ -51,6 +54,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Install DuckDB
+        shell: bash
+        run: .github/install-duckdb.sh
       - name: Vet
         run: go vet ./book/... ./validate/... ./cmd/iris/...
       - name: Tests

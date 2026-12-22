@@ -17,10 +17,14 @@ func TestFilesAreReadWithinTheirLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Truncate(1 << 40); err != nil { // sparse: it takes no space
-		t.Skip(err)
+	// Past every limit, and small enough for a disk without sparse files.
+	err = f.Truncate(64 << 20)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
-	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(small, []byte("schema_version: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
