@@ -2,11 +2,11 @@ package main
 
 import (
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"sort"
 
 	"github.com/irisbooks/iris/accounting"
@@ -62,11 +62,15 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 		}
 	}
 	fail := func(err error) (*reportCtx, error) { return nil, err }
-	if !book.IsBook(root) {
-		return fail(fmt.Errorf("%s is not an IrisBooks book", root))
+	snapshot, err := book.ReadSnapshot(root, book.DirJournals, book.DirAssets)
+	if err != nil {
+		return fail(err)
+	}
+	if err := snapshot.Err(); err != nil {
+		return fail(err)
 	}
 	read := func(path string) (*book.Document, error) {
-		content, err := os.ReadFile(filepath.Join(root, path))
+		content, err := snapshot.Read(path)
 		if err != nil {
 			return nil, err
 		}
@@ -77,31 +81,21 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 		return fail(err)
 	}
 	in := ledger.Inputs{Config: config}
-	for _, dir := range []string{book.DirJournals, book.DirAssets} {
-		err := filepathWalkMD(filepath.Join(root, dir), func(path string) error {
-			rel, err := filepath.Rel(root, path)
+	for _, input := range []struct {
+		dir  string
+		docs *[]*book.Document
+	}{{book.DirJournals, &in.Journals}, {book.DirAssets, &in.Assets}} {
+		for _, record := range snapshot.Records(input.dir) {
+			doc, err := book.ParseDocument(record.Path, record.Raw)
 			if err != nil {
-				return err
+				return fail(err)
 			}
-			doc, err := read(filepath.ToSlash(rel))
-			if err != nil {
-				return err
-			}
-			if dir == book.DirJournals {
-				in.Journals = append(in.Journals, doc)
-			} else {
-				in.Assets = append(in.Assets, doc)
-			}
-			return nil
-		})
-		if err != nil {
-			return fail(err)
+			*input.docs = append(*input.docs, doc)
 		}
 	}
-	var chartDoc *book.Document
 	var accounts []book.Account
-	if data, err := os.ReadFile(filepath.Join(root, book.FileChart)); err == nil {
-		chartDoc, err = book.ParseDocument(book.FileChart, data)
+	if data, err := snapshot.Read(book.FileChart); err == nil {
+		chartDoc, err := book.ParseDocument(book.FileChart, data)
 		if err != nil {
 			return fail(err)
 		}
@@ -117,7 +111,7 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 			return fail(err)
 		}
 		accounts = chart.Accounts
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fail(err)
 	}
 
@@ -129,49 +123,8 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 		return fail(err)
 	}
 	// A comparison never publishes or caches mixed inputs read during an edit.
-	docs := append([]*book.Document{config}, in.Journals...)
-	docs = append(docs, in.Assets...)
-	if chartDoc != nil {
-		docs = append(docs, chartDoc)
-	}
-	for _, doc := range docs {
-		current, err := read(doc.Path)
-		if err != nil {
-			return fail(err)
-		}
-		if current.Hash() != doc.Hash() {
-			return fail(fmt.Errorf("%s changed during report calculation; retry", doc.Path))
-		}
-	}
-	// Re-enumerate membership as well as content: a newly added journal must
-	// not be omitted from a report that claims to have read the whole book.
-	expected := map[string]bool{}
-	for _, d := range append(append([]*book.Document{}, in.Journals...), in.Assets...) {
-		expected[d.Path] = true
-	}
-	for _, dir := range []string{book.DirJournals, book.DirAssets} {
-		if err := filepathWalkMD(filepath.Join(root, dir), func(path string) error {
-			rel, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			if !expected[rel] {
-				return fmt.Errorf("book membership changed during report calculation; retry")
-			}
-			delete(expected, rel)
-			return nil
-		}); err != nil {
-			return fail(err)
-		}
-	}
-	if len(expected) != 0 {
-		return fail(fmt.Errorf("book membership changed during report calculation; retry"))
-	}
-	if chartDoc == nil {
-		if _, err := os.Stat(filepath.Join(root, book.FileChart)); !os.IsNotExist(err) {
-			return fail(fmt.Errorf("chart changed during report calculation; retry"))
-		}
+	if err := snapshot.Verify(); err != nil {
+		return fail(err)
 	}
 	cfg := result.Config
 	book.PrintArchiveBanner(banner, cfg)

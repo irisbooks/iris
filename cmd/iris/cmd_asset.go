@@ -120,7 +120,7 @@ func cmdAssetDepreciate(e *env, args []string) int {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris asset depreciate: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris asset depreciate: %v\n", &book.NotBookError{Path: bookPath})
 		return 1
 	}
 	unlock, err := book.LockSync(bookPath)
@@ -588,7 +588,7 @@ func cmdAssetSchedule(e *env, args []string) int {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris asset schedule: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris asset schedule: %v\n", &book.NotBookError{Path: bookPath})
 		return 1
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))

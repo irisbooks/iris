@@ -18,7 +18,7 @@ func openBookConfig(e *env, cmd, arg string) (string, book.Config, int) {
 		return "", book.Config{}, code
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %s is not an IrisBooks book\n", cmd, bookPath)
+		fmt.Fprintf(e.Err, "%s: %v\n", cmd, &book.NotBookError{Path: bookPath})
 		return "", book.Config{}, 1
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))

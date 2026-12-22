@@ -48,7 +48,7 @@ func cmdExportAssets(e *env, args []string) int {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris export assets: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris export assets: %v\n", &book.NotBookError{Path: bookPath})
 		return 1
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))

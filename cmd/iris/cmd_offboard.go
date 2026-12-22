@@ -45,7 +45,7 @@ func cmdOffboard(e *env, args []string) int {
 		return code
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %s is not an IrisBooks book\n", cmd, bookPath)
+		fmt.Fprintf(e.Err, "%s: %v\n", cmd, &book.NotBookError{Path: bookPath})
 		return 1
 	}
 	bookAbs, err := filepath.Abs(bookPath)

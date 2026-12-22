@@ -67,7 +67,7 @@ func cmdStatus(e *env, args []string) int {
 	cfg, archived, err := book.LoadConfigForCommand(path)
 	if err != nil {
 		if errors.Is(err, book.ErrNotABook) {
-			fmt.Fprintf(e.Err, "iris status: %s is not an IrisBooks book\n", path)
+			fmt.Fprintf(e.Err, "iris status: %v\n", &book.NotBookError{Path: path})
 			return 1
 		}
 		fmt.Fprintf(e.Err, "iris status: %v\n", err)

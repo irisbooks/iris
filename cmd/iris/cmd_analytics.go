@@ -72,7 +72,7 @@ func cmdAnalyticsExport(e *env, args []string) int {
 	for _, path := range paths {
 		b, err := analytics.ReadBook(path)
 		if err != nil {
-			return fail(fmt.Errorf("%s: %w", path, err))
+			return fail(readBookError(path, err))
 		}
 		in.Books = append(in.Books, b)
 	}

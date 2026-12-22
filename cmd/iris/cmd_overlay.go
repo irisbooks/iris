@@ -64,7 +64,7 @@ func openBookOverlay(e *env, cmd, arg string, ask *env) (string, book.Config, *o
 		return "", book.Config{}, nil, code
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "%s: %s is not an IrisBooks book\n", cmd, bookPath)
+		fmt.Fprintf(e.Err, "%s: %v\n", cmd, &book.NotBookError{Path: bookPath})
 		return "", book.Config{}, nil, 1
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))

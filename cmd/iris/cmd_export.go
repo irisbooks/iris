@@ -57,7 +57,7 @@ func cmdExport(e *env, args []string) int {
 	}
 
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris export: %s is not an IrisBooks book\n", bookPath)
+		fmt.Fprintf(e.Err, "iris export: %v\n", &book.NotBookError{Path: bookPath})
 		return 1
 	}
 

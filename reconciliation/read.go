@@ -4,12 +4,10 @@ package reconciliation
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
 	"sort"
-	"strings"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
@@ -27,55 +25,11 @@ type Report struct {
 // ReadBook checks the captured files again before returning. It neither
 // installs/loads policy definitions nor writes a reconciliation journal.
 func ReadBook(root string) (Report, error) {
-	dir, err := os.OpenRoot(root)
+	snapshot, err := book.ReadSnapshot(root, book.DirJournals)
 	if err != nil {
 		return Report{}, err
 	}
-	defer dir.Close()
-	files := map[string]string{}
-	var total int64
-	read := func(rel string, limit int64) ([]byte, error) {
-		before, err := dir.Stat(rel)
-		if err != nil {
-			return nil, err
-		}
-		if !before.Mode().IsRegular() || before.Size() > limit {
-			return nil, fmt.Errorf("%s exceeds regular-file/size limits", rel)
-		}
-		file, err := dir.Open(rel)
-		if err != nil {
-			return nil, err
-		}
-		defer file.Close()
-		info, err := file.Stat()
-		if err != nil {
-			return nil, err
-		}
-		if !info.Mode().IsRegular() || info.Size() > limit {
-			return nil, fmt.Errorf("%s exceeds regular-file/size limits", rel)
-		}
-		raw, err := io.ReadAll(io.LimitReader(file, limit+1))
-		if err != nil {
-			return nil, err
-		}
-		if int64(len(raw)) > limit {
-			return nil, fmt.Errorf("%s exceeds size limits", rel)
-		}
-		return raw, nil
-	}
-	capture := func(rel string, limit int64) ([]byte, error) {
-		raw, err := read(rel, limit)
-		if err != nil {
-			return nil, err
-		}
-		total += int64(len(raw))
-		if total > 128<<20 {
-			return nil, fmt.Errorf("assertion inputs exceed 128 MiB")
-		}
-		files[rel] = book.ContentSha(rel, raw)
-		return raw, nil
-	}
-	config, err := capture(book.FileBook, book.MaxConfigBytes)
+	config, err := snapshot.Read(book.FileBook)
 	if err != nil {
 		return Report{}, err
 	}
@@ -83,7 +37,7 @@ func ReadBook(root string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	raw, err := capture(book.FileChart, book.MaxConfigBytes)
+	raw, err := snapshot.Read(book.FileChart)
 	if err != nil {
 		return Report{}, err
 	}
@@ -104,10 +58,9 @@ func ReadBook(root string) (Report, error) {
 	// A book without the file has recorded no observations: nothing to
 	// check, like an empty list. Its absence still enters the revision.
 	assertions := book.BalanceAssertions{SchemaVersion: 1}
-	raw, err = capture(book.FileBalanceAssertions, book.MaxConfigBytes)
+	raw, err = snapshot.Read(book.FileBalanceAssertions)
 	switch {
-	case os.IsNotExist(err):
-		files[book.FileBalanceAssertions] = ""
+	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		return Report{}, err
 	default:
@@ -115,72 +68,37 @@ func ReadBook(root string) (Report, error) {
 			return Report{}, err
 		}
 	}
-	walk := func(visit func(string) error) error {
-		count := 0
-		return fs.WalkDir(dir.FS(), book.DirJournals, func(path string, entry fs.DirEntry, err error) error {
-			if os.IsNotExist(err) && path == book.DirJournals {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if entry.Type()&os.ModeSymlink != 0 || path == book.DirJournals && !entry.IsDir() {
-				return fmt.Errorf("journal input must use real directories and files: %s", path)
-			}
-			if entry.IsDir() {
-				if path != book.DirJournals && book.IsLocalNoise(entry.Name()) {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if !book.IsSyncable(path) {
-				return nil
-			}
-			count++
-			if count > 10000 {
-				return fmt.Errorf("assertion inputs exceed 10000 journals")
-			}
-			return visit(path)
-		})
-	}
 	journals := []book.Journal{}
-	lineCount := 0
-	if err := walk(func(path string) error {
-		raw, err := capture(path, book.MaxJournalBytes)
-		if err != nil {
-			return err
+	for _, record := range snapshot.Records(book.DirJournals) {
+		if record.Err != nil {
+			return Report{}, record.Err
 		}
-		journal, err := book.ParseJournalBytes(path, raw, cfg.Scale, cfg.UnitTable())
+		journal, err := book.ParseJournalBytes(record.Path, record.Raw, cfg.Scale, cfg.UnitTable())
 		if err != nil {
-			return err
-		}
-		lineCount += len(journal.Lines)
-		if lineCount > 1000000 {
-			return fmt.Errorf("assertion inputs exceed 1000000 lines")
+			return Report{}, err
 		}
 		journals = append(journals, journal)
-		return nil
-	}); err != nil {
-		return Report{}, err
 	}
 	evidence := map[string]string{}
 	for _, assertion := range assertions.Assertions {
 		path := assertion.Evidence.Path
-		if _, seen := files[path]; seen {
-			continue
+		switch raw, err := snapshot.Read(path); {
+		case errors.Is(err, fs.ErrNotExist):
+			evidence[path] = ""
+		case err != nil:
+			return Report{}, err
+		default:
+			evidence[path] = book.ContentSha(path, raw)
 		}
-		if _, err := capture(path, 16<<20); err != nil {
-			if !os.IsNotExist(err) {
-				return Report{}, err
-			}
-			files[path] = ""
-		}
-		evidence[path] = files[path]
 	}
 	results, err := accounting.CheckBalanceAssertions(cfg, chart, journals, assertions, evidence)
 	if err != nil {
 		return Report{}, err
 	}
+	if err := snapshot.Verify(); err != nil {
+		return Report{}, err
+	}
+	files := snapshot.Files()
 	paths := make([]string, 0, len(files))
 	for path := range files {
 		paths = append(paths, path)
@@ -188,29 +106,11 @@ func ReadBook(root string) (Report, error) {
 	sort.Strings(paths)
 	digest := sha256.New()
 	for _, path := range paths {
-		limit := int64(book.MaxConfigBytes)
-		if strings.HasPrefix(path, book.DirRaw+"/") {
-			limit = 16 << 20
-		} else if strings.HasPrefix(path, book.DirJournals+"/") {
-			limit = book.MaxJournalBytes
-		}
-		again, err := read(path, limit)
-		if files[path] == "" && os.IsNotExist(err) {
+		if files[path] == nil {
 			fmt.Fprintf(digest, "%s\x00missing\n", path)
 			continue
 		}
-		if err != nil || book.ContentSha(path, again) != files[path] {
-			return Report{}, fmt.Errorf("assertion input changed during capture: %s", path)
-		}
-		fmt.Fprintf(digest, "%s\x00%s\n", path, files[path])
-	}
-	if err := walk(func(path string) error {
-		if _, seen := files[path]; !seen {
-			return fmt.Errorf("assertion journal added during capture: %s", path)
-		}
-		return nil
-	}); err != nil {
-		return Report{}, err
+		fmt.Fprintf(digest, "%s\x00%s\n", path, book.ContentSha(path, files[path]))
 	}
 	out := Report{BookID: cfg.BookID, FiscalYear: cfg.FiscalYear, Revision: fmt.Sprintf("%x", digest.Sum(nil)), Source: "local-files", OK: true, Results: results}
 	for _, result := range results {
