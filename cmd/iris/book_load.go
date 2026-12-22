@@ -3,6 +3,7 @@ package main
 // Loading a local book's journals and assets for the commands that read it.
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -10,29 +11,39 @@ import (
 	"github.com/irisbooks/iris/book"
 )
 
+// loadAllJournals reads and parses the book's journals; the first that can't
+// be read fails the load.
 func loadAllJournals(bookPath string) ([]book.Journal, error) {
-	scale := 0
-	if cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook)); err == nil {
-		scale = cfg.Scale
-	}
-	units, err := book.LoadUnits(bookPath)
-	if err != nil {
-		return nil, fmt.Errorf("load units: %w", err)
-	}
-	dir := filepath.Join(bookPath, book.DirJournals)
-	var out []book.Journal
-	err = filepathWalkMD(dir, func(path string) error {
-		j, err := book.ParseJournalFile(path, scale, units)
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		out = append(out, j)
-		return nil
-	})
+	snapshot, cfg, err := readRecords(bookPath, book.DirJournals)
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	var out []book.Journal
+	for _, record := range snapshot.Records(book.DirJournals) {
+		if record.Err != nil {
+			return nil, record.Err
+		}
+		path := filepath.Join(bookPath, filepath.FromSlash(record.Path))
+		j, err := book.ParseJournalBytes(path, record.Raw, cfg.Scale, cfg.UnitTable())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, snapshot.Verify()
+}
+
+func readRecords(bookPath, dir string) (*book.Snapshot, book.Config, error) {
+	snapshot, err := book.ReadSnapshot(bookPath, dir)
+	if err != nil {
+		return nil, book.Config{}, err
+	}
+	raw, err := snapshot.Read(book.FileBook)
+	if err != nil {
+		return nil, book.Config{}, err
+	}
+	cfg, err := book.ParseConfigBytes(raw)
+	return snapshot, cfg, err
 }
 
 // loadAllAssets walks bookPath/assets and parses every .md file as a
@@ -62,31 +73,31 @@ type brokenAsset struct {
 // view's Fixed assets, which lists the rest and says what's wrong with it.
 // The input limits still stop the load.
 func loadAssets(bookPath string) ([]book.Asset, []brokenAsset, error) {
-	scale := 0
-	if cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook)); err == nil {
-		scale = cfg.Scale
+	snapshot, cfg, err := readRecords(bookPath, book.DirAssets)
+	if err != nil {
+		return nil, nil, err
 	}
-	dir := filepath.Join(bookPath, book.DirAssets)
 	var out []book.Asset
 	var broken []brokenAsset
 	work, inputBytes := 0, 0
-	err := filepathWalkMD(dir, func(path string) error {
-		if len(out)+len(broken) >= 4096 {
-			return fmt.Errorf("asset input exceeds 4096 files")
+	records := snapshot.Records(book.DirAssets)
+	if len(records) > 4096 {
+		return nil, nil, fmt.Errorf("asset input exceeds 4096 files")
+	}
+	for _, record := range records {
+		path := filepath.Join(bookPath, filepath.FromSlash(record.Path))
+		if record.Err != nil {
+			broken = append(broken, brokenAsset{path, record.Err})
+			continue
 		}
-		raw, err := book.ReadAssetFile(path)
-		if err != nil {
-			broken = append(broken, brokenAsset{path, err})
-			return nil
-		}
-		inputBytes += len(raw)
+		inputBytes += len(record.Raw)
 		if inputBytes > 64<<20 {
-			return fmt.Errorf("asset input exceeds 64 MiB aggregate source bytes")
+			return nil, nil, fmt.Errorf("asset input exceeds 64 MiB aggregate source bytes")
 		}
-		a, err := book.ParseAssetBytes(path, raw, scale)
+		a, err := book.ParseAssetBytes(path, record.Raw, cfg.Scale)
 		if err != nil {
 			broken = append(broken, brokenAsset{path, err})
-			return nil
+			continue
 		}
 		rows := a.UsefulLifeMonths
 		if len(a.Schedule) > 0 {
@@ -95,18 +106,14 @@ func loadAssets(bookPath string) ([]book.Asset, []brokenAsset, error) {
 			rows = 1
 		}
 		if rows > 100000-work {
-			return fmt.Errorf("asset input exceeds 100000 aggregate schedule rows")
+			return nil, nil, fmt.Errorf("asset input exceeds 100000 aggregate schedule rows")
 		}
 		if _, err := asset.ComputeSchedule(a); err != nil {
 			broken = append(broken, brokenAsset{path, err})
-			return nil
+			continue
 		}
 		work += rows
 		out = append(out, a)
-		return nil
-	})
-	if err != nil {
-		return nil, nil, err
 	}
 	return out, broken, nil
 }
@@ -129,4 +136,14 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n-1] + "…"
+}
+
+// readBookError names the folder in an error from reading one of several
+// books, unless the error does.
+func readBookError(folder string, err error) error {
+	var notBook *book.NotBookError
+	if errors.As(err, &notBook) {
+		return &book.NotBookError{Path: folder}
+	}
+	return fmt.Errorf("%s: %w", folder, err)
 }

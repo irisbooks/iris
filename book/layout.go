@@ -375,8 +375,7 @@ var localNoiseNames = map[string]struct{}{
 // "journals/2026-05-01.md" -> "journals/2026-05-01.md.conflicted".
 //
 // Deliberately NOT ".md". IsSyncable, every file-mode ".md" walker
-// (filepathWalkMD, used by balance/report/validate/search/show + the
-// index builder), and the server's write-boundary all key on the ".md"
+// (Snapshot, which every calculation reads through), and the server's write-boundary all key on the ".md"
 // suffix, so a ".conflicted" file is inert everywhere — it never syncs,
 // never projects into DSQL, and is never parsed as a journal/note/asset.
 // That makes "a conflict sidecar can't be mistaken for a real journal"

@@ -348,7 +348,7 @@ func cmdValidate(e *env, args []string) int {
 	}
 
 	if !book.IsBook(path) {
-		fmt.Fprintf(e.Err, "iris validate: %s is not an IrisBooks book (missing config/book.yaml)\n", path)
+		fmt.Fprintf(e.Err, "iris validate: %v\n", &book.NotBookError{Path: path})
 		return 1
 	}
 

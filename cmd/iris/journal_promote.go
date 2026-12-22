@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
@@ -166,40 +164,20 @@ func writePostedJournal(path, rel string, source []byte) error {
 // Files that fail to parse are returned separately, to be reported rather
 // than skipped silently. Behind the `iris status` drafts line.
 func listDraftJournals(bookRoot string, scale int, units book.Units) (drafts, unparseable []string, err error) {
-	layout := book.NewLayout(bookRoot)
-	walkErr := filepath.WalkDir(layout.Journals(), func(path string, d fs.DirEntry, werr error) error {
-		if werr != nil {
-			if errors.Is(werr, fs.ErrNotExist) {
-				return nil
-			}
-			return werr
+	snapshot, err := book.ReadSnapshot(bookRoot, book.DirJournals)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, record := range snapshot.Records(book.DirJournals) {
+		j, err := book.Journal{}, record.Err
+		if err == nil {
+			j, err = book.ParseJournalBytes(record.Path, record.Raw, scale, units)
 		}
-		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && path != layout.Journals() {
-				return fs.SkipDir
-			}
-			return nil
+		if err != nil {
+			unparseable = append(unparseable, record.Path)
+		} else if j.Status == book.StatusDraft {
+			drafts = append(drafts, record.Path)
 		}
-		if !strings.HasSuffix(d.Name(), ".md") {
-			return nil
-		}
-		rel, rerr := filepath.Rel(bookRoot, path)
-		if rerr != nil {
-			return rerr
-		}
-		rel = filepath.ToSlash(rel)
-		j, perr := book.ParseJournalFile(path, scale, units)
-		if perr != nil {
-			unparseable = append(unparseable, rel)
-			return nil
-		}
-		if j.Status == book.StatusDraft {
-			drafts = append(drafts, rel)
-		}
-		return nil
-	})
-	if walkErr != nil {
-		return nil, nil, walkErr
 	}
 	sort.Strings(drafts)
 	sort.Strings(unparseable)

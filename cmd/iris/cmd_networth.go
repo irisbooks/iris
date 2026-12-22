@@ -107,6 +107,9 @@ func runNetworth(e *env, mode string, args []string) int {
 			return fail(err)
 		}
 		abs, err = filepath.EvalSymlinks(abs)
+		if os.IsNotExist(err) {
+			return fail(&book.NotBookError{Path: p})
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -115,10 +118,10 @@ func runNetworth(e *env, mode string, args []string) int {
 		}
 		seenPaths[abs] = true
 		captured, err := analytics.ReadBook(abs)
-		cfg := captured.Config
 		if err != nil {
-			return fail(err)
+			return fail(readBookError(p, err))
 		}
+		cfg := captured.Config
 		if cfg.FiscalYear == 0 {
 			return fail(fmt.Errorf("%s: fiscal_year is required", p))
 		}

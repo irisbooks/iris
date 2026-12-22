@@ -91,7 +91,7 @@ func cmdYearend(e *env, args []string) int {
 		return rc
 	}
 	if !book.IsBook(bookPath) {
-		fmt.Fprintf(e.Err, "iris yearend: %s is not an IrisBooks book (missing %s)\n", bookPath, book.FileBook)
+		fmt.Fprintf(e.Err, "iris yearend: %v\n", &book.NotBookError{Path: bookPath})
 		return 2
 	}
 	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))

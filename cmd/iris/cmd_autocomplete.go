@@ -276,16 +276,20 @@ func loadAutocompleteSnapshot(root, target, view string) (autocompleteSnapshot, 
 // local page completes an entry before it writes one.
 func loadAutocompleteCandidate(root, target, view string, candidate []byte) (autocompleteSnapshot, error) {
 	s := autocompleteSnapshot{files: map[string]string{}}
-	content := func(rel string) ([]byte, error) {
-		if candidate != nil && rel == target {
-			return candidate, nil
-		}
-		return os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+	snapshot, err := book.ReadSnapshot(root, book.DirJournals)
+	if err != nil {
+		return s, err
 	}
 	read := func(rel string) (*book.Document, error) {
-		raw, err := content(rel)
+		raw, err := candidate, error(nil)
+		if candidate == nil || rel != target {
+			raw, err = snapshot.Read(rel)
+		}
 		if err != nil {
 			return nil, err
+		}
+		if rel == target {
+			s.raw = raw
 		}
 		s.files[rel] = book.HashBytes(raw)
 		return book.ParseDocument(rel, raw)
@@ -353,27 +357,18 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 		}
 		if rel == target {
 			s.doc, s.input.Journal = doc, j
-			s.raw, err = content(rel)
-			if err != nil {
-				return err
-			}
-			if book.HashBytes(s.raw) != s.files[rel] {
-				return fmt.Errorf("journal changed while reading; preview again")
-			}
 		} else {
 			s.input.Journals = append(s.input.Journals, j)
 		}
 		return nil
 	}
-	err = filepathWalkMD(filepath.Join(root, book.DirJournals), func(path string) error {
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
+	for _, record := range snapshot.Records(book.DirJournals) {
+		if record.Err != nil && (candidate == nil || record.Path != target) {
+			return s, record.Err
 		}
-		return visit(filepath.ToSlash(rel))
-	})
-	if err != nil {
-		return s, err
+		if err := visit(record.Path); err != nil {
+			return s, err
+		}
 	}
 	if s.doc == nil && candidate != nil {
 		if err := visit(target); err != nil {
@@ -382,6 +377,9 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	}
 	if s.doc == nil {
 		return s, fmt.Errorf("journal %s not found", target)
+	}
+	if err := snapshot.Verify(); err != nil {
+		return s, err
 	}
 	dependencies, err := lifecycle.StoreHashes(root)
 	if err != nil {
