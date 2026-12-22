@@ -208,11 +208,6 @@ func writeFileAtomic(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// errNoOverlayReleases: the overlays repo has no release of the id —
-// either the region has no overlay yet, or its versions are all built
-// into this iris and none has been released as a bundle since.
-var errNoOverlayReleases = errors.New("no published releases")
-
 // The releases API returns at most 100 per page, newest first; a package
 // that hasn't released lately sits on a later page. maxReleasePages bounds
 // a listing that never ends.
@@ -227,37 +222,33 @@ const (
 type releaseListing struct {
 	listed bool
 	index  *overlay.Catalog
-	tags   []string
 	err    error
 }
 
-func (r *releaseListing) latest(id string) (string, error) {
+// newest is the newest version of package id an upgrade can move to: what
+// the published index lists or this iris carries, through the same filter
+// as every other offer (overlay.Catalog.Newest). Without a published index
+// it reads the release tags, which say nothing of withdrawal or bindings: a
+// release that needs a newer iris then stops the upgrade's preview.
+func (r *releaseListing) newest(id string) (string, error) {
 	if !r.listed {
 		r.index, r.err = fetchPackageIndex()
 		if errors.Is(r.err, errNoPackageIndex) {
-			r.tags, r.err = listOverlayReleaseTags()
+			var tags []string
+			tags, r.err = listOverlayReleaseTags()
+			r.index = &overlay.Catalog{}
+			for _, tag := range tags {
+				if overlay.ValidPin(tag) {
+					r.index.Packages = append(r.index.Packages, overlay.CatalogEntry{Pin: tag})
+				}
+			}
 		}
 		r.listed = true
 	}
 	if r.err != nil {
 		return "", r.err
 	}
-	if r.index != nil {
-		if pin := r.index.Latest(id); pin != "" {
-			return pin, nil
-		}
-		return "", fmt.Errorf("%w: the package index lists no release of %s", errNoOverlayReleases, id)
-	}
-	best := ""
-	for _, tag := range r.tags {
-		if rid, v := overlay.ParsePin(tag); rid == id && v != "" && (best == "" || overlay.CompareVersions(v, best) > 0) {
-			best = v
-		}
-	}
-	if best == "" {
-		return "", fmt.Errorf("%w: %s has no releases of %s", errNoOverlayReleases, overlaysRepoURL, id)
-	}
-	return id + "@" + best, nil
+	return r.index.Newest(id, packageOffer()), nil
 }
 
 // listOverlayReleaseTags pages through the releases list and returns every

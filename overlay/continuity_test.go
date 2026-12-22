@@ -10,9 +10,9 @@ import (
 	"github.com/irisbooks/iris/book"
 )
 
-// release copies a testdata investment package as another release of it,
+// releaseOf copies a testdata investment package as another release of it,
 // optionally appending manifest YAML (fixes).
-func release(t *testing.T, id, version, manifest string) *Overlay {
+func releaseOf(t *testing.T, id, version, manifest string) *Overlay {
 	t.Helper()
 	root := os.DirFS("testdata/investments")
 	tree := fstest.MapFS{}
@@ -56,7 +56,7 @@ const fixManifest = `fixes:
 func TestOpeningsContinueAcrossRetainedReleases(t *testing.T) {
 	_, all := investmentPackages(t)
 	old := all["jp-securities-basis@2026.10.2"]
-	newer := release(t, "jp-securities-basis", "2026.11.1", "")
+	newer := releaseOf(t, "jp-securities-basis", "2026.11.1", "")
 	rsu, fx := all["jp-rsu@2026.10.2"], all["jp-foreign-currency@2026.10.2"]
 	params := map[string]any{"scope_confirmed": true, "from": "2027-01-01", "to": "2027-12-31"}
 	for _, c := range []struct {
@@ -113,7 +113,7 @@ func TestOpeningsContinueAcrossRetainedReleases(t *testing.T) {
 func TestFixesPointAtCorrectedResults(t *testing.T) {
 	_, all := investmentPackages(t)
 	old := all["jp-securities-basis@2026.10.2"]
-	fixed := release(t, "jp-securities-basis", "2026.11.1", fixManifest)
+	fixed := releaseOf(t, "jp-securities-basis", "2026.11.1", fixManifest)
 	rsu, fx := all["jp-rsu@2026.10.2"], all["jp-foreign-currency@2026.10.2"]
 	copies := composedSource{old.Pin(): old, fixed.Pin(): fixed, rsu.Pin(): rsu, fx.Pin(): fx}
 	o, err := Compose("JP", []*Overlay{fixed, rsu, fx}, copies)

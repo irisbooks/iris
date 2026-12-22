@@ -49,6 +49,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 // BindingsVersion is the version of the binding contract this binary
@@ -62,8 +63,10 @@ import (
 // lets definitions speak for themselves: a short localized name on completions,
 // a localized description on inventory policies, and a localized reason on each
 // posting a proposal sets. Regional valuation, receipt eligibility and filing
-// interpretations remain in layers.
-const BindingsVersion = 7
+// interpretations remain in layers. It is defined in package release, which
+// bundleddocs can import, so the bundled manual lists the versions this iris
+// can run.
+const BindingsVersion = release.Bindings
 
 // wordingBindings is the first bindings version with localized names, policy
 // descriptions and posting reasons. A book's own layer may use them under any

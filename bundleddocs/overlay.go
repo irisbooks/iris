@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/irisbooks/iris/bundleddocs/source"
+	"github.com/irisbooks/iris/overlay/release"
 	"github.com/irisbooks/iris/overlays"
 )
 
@@ -56,23 +56,29 @@ func packageList(index []byte, carried fs.FS) (overlayDoc, []string, error) {
 	var catalog struct {
 		Issued   string `json:"issued"`
 		Packages []struct {
-			Pin       string            `json:"pin"`
-			Title     map[string]string `json:"title"`
-			Summary   map[string]string `json:"summary"`
-			Withdrawn bool              `json:"withdrawn"`
+			Pin              string            `json:"pin"`
+			RequiresBindings int               `json:"requires_bindings"`
+			Title            map[string]string `json:"title"`
+			Summary          map[string]string `json:"summary"`
+			Withdrawn        bool              `json:"withdrawn"`
 		} `json:"packages"`
 	}
 	if err := jsonv2.Unmarshal(index, &catalog); err != nil {
 		return overlayDoc{}, nil, fmt.Errorf("package index: %w", err)
 	}
-	newest := map[string]int{}
+	// The newest version the index offers this iris, as iris offers it
+	// everywhere else (release.Newest).
+	versions := make([]release.Version, len(catalog.Packages))
+	at := map[string]int{}
 	for i, e := range catalog.Packages {
-		id, version, ok := strings.Cut(e.Pin, "@")
-		if !ok || e.Withdrawn {
-			continue
-		}
-		if j, seen := newest[id]; !seen || compareVersions(version, strings.SplitN(catalog.Packages[j].Pin, "@", 2)[1]) > 0 {
-			newest[id] = i
+		versions[i] = release.Version{Pin: e.Pin, RequiresBindings: e.RequiresBindings, Withdrawn: e.Withdrawn}
+		at[e.Pin] = i
+	}
+	newest := map[string]int{}
+	for _, e := range catalog.Packages {
+		id, _, _ := strings.Cut(e.Pin, "@")
+		if pin := release.Newest(id, versions, release.Filter{}); pin != "" {
+			newest[id] = at[pin]
 		}
 	}
 	ids := make([]string, 0, len(newest))
@@ -132,7 +138,7 @@ func carriedVersion(carried fs.FS, id string) string {
 	newest := ""
 	for _, entry := range entries {
 		pid, version, ok := strings.Cut(entry.Name(), "@")
-		if ok && entry.IsDir() && pid == id && (newest == "" || compareVersions(version, newest) > 0) {
+		if ok && entry.IsDir() && pid == id && (newest == "" || release.Compare(version, newest) > 0) {
 			newest = version
 		}
 	}
@@ -156,22 +162,4 @@ func localized(text map[string]string, fallback string) string {
 		}
 	}
 	return fallback
-}
-
-// compareVersions orders dotted numeric versions (2026.10.2 > 2026.10.1).
-func compareVersions(a, b string) int {
-	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < max(len(pa), len(pb)); i++ {
-		var x, y int
-		if i < len(pa) {
-			x, _ = strconv.Atoi(pa[i])
-		}
-		if i < len(pb) {
-			y, _ = strconv.Atoi(pb[i])
-		}
-		if x != y {
-			return x - y
-		}
-	}
-	return 0
 }

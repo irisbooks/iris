@@ -34,13 +34,13 @@ func TestReleaseListingPagesPastTheNewestHundredOnce(t *testing.T) {
 	t.Setenv(overlaysAPIEnv, server.URL+"/releases")
 
 	var releases releaseListing
-	if got, err := releases.latest("quiet"); err != nil || got != "quiet@2026.01.1" {
+	if got, err := releases.newest("quiet"); err != nil || got != "quiet@2026.01.1" {
 		t.Fatal("a release on the second page was missed", got, err)
 	}
-	if _, err := releases.latest("busy"); err != nil || requests != 2 {
+	if _, err := releases.newest("busy"); err != nil || requests != 2 {
 		t.Fatal("the listing was not shared", err, requests)
 	}
-	if _, err := releases.latest("absent"); err == nil {
-		t.Fatal("a package with no releases was found")
+	if got, err := releases.newest("absent"); err != nil || got != "" {
+		t.Fatal("a package with no releases was found", got, err)
 	}
 }
