@@ -78,7 +78,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 	if err := yaml.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("book layer: overlay.yaml: %w", err)
 	}
-	sha, _, err := layerSHA(fsys, dir)
+	sha, files, err := layerSHA(fsys, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 
 	o := &Overlay{
 		ID: parent.ID, Version: parent.Version, Description: parent.Description,
-		RequiresBindings: parent.RequiresBindings, BookSHA: sha, BookName: m.Name,
+		RequiresBindings: parent.RequiresBindings, BookSHA: sha, BookFiles: files, BookName: m.Name,
 		SnapshotSHA: parent.SnapshotSHA,
 		source:      parent.source,
 		components:  parent.components, Region: parent.Region, RequiresOverlays: parent.RequiresOverlays, Fixes: parent.Fixes,
@@ -168,11 +168,11 @@ func layerSHA(fsys fs.FS, dir string) (string, []string, error) {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("book layer: %s is not a regular file", p)
-		}
 		if strings.ContainsAny(p, "\r\n") {
 			return fmt.Errorf("book layer: %q has a line break in its name", p)
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("book layer: %s is not a regular file", p)
 		}
 		info, err := d.Info()
 		if err != nil {

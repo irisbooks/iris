@@ -118,6 +118,9 @@ type Overlay struct {
 	// BookSHA is set when a book layer (config/overlays/) is merged in:
 	// the content hash its provenance is labelled with (`book:<sha>`).
 	BookSHA string
+	// BookFiles are the files BookSHA covers, the only ones the layer is
+	// made of, by their path from the folder that holds config/overlays/.
+	BookFiles []string
 	// BookName is the book layer's own short name, by language, when it gives one.
 	BookName map[string]string
 

@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +38,7 @@ func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, ask *env)
 	if isTrustedOverlay(bookPath, merged.BookSHA) {
 		return merged, nil
 	}
-	if ask != nil && promptTrustOverlay(ask, bookPath, merged) {
+	if ask != nil && promptTrustOverlay(ask, merged) {
 		if err := recordTrustedOverlay(bookPath, merged.BookSHA); err != nil {
 			fmt.Fprintf(ask.Err, "iris: could not record trust: %v\n", err)
 		}
@@ -49,29 +48,17 @@ func loadTrustedBookLayer(bookPath string, published *overlay.Overlay, ask *env)
 		map[string]any{"sha": merged.BookSHA})}
 }
 
-// bookLayerFiles lists the layer's files, book-relative.
-func bookLayerFiles(bookPath, dir string) []string {
-	var out []string
-	root := filepath.Join(bookPath, filepath.FromSlash(dir))
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return nil
-		}
-		rel, _ := filepath.Rel(bookPath, p)
-		out = append(out, filepath.ToSlash(rel))
-		return nil
-	})
-	return out
-}
-
-func describeBookLayer(w io.Writer, bookPath string, merged *overlay.Overlay, dir string) {
+// describeBookLayer says what trusting merged's book layer, at dir in the book,
+// would trust. The layer's author chose the file names, so each stays one line
+// of text, and only the files the trusted hash covers are listed.
+func describeBookLayer(w io.Writer, merged *overlay.Overlay, dir string) {
 	if dir == book.DirOverlays {
 		fmt.Fprintf(w, "This book carries its own overlay layer (book:%s):\n", merged.BookSHA)
 	} else {
-		fmt.Fprintf(w, "Retained local overlay (book:%s), with original parents %s:\n", merged.BookSHA, merged.Pin())
+		fmt.Fprintf(w, "Retained local overlay (book:%s), with original parents %s:\n", merged.BookSHA, termSafeLine(merged.Pin()))
 	}
-	for _, f := range bookLayerFiles(bookPath, dir) {
-		fmt.Fprintf(w, "  %s\n", f)
+	for _, f := range merged.BookFiles {
+		fmt.Fprintf(w, "  %s\n", termSafeLine(strings.TrimSuffix(dir, book.DirOverlays)+f))
 	}
 	n := 0
 	for _, r := range merged.Rules {
@@ -90,13 +77,13 @@ func describeBookLayer(w io.Writer, bookPath string, merged *overlay.Overlay, di
 			nd++
 		}
 	}
-	fmt.Fprintf(w, "  %d rule(s), %d recipe(s), %d derivation(s) on top of %s.\n", n, nr, nd, merged.Pin())
+	fmt.Fprintf(w, "  %d rule(s), %d recipe(s), %d derivation(s) on top of %s.\n", n, nr, nd, termSafeLine(merged.Pin()))
 	fmt.Fprintln(w, "  Its rules can refuse writes and its recipes can propose figures on this machine;")
 	fmt.Fprintln(w, "  they cannot read files, reach the network, or change the engine's own checks.")
 }
 
-func promptTrustOverlay(e *env, bookPath string, merged *overlay.Overlay) bool {
-	describeBookLayer(e.Err, bookPath, merged, book.DirOverlays)
+func promptTrustOverlay(e *env, merged *overlay.Overlay) bool {
+	describeBookLayer(e.Err, merged, book.DirOverlays)
 	fmt.Fprint(e.Err, "Trust it on this machine? [y/N] ")
 	line, _ := bufio.NewReader(e.In).ReadString('\n')
 	switch strings.ToLower(strings.TrimSpace(line)) {
@@ -157,7 +144,7 @@ func cmdOverlayTrust(e *env, args []string) int {
 	if err != nil {
 		return failed(e, cmd, err)
 	}
-	describeBookLayer(e.Out, bookPath, merged, dir)
+	describeBookLayer(e.Out, merged, dir)
 	if isTrustedOverlay(bookPath, merged.BookSHA) {
 		fmt.Fprintln(e.Out, "Already trusted on this machine.")
 		return 0
