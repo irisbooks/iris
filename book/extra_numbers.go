@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -160,7 +161,7 @@ func (a outAsset) MarshalYAML() (any, error) {
 }
 
 // maxExtraScanBytes is twice the largest source the parsers accept.
-const maxExtraScanBytes = 2 * MaxJournalBytes
+const maxExtraScanBytes = 2 * booktext.MaxJournalBytes
 
 // The ordinary YAML decoder remains authoritative for normal values. Repair
 // only numbers outside its exact integer/finite nonzero floating-point range.
@@ -192,10 +193,10 @@ func preserveExtraNumbers(extra map[string]any, node *yaml.Node) error {
 			}
 			return nil
 		}
-		if found := mappingValue(node, key); found != nil {
+		if found := booktext.MappingValue(node, key); found != nil {
 			return found
 		}
-		return field(mappingValue(node, "<<"), key, depth+1)
+		return field(booktext.MappingValue(node, "<<"), key, depth+1)
 	}
 	var restore func(any, *yaml.Node, int) (any, error)
 	restore = func(value any, node *yaml.Node, depth int) (any, error) {

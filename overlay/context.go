@@ -7,6 +7,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/validate"
 )
@@ -342,7 +343,7 @@ func BuildContext(in ContextInput) Context {
 		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "warning", Code: "task.unavailable", Message: fmt.Sprintf("Task %s is not supplied by the enabled exact packages", in.Task)})
 	}
 	if checks.Err() != nil {
-		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: string(book.MsgOverlayChecksIncomplete), Message: checks.Err().Error()})
+		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "error", Code: string(bookmsg.OverlayChecksIncomplete), Message: checks.Err().Error()})
 		out.Capabilities = []string{"read-reference", "core-validation"}
 	}
 	return out

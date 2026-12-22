@@ -6,6 +6,7 @@ import (
 	"io/fs"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -36,7 +37,7 @@ func FreezeFiles(files []book.SeedFile) (string, error) {
 	for i, file := range files {
 		raw := file.Content
 		if !book.IsBinaryPath(file.Path) {
-			raw = book.Canonicalize(raw)
+			raw = booktext.Canonicalize(raw)
 		}
 		rows[i] = frozenFile{Path: file.Path, Content: raw, SHA256: book.HashRawBytes(raw)}
 	}

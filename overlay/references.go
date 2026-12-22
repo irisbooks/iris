@@ -7,6 +7,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // Reference fields name things the book already defines. A field of type
@@ -195,7 +196,7 @@ func (s BookSetting) Accounts() []string {
 }
 
 func referenceIssue(f Field, texts map[string]string) *book.Issue {
-	issue := book.NewIssue("error", book.FileBook, book.MsgOverlayFieldInvalid, map[string]any{"field": f.Path, "err": texts["en"], "overlay": f.Owner})
+	issue := book.NewIssue("error", book.FileBook, bookmsg.OverlayFieldInvalid, map[string]any{"field": f.Path, "err": texts["en"], "overlay": f.Owner})
 	issue.Texts = texts
 	return &issue
 }

@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestSourceViewsValidateAllNativeVariantsWithoutCompilingPolicy(t *testing.T) {
 	config := []byte("schema_version: 1\nbook_id: source\nname: Native views\nregion: JP\ncurrency: JPY\nfiscal_year: 2026\nfiscal_start_month: 1\nviews:\n- view: management\n  default: true\n  overlays: [missing@999]\n- view: tax\n  overlay_settings: {throwing: 'unknown_function()'}\n")
-	parsed, err := ValidateSourcePathWithUnits(book.FileBook, config, "", 0, book.Units{}, "", book.ViewSet{})
+	parsed, err := ValidateSourcePathWithUnits(book.FileBook, config, "", 0, book.Units{}, "", booktext.ViewSet{})
 	if err != nil || parsed.SourceViews == nil || parsed.SourceViews.Default != "management" {
 		t.Fatal(parsed, err)
 	}
@@ -40,11 +41,11 @@ func TestSourceViewsValidateAllNativeVariantsWithoutCompilingPolicy(t *testing.T
 	if _, err := ValidateSourcePathWithUnits("journals/2026-10/source.md", []byte(bad), "", 0, book.Units{}, "", set); err == nil {
 		t.Fatal("view acquired independent lifecycle authority")
 	}
-	if _, err := ValidateSourcePathWithUnits("journals/2026-10/source.md", source, "", 0, book.Units{}, "", book.ViewSet{}); err == nil {
+	if _, err := ValidateSourcePathWithUnits("journals/2026-10/source.md", source, "", 0, book.Units{}, "", booktext.ViewSet{}); err == nil {
 		t.Fatal("view source resolved without Book declarations")
 	}
 	changedIdentity := strings.Replace(string(config), "- view: tax", "- view: tax\n  currency: USD\n  scale: 2", 1)
-	if _, err := ValidateSourcePathWithUnits(book.FileBook, []byte(changedIdentity), "", 0, book.Units{}, "", book.ViewSet{}); err == nil {
+	if _, err := ValidateSourcePathWithUnits(book.FileBook, []byte(changedIdentity), "", 0, book.Units{}, "", booktext.ViewSet{}); err == nil {
 		t.Fatal("view changed the Book monetary identity")
 	}
 }
@@ -59,7 +60,7 @@ func TestSourceViewsBoundResolutionAndHostIdentity(t *testing.T) {
 		{"", "units: [{symbol: CUSTOM, scale: 2}, {symbol: CUSTOM, scale: 2}]"},
 	} {
 		raw := base + tc.root + "views: {view: management, " + tc.patch + "}\n"
-		if _, err := ValidateSourcePathWithUnits(book.FileBook, []byte(raw), "", 0, book.Units{}, "", book.ViewSet{}); err == nil {
+		if _, err := ValidateSourcePathWithUnits(book.FileBook, []byte(raw), "", 0, book.Units{}, "", booktext.ViewSet{}); err == nil {
 			t.Fatal("view source changed host identity/settings", raw)
 		}
 	}
@@ -70,7 +71,7 @@ func TestSourceViewsBoundResolutionAndHostIdentity(t *testing.T) {
 			raw += "  default: true\n"
 		}
 	}
-	if _, err := ValidateSourcePathWithUnits(book.FileBook, []byte(raw), "", 0, book.Units{}, "", book.ViewSet{}); err == nil {
+	if _, err := ValidateSourcePathWithUnits(book.FileBook, []byte(raw), "", 0, book.Units{}, "", booktext.ViewSet{}); err == nil {
 		t.Fatal("source resolution accepted too many variants")
 	}
 }

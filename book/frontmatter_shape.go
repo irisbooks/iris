@@ -5,6 +5,9 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // localText pairs an EN and a JA rendering of a short noun phrase used
@@ -98,7 +101,7 @@ type FrontmatterShapeIssue struct {
 
 // localTextWithSuffix is a bilingual descriptor plus a non-localized
 // trailing sample (the offending scalar's value). It satisfies the
-// For(lang) interface FormatMessage late-binds, so the descriptor
+// For(lang) interface bookmsg.Format late-binds, so the descriptor
 // localizes while the user's own value stays verbatim in either language.
 type localTextWithSuffix struct {
 	text   localText
@@ -107,7 +110,7 @@ type localTextWithSuffix struct {
 
 func (l localTextWithSuffix) For(lang string) string { return l.text.For(lang) + l.suffix }
 
-// args returns the MsgFrontmatterFieldShape substitution map. The
+// args returns the bookmsg.FrontmatterFieldShape substitution map. The
 // expected/got descriptors are the bilingual localText values themselves,
 // not pre-resolved strings, so whoever renders picks the language — an
 // Issue built from this and later Localize'd to JA gets JA descriptors
@@ -124,17 +127,17 @@ func (i FrontmatterShapeIssue) args() map[string]any {
 
 // Localize renders the issue in the given language. Combines the field
 // name, line number, the expected/got descriptors, and the example
-// snippet via MsgFrontmatterFieldShape.
+// snippet via bookmsg.FrontmatterFieldShape.
 func (i FrontmatterShapeIssue) Localize(lang string) string {
-	return FormatMessage(MsgFrontmatterFieldShape, i.args(), lang)
+	return bookmsg.Format(bookmsg.FrontmatterFieldShape, i.args(), lang)
 }
 
 // ToIssue promotes the shape issue into a report Issue carrying the
-// MsgFrontmatterFieldShape code and bilingual descriptor args, so JA
+// bookmsg.FrontmatterFieldShape code and bilingual descriptor args, so JA
 // surfaces render fully-Japanese rather than a JA template with EN
 // "expected/got" fragments.
 func (i FrontmatterShapeIssue) ToIssue(filePath string) Issue {
-	issue := NewIssue(SeverityError, filePath, MsgFrontmatterFieldShape, i.args())
+	issue := NewIssue(SeverityError, filePath, bookmsg.FrontmatterFieldShape, i.args())
 	issue.Field = i.Field
 	return issue
 }
@@ -172,7 +175,7 @@ func (e *FrontmatterError) Error() string {
 // the frontmatter slice (no doc-level wrapping). When the caller passes
 // a yaml.DocumentNode wrapper we unwrap to its first Content entry.
 func validateJournalFrontmatterShape(node *yaml.Node) []FrontmatterShapeIssue {
-	root := unwrapDoc(node)
+	root := booktext.Unwrap(node)
 	if root == nil {
 		return nil
 	}
@@ -426,19 +429,6 @@ func walkLines(v *yaml.Node) []FrontmatterShapeIssue {
 }
 
 // --- helpers ---
-
-func unwrapDoc(n *yaml.Node) *yaml.Node {
-	if n == nil {
-		return nil
-	}
-	if n.Kind == yaml.DocumentNode {
-		if len(n.Content) == 0 {
-			return nil
-		}
-		return n.Content[0]
-	}
-	return n
-}
 
 func yamlKindLocal(n *yaml.Node) localText {
 	if n == nil {

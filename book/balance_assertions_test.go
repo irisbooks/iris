@@ -3,6 +3,9 @@ package book
 import (
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func TestBalanceAssertionSourceContract(t *testing.T) {
@@ -39,10 +42,10 @@ func TestBalanceAssertionSourceContract(t *testing.T) {
 	if err := ValidateBalanceAssertions(parsed); err == nil {
 		t.Fatal("unbounded observation count accepted")
 	}
-	if _, err := ParseBalanceAssertionsBytes([]byte(strings.Repeat(" ", MaxConfigBytes+1))); err == nil {
+	if _, err := ParseBalanceAssertionsBytes([]byte(strings.Repeat(" ", booktext.MaxConfigBytes+1))); err == nil {
 		t.Fatal("unbounded source bytes accepted")
 	}
-	message := FormatMessage(MsgBalanceAssertionMismatch, map[string]any{"id": "bank", "account": "Assets:Cash", "date": "2026-10-24", "scope": "posted", "unit": "JPY", "actual": "100", "expected": "110", "difference": "-10"}, "en")
+	message := bookmsg.Format(bookmsg.BalanceAssertionMismatch, map[string]any{"id": "bank", "account": "Assets:Cash", "date": "2026-10-24", "scope": "posted", "unit": "JPY", "actual": "100", "expected": "110", "difference": "-10"}, "en")
 	if !strings.Contains(message, "actual 100, expected 110, difference -10") {
 		t.Fatal("numeric result was not rendered", message)
 	}

@@ -12,7 +12,7 @@ exec iris overlay install --pin journal-balance@2026.11.2 book
 
 exits 0 iris overlay select --pin jp-declining-balance@2026.11.2 --pin inventory-disposal@2026.11.3 --pin journal-balance@2026.11.2 --dry-run --json book
 cmp stdout want/select-preview.json
-exits 0 iris overlay select --pin jp-declining-balance@2026.11.2 --pin inventory-disposal@2026.11.3 --pin journal-balance@2026.11.2 --revision a7addebebb9a43c6c38881cce768c6624512f54570e3a37ce8e0d2442ff22952 --json book
+exits 0 iris overlay select --pin jp-declining-balance@2026.11.2 --pin inventory-disposal@2026.11.3 --pin journal-balance@2026.11.2 --revision 4c4bbca05501eb4fbcc7534afc49e93cc87e6f8b1c93d4dc356f7441a6fd0ea2 --json book
 cmp stdout want/select-apply.json
 cmp book/config/book.yaml want/book-selected.yaml
 
@@ -154,13 +154,13 @@ acquisition_journal: "[[pc]]"
     }
   ],
   "compatible": true,
-  "configHash": "sha256:d4926f34db280d0b232a84175c07ee28cc6cb6ec9e0eacfc509444773b1cd8cc",
+  "configHash": "sha256:5fe69466e43809d3c10f33b507f220f1458ccde3c0e633b4b06087d6cb3fe141",
   "coreChecksRemain": true,
   "dependencies": [],
   "diagnostics": [
     {
       "code": "selection.local-untrusted",
-      "message": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576 remains inactive until explicitly trusted on this machine",
+      "message": "book:42cefa25dfd0690b68d2b7fb976d4cc17f4be3d62e6923f9e3c68be9d1fc7578 remains inactive until explicitly trusted on this machine",
       "severity": "warning"
     }
   ],
@@ -168,14 +168,14 @@ acquisition_journal: "[[pc]]"
   "ledgerEvaluated": false,
   "localEnabledAfter": false,
   "localEnabledBefore": false,
-  "localSource": "book:c48cef918c727311e16d8d54984e016810155266b2906fa38c439543d0deb4a4",
-  "localSourceAfter": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576",
+  "localSource": "book:5a5e97cb1a8a7c25706e1c954652379310ea3f54fd2021c966e1e9b851b96e5a",
+  "localSourceAfter": "book:42cefa25dfd0690b68d2b7fb976d4cc17f4be3d62e6923f9e3c68be9d1fc7578",
   "localTrusted": false,
   "localTrustedAfter": false,
   "operation": "select",
   "replayEvaluated": false,
   "retainedResults": 0,
-  "revision": "a7addebebb9a43c6c38881cce768c6624512f54570e3a37ce8e0d2442ff22952",
+  "revision": "4c4bbca05501eb4fbcc7534afc49e93cc87e6f8b1c93d4dc356f7441a6fd0ea2",
   "schemaVersion": 1
 }
 -- want/select-apply.json --
@@ -209,13 +209,13 @@ acquisition_journal: "[[pc]]"
     }
   ],
   "compatible": true,
-  "configHash": "sha256:d4926f34db280d0b232a84175c07ee28cc6cb6ec9e0eacfc509444773b1cd8cc",
+  "configHash": "sha256:5fe69466e43809d3c10f33b507f220f1458ccde3c0e633b4b06087d6cb3fe141",
   "coreChecksRemain": true,
   "dependencies": [],
   "diagnostics": [
     {
       "code": "selection.local-untrusted",
-      "message": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576 remains inactive until explicitly trusted on this machine",
+      "message": "book:42cefa25dfd0690b68d2b7fb976d4cc17f4be3d62e6923f9e3c68be9d1fc7578 remains inactive until explicitly trusted on this machine",
       "severity": "warning"
     }
   ],
@@ -223,14 +223,14 @@ acquisition_journal: "[[pc]]"
   "ledgerEvaluated": false,
   "localEnabledAfter": false,
   "localEnabledBefore": false,
-  "localSource": "book:c48cef918c727311e16d8d54984e016810155266b2906fa38c439543d0deb4a4",
-  "localSourceAfter": "book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576",
+  "localSource": "book:5a5e97cb1a8a7c25706e1c954652379310ea3f54fd2021c966e1e9b851b96e5a",
+  "localSourceAfter": "book:42cefa25dfd0690b68d2b7fb976d4cc17f4be3d62e6923f9e3c68be9d1fc7578",
   "localTrusted": false,
   "localTrustedAfter": false,
   "operation": "select",
   "replayEvaluated": false,
   "retainedResults": 0,
-  "revision": "a7addebebb9a43c6c38881cce768c6624512f54570e3a37ce8e0d2442ff22952",
+  "revision": "4c4bbca05501eb4fbcc7534afc49e93cc87e6f8b1c93d4dc356f7441a6fd0ea2",
   "schemaVersion": 1
 }
 -- want/book-selected.yaml --
@@ -244,9 +244,9 @@ scale: 0
 fiscal_start_month: 4
 fiscal_year: 2026
 overlays:
-    - inventory-disposal@2026.11.3
-    - journal-balance@2026.11.2
-    - jp-declining-balance@2026.11.2
+  - inventory-disposal@2026.11.3
+  - journal-balance@2026.11.2
+  - jp-declining-balance@2026.11.2
 -- want/guide.md --
 # Calculate a full-year declining-balance schedule
 
@@ -554,7 +554,7 @@ schedule_source:
     {
       "code": "overlay.book-layer-untrusted",
       "file": "config/overlays/overlay.yaml",
-      "message": "this book carries its own packages (config/overlays/, book:3fefbf39423a3f8ebaf355ffc80014c9114c5854d48377e9d31219c927d1f576) that this machine has not trusted yet — review them and run `iris overlay trust` to enable them; until then only the published packages apply",
+      "message": "this book carries its own packages (config/overlays/, book:42cefa25dfd0690b68d2b7fb976d4cc17f4be3d62e6923f9e3c68be9d1fc7578) that this machine has not trusted yet — review them and run `iris overlay trust` to enable them; until then only the published packages apply",
       "severity": "warning"
     }
   ],

@@ -19,6 +19,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // Journal line-count limits.
@@ -99,7 +101,7 @@ type ParsedPayload struct {
 	// JournalViews holds every native-validated alternative, never extra
 	// financial rows. Journal remains the declared default's read projection.
 	JournalViews    []JournalViewPayload
-	SourceViews     *book.ViewSet
+	SourceViews     *booktext.ViewSet
 	SourceViewNames []string
 	Asset           *book.Asset
 	AssetViews      []book.Asset
@@ -127,14 +129,14 @@ const (
 // MsgError builds an error from a catalog message. class is the
 // SCREAMING_SNAKE kind of refusal (e.g. UNKNOWN_ACCOUNT, IMMUTABLE), empty for
 // the rules on a file's content, where the handler renders PARSE_ERROR.
-func MsgError(field, class string, code book.MsgCode, args map[string]any) Issue {
+func MsgError(field, class string, code bookmsg.Code, args map[string]any) Issue {
 	issue := book.FieldIssue(field, code, args)
 	issue.Class = class
 	return issue
 }
 
 // MsgWarning is the Severity=warning variant of MsgError.
-func MsgWarning(field, class string, code book.MsgCode, args map[string]any) Issue {
+func MsgWarning(field, class string, code bookmsg.Code, args map[string]any) Issue {
 	issue := MsgError(field, class, code, args)
 	issue.Severity = SeverityWarning
 	return issue
@@ -240,7 +242,7 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 		pp := &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}
 		if canonical, ok := nearTypoCanonicalConfig(path); ok {
 			pp.Warnings = append(pp.Warnings, MsgWarning(
-				"path", "UNKNOWN_CONFIG_TYPO", book.MsgUnknownConfigTypo,
+				"path", "UNKNOWN_CONFIG_TYPO", bookmsg.UnknownConfigTypo,
 				map[string]any{"canonical": canonical},
 			))
 		}
@@ -282,7 +284,7 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 	default:
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("path", "", book.MsgPathUnknownPrefix, nil)},
+			Issues: []Issue{MsgError("path", "", bookmsg.PathUnknownPrefix, nil)},
 		}
 	}
 }
@@ -318,28 +320,28 @@ func nearTypoCanonicalConfig(path string) (string, bool) {
 // names that are not portable across operating systems.
 func checkPathShape(path string) error {
 	if path == "" {
-		return &Error{Issues: []Issue{MsgError("path", "", book.MsgFieldRequired, nil)}}
+		return &Error{Issues: []Issue{MsgError("path", "", bookmsg.FieldRequired, nil)}}
 	}
 	if !utf8.ValidString(path) {
-		return &Error{Path: path, Issues: []Issue{MsgError("path", "", book.MsgPathNotUTF8, nil)}}
+		return &Error{Path: path, Issues: []Issue{MsgError("path", "", bookmsg.PathNotUTF8, nil)}}
 	}
 	if strings.ContainsRune(path, '\\') {
-		return &Error{Path: path, Issues: []Issue{MsgError("path", "", book.MsgPathBackslash, nil)}}
+		return &Error{Path: path, Issues: []Issue{MsgError("path", "", bookmsg.PathBackslash, nil)}}
 	}
 	if strings.HasPrefix(path, "/") {
-		return &Error{Path: path, Issues: []Issue{MsgError("path", "", book.MsgPathAbsolute, nil)}}
+		return &Error{Path: path, Issues: []Issue{MsgError("path", "", bookmsg.PathAbsolute, nil)}}
 	}
 	if path == "." || path == ".." ||
 		strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") ||
 		strings.HasSuffix(path, "/.") || strings.HasSuffix(path, "/..") ||
 		strings.Contains(path, "/./") || strings.Contains(path, "/../") {
-		return &Error{Path: path, Issues: []Issue{MsgError("path", "", book.MsgPathTraversal, nil)}}
+		return &Error{Path: path, Issues: []Issue{MsgError("path", "", bookmsg.PathTraversal, nil)}}
 	}
 	// One spelling per file: "config//overlays/x.yaml" would otherwise
 	// pass prefix-based checks and then land on config/overlays/x.yaml
 	// once a client cleans it into a local path.
 	if strings.Contains(path, "//") || strings.HasSuffix(path, "/") {
-		return &Error{Path: path, Issues: []Issue{MsgError("path", "", book.MsgPathNotCanonical, nil)}}
+		return &Error{Path: path, Issues: []Issue{MsgError("path", "", bookmsg.PathNotCanonical, nil)}}
 	}
 	// Every member lands what one member writes, so a name Windows cannot
 	// create or rewrites on create (NUL, a:b.pdf, CLAUDE.md.) would stall
@@ -347,7 +349,7 @@ func checkPathShape(path string) error {
 	// terminals that print the path.
 	for _, seg := range strings.Split(path, "/") {
 		if !book.IsPortableSegment(seg) {
-			return &Error{Path: path, Issues: []Issue{MsgError("path", "", book.MsgPathNotPortable, nil)}}
+			return &Error{Path: path, Issues: []Issue{MsgError("path", "", bookmsg.PathNotPortable, nil)}}
 		}
 	}
 	return nil

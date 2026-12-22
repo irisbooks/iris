@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // writeJournal is a tiny helper: ensures the directory and writes a minimal
@@ -102,7 +104,7 @@ func TestValidateBook_MixedJournalLayout(t *testing.T) {
 }
 
 func TestValidateBook_FiscalYear(t *testing.T) {
-	issue := func(rep Report, code MsgCode) *Issue {
+	issue := func(rep Report, code bookmsg.Code) *Issue {
 		for i := range rep.Issues {
 			if rep.Issues[i].MsgCode == code {
 				return &rep.Issues[i]
@@ -121,8 +123,8 @@ func TestValidateBook_FiscalYear(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if iss := issue(rep, MsgFiscalYearMissing); iss == nil || iss.Severity != "error" {
-			t.Fatalf("want a %s error, got %+v", MsgFiscalYearMissing, rep.Issues)
+		if iss := issue(rep, bookmsg.FiscalYearMissing); iss == nil || iss.Severity != "error" {
+			t.Fatalf("want a %s error, got %+v", bookmsg.FiscalYearMissing, rep.Issues)
 		}
 	})
 
@@ -143,10 +145,10 @@ func TestValidateBook_FiscalYear(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if iss := issue(rep, MsgJournalBeforeBookYear); iss == nil || iss.Severity != "warning" || !strings.Contains(iss.FilePath, "2025-12-31-before") {
+		if iss := issue(rep, bookmsg.JournalBeforeBookYear); iss == nil || iss.Severity != "warning" || !strings.Contains(iss.FilePath, "2025-12-31-before") {
 			t.Errorf("want a before-year warning on the 2025 entry, got %+v", iss)
 		}
-		if iss := issue(rep, MsgJournalAfterBookYear); iss == nil || iss.Severity != "hint" || !strings.Contains(iss.FilePath, "2027-01-05-after") {
+		if iss := issue(rep, bookmsg.JournalAfterBookYear); iss == nil || iss.Severity != "hint" || !strings.Contains(iss.FilePath, "2027-01-05-after") {
 			t.Errorf("want an after-year hint on the 2027 entry, got %+v", iss)
 		}
 		if rep.Err() {
@@ -228,7 +230,7 @@ func TestValidateBook_FileRemovedDuringPass(t *testing.T) {
 			t.Fatalf("ValidateBook while files are removed: %v", err)
 		}
 		for _, issue := range rep.Issues {
-			if issue.MsgCode == MsgJournalParseError || issue.MsgCode == MsgAssetParseError {
+			if issue.MsgCode == bookmsg.JournalParseError || issue.MsgCode == bookmsg.AssetParseError {
 				t.Fatalf("a removed file is reported unreadable: %+v", issue)
 			}
 		}

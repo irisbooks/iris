@@ -9,6 +9,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/validate"
 	"github.com/irisbooks/iris/validate/verdict"
@@ -222,7 +223,7 @@ func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValida
 		book.WithFilingValidator(func(f book.Filing, rel string) []book.Issue {
 			journals, err := loadJournals()
 			if err != nil {
-				return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayChecksIncomplete, map[string]any{"err": err.Error()})}
+				return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayChecksIncomplete, map[string]any{"err": err.Error()})}
 			}
 			if f.Source.JournalPaths == book.JournalPathsBookRelativeV1 {
 				journals = append([]book.Journal(nil), journals...)
@@ -449,7 +450,7 @@ type validateBody struct {
 type validateIssueJSON struct {
 	Severity   string       `json:"severity"`
 	File       string       `json:"file"`
-	Code       book.MsgCode `json:"code,omitempty"`
+	Code       bookmsg.Code `json:"code,omitempty"`
 	Message    string       `json:"message"`
 	References []string     `json:"references,omitempty"`
 	// Source is the package that raised it, or "book" for the book's own

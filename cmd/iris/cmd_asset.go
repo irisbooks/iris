@@ -13,6 +13,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting/asset"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/validate"
 )
@@ -123,7 +124,7 @@ func cmdAssetDepreciate(e *env, args []string) int {
 		fmt.Fprintf(e.Err, "iris asset depreciate: %v\n", &book.NotBookError{Path: bookPath})
 		return 1
 	}
-	unlock, err := book.LockSync(bookPath)
+	unlock, err := booksync.Lock(bookPath)
 	if err != nil {
 		fmt.Fprintf(e.Err, "iris asset depreciate: %v\n", err)
 		return 1

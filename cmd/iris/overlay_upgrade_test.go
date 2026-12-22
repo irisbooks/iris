@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
@@ -303,9 +304,9 @@ func TestATrustedLayerThatCannotLoadSaysTheBookStops(t *testing.T) {
 			}
 		}
 		active, issues := resolveBookOverlay(root, cfg, nil)
-		want, severity := book.MsgOverlayBookLayerError, "warning"
+		want, severity := bookmsg.OverlayBookLayerError, "warning"
 		if trusted {
-			want, severity = book.MsgOverlayBookLayerStopped, "error"
+			want, severity = bookmsg.OverlayBookLayerStopped, "error"
 		}
 		if len(issues) != 1 || issues[0].MsgCode != want || issues[0].Severity != severity || (active == nil) != trusted {
 			t.Fatalf("trusted %v: %v %v", trusted, active != nil, issues)

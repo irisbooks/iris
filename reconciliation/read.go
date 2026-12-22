@@ -14,12 +14,12 @@ import (
 )
 
 type Report struct {
-	BookID     string                              `json:"bookId"`
-	FiscalYear int                                 `json:"fiscalYear"`
-	Revision   string                              `json:"revision"`
-	Source     string                              `json:"source"`
-	OK         bool                                `json:"ok"`
-	Results    []accounting.BalanceAssertionResult `json:"results"`
+	BookID     string                   `json:"bookId"`
+	FiscalYear int                      `json:"fiscalYear"`
+	Revision   string                   `json:"revision"`
+	Source     string                   `json:"source"`
+	OK         bool                     `json:"ok"`
+	Results    []BalanceAssertionResult `json:"results"`
 }
 
 // ReadBook checks the captured files again before returning. It neither
@@ -91,7 +91,7 @@ func ReadBook(root string) (Report, error) {
 			evidence[path] = book.ContentSha(path, raw)
 		}
 	}
-	results, err := accounting.CheckBalanceAssertions(cfg, chart, journals, assertions, evidence)
+	results, err := CheckBalanceAssertions(cfg, chart, journals, assertions, evidence)
 	if err != nil {
 		return Report{}, err
 	}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 )
 
@@ -47,14 +48,14 @@ func resolveBookOverlay(bookPath string, cfg book.Config, ask *env) (*overlay.Ov
 			}
 		}
 		if err != nil {
-			issue := book.NewIssue("error", book.FileBook, book.MsgOverlayConfigInvalid, map[string]any{"err": err.Error()})
+			issue := book.NewIssue("error", book.FileBook, bookmsg.OverlayConfigInvalid, map[string]any{"err": err.Error()})
 			// A reference problem has its reason in each language; the plain
 			// error text would carry the English one into a Japanese book.
 			var reference *overlay.ReferenceError
 			if errors.As(err, &reference) {
 				issue.Texts = map[string]string{}
 				for lang, text := range reference.Texts {
-					issue.Texts[lang] = book.FormatMessage(book.MsgOverlayConfigInvalid, map[string]any{"err": reference.Field + ": " + text}, lang)
+					issue.Texts[lang] = bookmsg.Format(bookmsg.OverlayConfigInvalid, map[string]any{"err": reference.Field + ": " + text}, lang)
 				}
 			}
 			issues = append(issues, issue)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
 	"github.com/irisbooks/iris/clock"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 	"github.com/irisbooks/iris/validate/verdict"
@@ -101,7 +102,7 @@ func (p *Plan) Apply() (Result, error) {
 		if err != nil {
 			return res, err
 		}
-		if body, err = book.WithOpeningInventory(body, p.OpeningInventory); err != nil {
+		if body, err = bookedit.WithOpeningInventory(body, p.OpeningInventory); err != nil {
 			return res, err
 		}
 		if err = writeRecord(target, book.FileBook, body); err != nil {
@@ -179,7 +180,7 @@ func (p *Plan) scaffold() error {
 	if err != nil {
 		return err
 	}
-	config, err := book.NextYearConfig(body, localID, p.FiscalYear+1, clock.Now())
+	config, err := bookedit.NextYearConfig(body, localID, p.FiscalYear+1, clock.Now())
 	if err != nil {
 		return err
 	}

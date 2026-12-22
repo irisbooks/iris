@@ -14,6 +14,7 @@ import (
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/analytics"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func day(s string) book.Date { d, _ := time.Parse("2006-01-02", s); return book.Date{Time: d} }
@@ -79,7 +80,7 @@ func TestCalculationsAgreeOnAnOpening(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			doc, err := book.ParseDocument(book.FileBook, []byte(config))
+			doc, err := booktext.ParseDocument(book.FileBook, []byte(config))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,7 +92,7 @@ func TestCalculationsAgreeOnAnOpening(t *testing.T) {
 				"journals/a-sale.md":    "date: 2026-01-01\nlines:\n  - {account: Assets:Fund, credit: 1, quantity: 6, unit: FUND}\n  - {account: Assets:Bank, debit: 900}\n  - {account: Income:Gain, credit: 899}\n",
 			} {
 				raw := []byte("---\nschema_version: 1\nstatus: posted\n" + text + "---\n")
-				d, err := book.ParseDocument(path, raw)
+				d, err := booktext.ParseDocument(path, raw)
 				if err != nil {
 					t.Fatal(err)
 				}

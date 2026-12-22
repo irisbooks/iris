@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // TestIssuesNameFilesWithSlashes keeps every path validate reports
@@ -33,7 +35,7 @@ func TestIssuesNameFilesWithSlashes(t *testing.T) {
 	}
 	// Validators that name the file as they found it, absolute, as the
 	// asset validators do.
-	named := func(a Asset) []Issue { return []Issue{NewIssue("hint", a.FilePath, MsgAssetParseError, nil)} }
+	named := func(a Asset) []Issue { return []Issue{NewIssue("hint", a.FilePath, bookmsg.AssetParseError, nil)} }
 	rep, err := ValidateBook(root,
 		WithAssetValidator(named),
 		WithBookAssetsValidator(func(as []Asset) []Issue { return named(as[0]) }),

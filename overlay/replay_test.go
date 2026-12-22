@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestRecipeReplayDispatchesRecordedPrimitiveVersion(t *testing.T) {
@@ -45,16 +46,16 @@ result: head
 		t.Fatal("v1 record did not replay", issues)
 	}
 	a.Schedule = current.Rows
-	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayMismatch {
+	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayReplayMismatch {
 		t.Fatal("v2 rows accepted as v1 output", issues)
 	}
 	a.Schedule = old.Rows
 	a.ScheduleSource.Primitives = map[string]int{"declining_table": 99}
-	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayReplayUnavailable {
+	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayReplayUnavailable {
 		t.Fatal("unknown version guessed", issues)
 	}
 	a.ScheduleSource.Primitives = nil
-	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != book.MsgOverlayRecipeError {
+	if issues := o.replayAsset(book.Config{}, a); len(issues) != 1 || issues[0].MsgCode != bookmsg.OverlayRecipeError {
 		t.Fatal("missing version guessed", issues)
 	}
 	budget := newExecutionBudget()
@@ -69,11 +70,11 @@ result: head
 	}
 }
 
-func replayCodes(issues []book.Issue) []book.MsgCode {
-	var out []book.MsgCode
+func replayCodes(issues []book.Issue) []bookmsg.Code {
+	var out []bookmsg.Code
 	for _, i := range issues {
 		switch i.MsgCode {
-		case book.MsgOverlayReplayMismatch, book.MsgOverlayReplayUnavailable, book.MsgOverlayRecipeError:
+		case bookmsg.OverlayReplayMismatch, bookmsg.OverlayReplayUnavailable, bookmsg.OverlayRecipeError:
 			out = append(out, i.MsgCode)
 		}
 	}
@@ -131,7 +132,7 @@ func TestReplay_DisposedAssetReplaysRowsBeforeDisposal(t *testing.T) {
 
 	a.Schedule[1].Amount++
 	got := replayCodes(ov.ValidateAsset(book.Config{}, a))
-	if len(got) != 1 || got[0] != book.MsgOverlayReplayMismatch {
+	if len(got) != 1 || got[0] != bookmsg.OverlayReplayMismatch {
 		t.Fatalf("tampered pre-disposal row: want replay mismatch, got %v", got)
 	}
 }

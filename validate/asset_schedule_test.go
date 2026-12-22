@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // scheduledAsset is a known-good recorded-schedule asset: two annual
@@ -35,7 +36,7 @@ func codesFor(a book.Asset) []string {
 	return out
 }
 
-func hasCode(a book.Asset, code book.MsgCode) bool {
+func hasCode(a book.Asset, code bookmsg.Code) bool {
 	for _, i := range StructuralAssetIssues(a, 0) {
 		if i.MsgCode == code {
 			return true
@@ -53,7 +54,7 @@ func TestSchedule_ValidTablePasses(t *testing.T) {
 func TestSchedule_TotalMustTieToCostMinusSalvage(t *testing.T) {
 	a := scheduledAsset()
 	a.Schedule[1].Amount = 399_998 // one yen short
-	if !hasCode(a, book.MsgAssetScheduleTotalMismatch) {
+	if !hasCode(a, bookmsg.AssetScheduleTotalMismatch) {
 		t.Errorf("expected total mismatch, got %v", codesFor(a))
 	}
 }
@@ -73,10 +74,10 @@ func TestSchedule_DisposedTableMayFallShort(t *testing.T) {
 	}
 
 	a.Schedule[1].Amount = 400_000 // 1,000,000 against a 999,999 depreciable amount
-	if !hasCode(a, book.MsgAssetScheduleExceedsTotal) {
+	if !hasCode(a, bookmsg.AssetScheduleExceedsTotal) {
 		t.Errorf("expected exceeds-total, got %v", codesFor(a))
 	}
-	if hasCode(a, book.MsgAssetScheduleTotalMismatch) {
+	if hasCode(a, bookmsg.AssetScheduleTotalMismatch) {
 		t.Errorf("disposed asset must not report the exact-total mismatch, got %v", codesFor(a))
 	}
 }
@@ -85,27 +86,27 @@ func TestSchedule_RejectsMalformedRows(t *testing.T) {
 	cases := []struct {
 		name  string
 		mutue func(*book.Asset)
-		want  book.MsgCode
+		want  bookmsg.Code
 	}{
 		{"descending", func(a *book.Asset) {
 			a.Schedule[0].Period = book.NewMonth(2029, 3)
-		}, book.MsgAssetScheduleNotAscending},
+		}, bookmsg.AssetScheduleNotAscending},
 		{"duplicate period", func(a *book.Asset) {
 			a.Schedule[1].Period = book.NewMonth(2027, 3)
-		}, book.MsgAssetScheduleNotAscending},
+		}, bookmsg.AssetScheduleNotAscending},
 		{"negative amount", func(a *book.Asset) {
 			a.Schedule[0].Amount = -1
 			a.Schedule[1].Amount = 1_000_000
-		}, book.MsgAssetScheduleAmountNegative},
+		}, bookmsg.AssetScheduleAmountNegative},
 		{"before acquisition", func(a *book.Asset) {
 			a.Schedule[0].Period = book.NewMonth(2026, 1)
-		}, book.MsgAssetScheduleBeforeAcquisition},
+		}, bookmsg.AssetScheduleBeforeAcquisition},
 		{"past useful life", func(a *book.Asset) {
 			a.Schedule[1].Period = book.NewMonth(2040, 3)
-		}, book.MsgAssetScheduleBeyondLife},
+		}, bookmsg.AssetScheduleBeyondLife},
 		{"after disposal", func(a *book.Asset) {
 			a.Disposal = &book.Disposal{Date: book.NewDate(2027, 6, 30), Proceeds: 0}
-		}, book.MsgAssetScheduleAfterDisposal},
+		}, bookmsg.AssetScheduleAfterDisposal},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,7 +123,7 @@ func TestSchedule_RejectedOnExpensed(t *testing.T) {
 	a := scheduledAsset()
 	a.Method = book.AssetMethodExpensed
 	a.UsefulLifeMonths = 0
-	if !hasCode(a, book.MsgAssetScheduleForExpensed) {
+	if !hasCode(a, bookmsg.AssetScheduleForExpensed) {
 		t.Errorf("expected schedule-for-expensed, got %v", codesFor(a))
 	}
 }
@@ -234,11 +235,11 @@ accumulated_depreciation_account: "資産:減価償却累計額"
 // declining-balance math, so the label demands a recorded table.
 func TestSchedule_RequiredForDecliningBalance(t *testing.T) {
 	a := scheduledAsset()
-	if hasCode(a, book.MsgAssetScheduleRequired) {
+	if hasCode(a, bookmsg.AssetScheduleRequired) {
 		t.Errorf("a recorded schedule satisfies declining_balance, got %v", codesFor(a))
 	}
 	a.Schedule = nil
-	if !hasCode(a, book.MsgAssetScheduleRequired) {
+	if !hasCode(a, bookmsg.AssetScheduleRequired) {
 		t.Errorf("declining_balance without a schedule must be refused, got %v", codesFor(a))
 	}
 }

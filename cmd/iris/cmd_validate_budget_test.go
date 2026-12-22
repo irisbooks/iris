@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay"
 )
 
@@ -37,7 +38,7 @@ func TestValidateFixDoesNotWriteEarlierProposalsWhenChecksCannotFinish(t *testin
 	out := captureStdout(t, func(e *env) int { code = cmdValidate(e, []string{"--json", "--apply", root}); return code })
 	after, _ := os.ReadFile(filepath.Join(root, rel))
 	largeAfter, _ := os.ReadFile(filepath.Join(root, later))
-	if code != 1 || !strings.Contains(out, string(book.MsgOverlayChecksIncomplete)) || !strings.Contains(out, "Record validation test value") {
+	if code != 1 || !strings.Contains(out, string(bookmsg.OverlayChecksIncomplete)) || !strings.Contains(out, "Record validation test value") {
 		t.Fatal("incomplete checks/hints were not reported", code, out)
 	}
 	if !bytes.Equal(before, after) || !bytes.Equal(largeBefore, largeAfter) {

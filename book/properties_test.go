@@ -21,6 +21,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/internal/testgen"
 	"github.com/irisbooks/iris/jsonx"
 )
@@ -29,7 +31,7 @@ const seedCount = 200
 
 var (
 	journalFile = regexp.MustCompile(`/journals/\d{4}-\d{2}/[^/]+\.md$`)
-	bookFile    = regexp.MustCompile(`/(config|assets|filings|notes)/.+\.(md|yaml)$|/book/testdata/views/[^/]+\.yaml$`)
+	bookFile    = regexp.MustCompile(`/(config|assets|filings|notes)/.+\.(md|yaml)$|/book/booktext/testdata/views/[^/]+\.yaml$`)
 )
 
 // scales are the minor-unit exponents the round trips use: whole units,
@@ -52,7 +54,7 @@ func FuzzJournalRoundTrip(f *testing.F) {
 		if err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		if !book.IsCanonical(written) {
+		if !booktext.IsCanonical(written) {
 			t.Fatalf("written bytes aren't canonical:\n%s", written)
 		}
 		read, err := book.ParseJournalBytes(j.FilePath, written, scale, testgen.Units)
@@ -134,7 +136,7 @@ func textKeys(v any) any {
 }
 
 func canonicalBody(body string) string {
-	return strings.Trim(string(book.Canonicalize([]byte(body))), "\n")
+	return strings.Trim(string(booktext.Canonicalize([]byte(body))), "\n")
 }
 
 func quote(s string) string { return "\"" + strings.ReplaceAll(s, "\n", `\n`) + "\"" }
@@ -257,7 +259,7 @@ func editScalar(t *testing.T, written []byte, paths []string, edit func(*yaml.No
 	fm, body, frontmatter := written, []byte(nil), false
 	if bytes.HasPrefix(written, []byte("---\n")) {
 		var err error
-		if fm, body, err = book.SplitFrontmatter(written); err != nil {
+		if fm, body, err = booktext.SplitFrontmatter(written); err != nil {
 			t.Fatalf("%v\n%s", err, written)
 		}
 		frontmatter = true
@@ -354,7 +356,7 @@ func writeOpeningInventory(t *testing.T, s *testgen.Source, _ int) []byte {
 	for range 1 + s.Intn(3) {
 		entries = append(entries, opening(s, units))
 	}
-	written, err := book.WithOpeningInventory(configFile(t, c), entries)
+	written, err := bookedit.WithOpeningInventory(configFile(t, c), entries)
 	if err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -362,7 +364,7 @@ func writeOpeningInventory(t *testing.T, s *testgen.Source, _ int) []byte {
 }
 
 // FuzzDocumentWrites checks I7 for the writes that go through a journal's
-// parsed tree (book.Document) rather than its record: written again,
+// parsed tree (booktext.Document) rather than its record: written again,
 // without its views, approved, or edited in one field, the journal reads
 // back with every other field as it was, text included (a string that
 // starts with line breaks or holds a tab keeps them).
@@ -384,7 +386,7 @@ func FuzzDocumentWrites(f *testing.F) {
 			read, err := book.ParseJournalBytes(j.FilePath, b, scale, testgen.Units)
 			return err == nil && journalDifference(j, read) == ""
 		})
-		doc, err := book.ParseDocument(j.FilePath, written)
+		doc, err := booktext.ParseDocument(j.FilePath, written)
 		if err != nil {
 			t.Fatalf("read as a document: %v\n%s", err, written)
 		}
@@ -401,11 +403,14 @@ func FuzzDocumentWrites(f *testing.F) {
 				t.Fatalf("%s changed the %s:\n%s\n---- became ----\n%s", how, diff, written, out)
 			}
 		}
-		out, err := doc.Serialize()
-		check("writing the document again", out, err, j)
-		out, err = doc.BaseBytes()
+		again, err := doc.Rewrite(func(*booktext.Revision) error { return nil })
+		if err != nil {
+			t.Fatalf("rewrite: %v\n%s", err, written)
+		}
+		check("writing the document again", again.Bytes(), nil, j)
+		out, err := doc.BaseBytes()
 		check("writing the document without views", out, err, j)
-		out, err = book.ApproveJournalSource(j.FilePath, written, book.HashBytes(written))
+		out, err = bookedit.ApproveJournalSource(j.FilePath, written, book.HashBytes(written))
 		approved := j
 		approved.Status = book.StatusPosted
 		check("approving", out, err, approved)
@@ -413,16 +418,14 @@ func FuzzDocumentWrites(f *testing.F) {
 		if err != nil {
 			t.Fatalf("edit: %v", err)
 		}
-		out, err = edited.Serialize()
 		tagged := j
 		tagged.Tags = []string{"edited"}
-		check("editing the tags", out, err, tagged)
+		check("editing the tags", edited.Bytes(), nil, tagged)
 
-		correction, err := doc.CorrectionDraft("Reverses the entry.")
+		correction, err := bookedit.CorrectionDraft(doc, "Reverses the entry.")
 		if err != nil {
 			t.Fatalf("correction: %v", err)
 		}
-		out, err = correction.Serialize()
 		reversed := j
 		reversed.Extra, reversed.Body = nil, "Reverses the entry."
 		reversed.Lines = slices.Clone(j.Lines)
@@ -431,7 +434,7 @@ func FuzzDocumentWrites(f *testing.F) {
 			l.Side = map[book.Side]book.Side{book.SideDebit: book.SideCredit, book.SideCredit: book.SideDebit}[l.Side]
 			reversed.Lines[i] = l
 		}
-		check("drafting a correction", out, err, reversed)
+		check("drafting a correction", correction.Bytes(), nil, reversed)
 	})
 }
 
@@ -563,8 +566,8 @@ var readers = []struct {
 	{"balance assertions", func(b []byte) error { _, err := book.ParseBalanceAssertionsBytes(b); return err }, nil},
 	{"statement layout", func(b []byte) error { _, err := book.ParseStatementLayout(b); return err }, nil},
 	{"transport config", func(b []byte) error { _, err := book.ParseTransportConfigBytes(b); return err }, nil},
-	{"document", func(b []byte) error { _, err := book.ParseDocument("journals/2026-01/fuzz.md", b); return err }, nil},
-	{"frontmatter", func(b []byte) error { _, _, err := book.SplitFrontmatter(b); return err }, nil},
+	{"document", func(b []byte) error { _, err := booktext.ParseDocument("journals/2026-01/fuzz.md", b); return err }, nil},
+	{"frontmatter", func(b []byte) error { _, _, err := booktext.SplitFrontmatter(b); return err }, nil},
 }
 
 // FuzzReadBookFiles checks I10 for the book's other files.

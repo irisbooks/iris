@@ -6,6 +6,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
@@ -43,12 +44,21 @@ func SerializeJournal(j Journal, scale int, units Units) ([]byte, error) {
 	out := journalForWrite(j, scale, units)
 	var buf bytes.Buffer
 	buf.WriteString("---\n")
-	if err := encodeYAML(&buf, out); err != nil {
+	if err := booktext.EncodeYAML(&buf, out); err != nil {
 		return nil, fmt.Errorf("encode frontmatter: %w", err)
 	}
 	buf.WriteString("---\n")
-	writeBody(&buf, j.Body)
-	return Canonicalize(buf.Bytes()), nil
+	booktext.WriteBody(&buf, j.Body)
+	return booktext.Canonicalize(buf.Bytes()), nil
+}
+
+// JournalLinesNode writes journal lines as a journal file lists them.
+func JournalLinesNode(lines []JournalLine, scale int, units Units) (*yaml.Node, error) {
+	var node yaml.Node
+	if err := node.Encode(journalForWrite(Journal{Lines: lines}, scale, units).Lines); err != nil {
+		return nil, err
+	}
+	return &node, nil
 }
 
 // journalForWrite builds a yaml-friendly shadow of Journal with amounts
@@ -179,15 +189,15 @@ func WriteYAML(path string, v interface{}) error {
 // bytes WriteYAML puts on disk (2-space indent, canonical text form).
 func marshalYAMLCanonical(v interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := encodeYAML(&buf, v); err != nil {
+	if err := booktext.EncodeYAML(&buf, v); err != nil {
 		return nil, fmt.Errorf("encode yaml: %w", err)
 	}
-	return Canonicalize(buf.Bytes()), nil
+	return booktext.Canonicalize(buf.Bytes()), nil
 }
 
 // WriteTextFile writes arbitrary text content to path in canonical form.
 func WriteTextFile(path string, content []byte) error {
-	return writeFileAtomic(path, Canonicalize(content))
+	return writeFileAtomic(path, booktext.Canonicalize(content))
 }
 
 func writeFileAtomic(path string, content []byte) error {

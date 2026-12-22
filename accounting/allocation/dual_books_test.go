@@ -12,6 +12,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/reconciliation"
 	"gopkg.in/yaml.v3"
 )
@@ -87,7 +88,7 @@ func loadScenarioBook(t *testing.T, scenario, name string, journalCount int) all
 		if err != nil {
 			t.Fatal(err)
 		}
-		fm, _, err := book.SplitFrontmatter(book.Canonicalize(raw))
+		fm, _, err := booktext.SplitFrontmatter(booktext.Canonicalize(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -256,7 +257,7 @@ func TestDualBookControlsCatchBalancedCashLossAndDoubleCounting(t *testing.T) {
 			if failures := dualBookFailures(personal, business); len(failures) == 0 {
 				t.Fatal("paired acceptance failed to reject the incorrect books")
 			}
-			observed, err := accounting.CheckBalanceAssertions(personal.config, personal.chart, personal.journals, personal.assertions, personal.evidence)
+			observed, err := reconciliation.CheckBalanceAssertions(personal.config, personal.chart, personal.journals, personal.assertions, personal.evidence)
 			if err != nil {
 				t.Fatal(err)
 			}

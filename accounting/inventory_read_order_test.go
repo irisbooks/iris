@@ -26,6 +26,7 @@ import (
 	"github.com/irisbooks/iris/accounting/ledger"
 	"github.com/irisbooks/iris/analytics"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/internal/testgen"
 )
 
@@ -137,7 +138,7 @@ func inventoryReadOrder(t *testing.T, data []byte) {
 
 func ledgerInputs(t *testing.T, config string, journals []book.Journal) ledger.Inputs {
 	t.Helper()
-	d, err := book.ParseDocument(book.FileBook, []byte(config))
+	d, err := booktext.ParseDocument(book.FileBook, []byte(config))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func ledgerInputs(t *testing.T, config string, journals []book.Journal) ledger.I
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := book.ParseDocument(j.FilePath, written)
+		d, err := booktext.ParseDocument(j.FilePath, written)
 		if err != nil {
 			t.Fatal(err)
 		}

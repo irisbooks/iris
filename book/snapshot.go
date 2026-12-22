@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // What one read of a book takes in at most. A book covers one year, so these
@@ -91,7 +93,7 @@ func readSnapshot(root string, dirs []string) (*Snapshot, error) {
 			return fmt.Errorf("the book has more than %d records", maxSnapshotFiles)
 		}
 		if link {
-			s.records = append(s.records, Record{Path: rel, Err: &ParseError{Path: rel, Err: errors.New("a book's records must be real files and folders, not links")}})
+			s.records = append(s.records, Record{Path: rel, Err: &booktext.ParseError{Path: rel, Err: errors.New("a book's records must be real files and folders, not links")}})
 			return nil
 		}
 		raw, err := s.capture(dir, rel)
@@ -254,10 +256,10 @@ func walkRecords(dir *os.Root, dirs []string, visit func(rel string, link bool) 
 // readBookFile reads a regular file inside the book, up to the size its kind
 // may have. The result is never nil without an error.
 func readBookFile(dir *os.Root, rel string) ([]byte, error) {
-	limit, tooLarge := int64(MaxConfigBytes), ErrConfigTooLarge
+	limit, tooLarge := int64(booktext.MaxConfigBytes), ErrConfigTooLarge
 	switch {
 	case strings.HasPrefix(rel, DirJournals+"/"):
-		limit, tooLarge = MaxJournalBytes, ErrJournalTooLarge
+		limit, tooLarge = booktext.MaxJournalBytes, ErrJournalTooLarge
 	case strings.HasPrefix(rel, DirRaw+"/"), strings.HasPrefix(rel, DirFilings+"/"):
 		limit, tooLarge = maxDocumentBytes, errDocumentTooLarge
 	}
@@ -268,28 +270,28 @@ func readBookFile(dir *os.Root, rel string) ([]byte, error) {
 		return nil, &missingFileError{rel}
 	}
 	if err != nil {
-		return nil, &ParseError{Path: rel, Err: err}
+		return nil, &booktext.ParseError{Path: rel, Err: err}
 	}
 	if !info.Mode().IsRegular() {
-		return nil, &ParseError{Path: rel, Err: errors.New("must be a regular file")}
+		return nil, &booktext.ParseError{Path: rel, Err: errors.New("must be a regular file")}
 	}
 	if info.Size() > limit {
-		return nil, &ParseError{Path: rel, Err: fmt.Errorf("%w (%d bytes, limit %d)", tooLarge, info.Size(), limit)}
+		return nil, &booktext.ParseError{Path: rel, Err: fmt.Errorf("%w (%d bytes, limit %d)", tooLarge, info.Size(), limit)}
 	}
 	f, err := dir.Open(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, &missingFileError{rel}
 	}
 	if err != nil {
-		return nil, &ParseError{Path: rel, Err: err}
+		return nil, &booktext.ParseError{Path: rel, Err: err}
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, &ParseError{Path: rel, Err: err}
+		return nil, &booktext.ParseError{Path: rel, Err: err}
 	}
 	if int64(len(raw)) > limit {
-		return nil, &ParseError{Path: rel, Err: fmt.Errorf("%w (limit %d)", tooLarge, limit)}
+		return nil, &booktext.ParseError{Path: rel, Err: fmt.Errorf("%w (limit %d)", tooLarge, limit)}
 	}
 	return raw, nil
 }

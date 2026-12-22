@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 func TestValidateBookConfig_Valid(t *testing.T) {
@@ -302,7 +302,7 @@ func TestValidateBookConfig_ScaleRange(t *testing.T) {
 		t.Fatalf("scale 9: %v", err)
 	}
 	issue := failure.Issues[0]
-	if issue.Field != "scale" || issue.MsgCode != book.MsgConfigScaleRange || issue.Localize("ja") != "0〜8 で指定してください" {
+	if issue.Field != "scale" || issue.MsgCode != bookmsg.ConfigScaleRange || issue.Localize("ja") != "0〜8 で指定してください" {
 		t.Fatalf("scale 9: %+v (%q)", issue, issue.Localize("ja"))
 	}
 }

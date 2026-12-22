@@ -49,6 +49,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay/release"
 )
 
@@ -479,7 +480,7 @@ func resolve(cfg book.Config, src Source) (*Overlay, []book.Issue, error) {
 	}
 	o, err := resolveSet(cfg, src)
 	if newer := needsNewerIris(cfg.Overlays, err); len(newer) > 0 {
-		return nil, []book.Issue{book.NewIssue("error", book.FileBook, book.MsgOverlayNeedsNewerIris, map[string]any{"pins": strings.Join(newer, ", ")})}, err
+		return nil, []book.Issue{book.NewIssue("error", book.FileBook, bookmsg.OverlayNeedsNewerIris, map[string]any{"pins": strings.Join(newer, ", ")})}, err
 	}
 	if err != nil {
 		return nil, []book.Issue{configIssue(fmt.Errorf("%w; install exact package copies with iris overlay install", err))}, err

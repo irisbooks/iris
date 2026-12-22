@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func inventoryInput(t *testing.T, method, otherAccount string, journals ...string) Inputs {
@@ -27,13 +30,13 @@ inventory:
     accounts: {exact: [Assets:Investments, %s]}
     gain_account: Income:Gain
 `, method, otherAccount)
-	d, err := book.ParseDocument(book.FileBook, []byte(config))
+	d, err := booktext.ParseDocument(book.FileBook, []byte(config))
 	if err != nil {
 		t.Fatal(err)
 	}
 	in := Inputs{Config: d}
 	for i, text := range journals {
-		d, err := book.ParseDocument(fmt.Sprintf("journals/%02d.md", i), []byte(text))
+		d, err := booktext.ParseDocument(fmt.Sprintf("journals/%02d.md", i), []byte(text))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,9 +79,9 @@ lines:
   - {account: Income:Gain, credit: 90000, memo: recorded aggregate gain}
 ---
 `, otherAccount))
-			before := make([][]byte, len(in.Journals))
+			before := make([]*yaml.Node, len(in.Journals))
 			for i, d := range in.Journals {
-				before[i], _ = d.Serialize()
+				before[i] = d.Root()
 			}
 			r, err := Build(in, Selection{Mode: accounting.Comparison})
 			if err != nil {
@@ -99,8 +102,7 @@ lines:
 				t.Fatal("selected ledger does not balance")
 			}
 			for i, d := range in.Journals {
-				after, _ := d.Serialize()
-				if !reflect.DeepEqual(before[i], after) {
+				if !reflect.DeepEqual(before[i], d.Root()) {
 					t.Fatal("source changed")
 				}
 			}
@@ -316,7 +318,7 @@ func TestSameDayCostFollowsNumberedNames(t *testing.T) {
 			"journals/2026-03/2026-03-02-03-alpha-01.md": entry(buy(3000)),
 			sale: entry(sell),
 		} {
-			d, err := book.ParseDocument(path, []byte(text))
+			d, err := booktext.ParseDocument(path, []byte(text))
 			if err != nil {
 				t.Fatal(err)
 			}

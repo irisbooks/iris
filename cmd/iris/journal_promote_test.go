@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // listTestAccounts adds accounts to a test book's chart: posting refuses an
@@ -238,10 +239,10 @@ lines:
 	}
 	// The chart sets sections and no listed parent has one, so the one hint
 	// is the section hint for an unlisted account.
-	if len(hints) != 1 || hints[0].Severity != "hint" || hints[0].MsgCode != book.MsgAccountNoSectionUnlisted {
+	if len(hints) != 1 || hints[0].Severity != "hint" || hints[0].MsgCode != bookmsg.AccountNoSectionUnlisted {
 		t.Errorf("chart findings for the unlisted account: %+v, want one section hint", hints)
 	}
-	if got := found[unprefixed]; got.Severity != "error" || got.MsgCode != book.MsgUnknownAccountNoPrefix {
+	if got := found[unprefixed]; got.Severity != "error" || got.MsgCode != bookmsg.UnknownAccountNoPrefix {
 		t.Errorf("unprefixed unlisted account: %+v, want the no-prefix error", got)
 	}
 	for _, hold := range run.checked(run.report.Issues).Holds {

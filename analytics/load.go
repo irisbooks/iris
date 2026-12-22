@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // ParseFiles interprets captured local files. Cloud inputs are reconstructed
@@ -55,7 +56,7 @@ func ReadBook(root string) (Book, error) {
 	if err != nil {
 		return Book{}, err
 	}
-	doc, err := book.ParseDocument(book.FileBook, raw)
+	doc, err := booktext.ParseDocument(book.FileBook, raw)
 	if err != nil {
 		return Book{}, err
 	}

@@ -3,8 +3,9 @@ package overlay
 import (
 	"errors"
 	"fmt"
-	"github.com/irisbooks/iris/book"
 	"strings"
+
+	"github.com/irisbooks/iris/book/bookedit"
 
 	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 )
@@ -15,7 +16,7 @@ import (
 var ErrIncompatibleBindings = errors.New("incompatible overlay bindings v4: workflow state belongs to the host")
 
 func workflowKey(key, parent string) bool {
-	return book.IsWorkflowField(key, parent)
+	return bookedit.IsWorkflowField(key, parent)
 }
 
 func checkWorkflowPath(path string) error {

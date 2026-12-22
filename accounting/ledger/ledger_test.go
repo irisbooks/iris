@@ -11,6 +11,7 @@ import (
 
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 func fixture(t *testing.T) Inputs {
@@ -27,7 +28,7 @@ func fixture(t *testing.T) Inputs {
 		if err != nil {
 			return err
 		}
-		doc, err := book.ParseDocument(path, data)
+		doc, err := booktext.ParseDocument(path, data)
 		if err != nil {
 			return err
 		}
@@ -50,7 +51,7 @@ func fixture(t *testing.T) Inputs {
 func TestSharedInvestmentAndDepreciationLedger(t *testing.T) {
 	in := fixture(t)
 	hashes := []string{in.Config.Hash()}
-	for _, d := range append(append([]*book.Document{}, in.Journals...), in.Assets...) {
+	for _, d := range append(append([]*booktext.Document{}, in.Journals...), in.Assets...) {
 		hashes = append(hashes, d.Hash())
 	}
 	end := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
@@ -97,7 +98,7 @@ func TestSharedInvestmentAndDepreciationLedger(t *testing.T) {
 		}
 	}
 	after := []string{in.Config.Hash()}
-	for _, d := range append(append([]*book.Document{}, in.Journals...), in.Assets...) {
+	for _, d := range append(append([]*booktext.Document{}, in.Journals...), in.Assets...) {
 		after = append(after, d.Hash())
 	}
 	if !reflect.DeepEqual(hashes, after) {
@@ -114,7 +115,7 @@ func TestViewOrderAndDisplayHorizon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, _ := in.Config.Serialize()
+	source := in.Config.Bytes()
 	text := strings.Replace(string(source), "  - view: management\n    default: true\n  - view: tax\n    inventory:\n      params: {method: moving-average}", "  - view: tax\n    inventory:\n      params: {method: moving-average}\n  - view: management\n    default: true", 1)
 	if text == string(source) { // Encoder may expand inline mappings; reorder via YAML source fixture instead.
 		source, _ = os.ReadFile("testdata/shared/config/book.yaml")
@@ -123,7 +124,7 @@ func TestViewOrderAndDisplayHorizon(t *testing.T) {
 	if text == string(source) {
 		t.Fatal("fixture reorder did not apply")
 	}
-	in.Config, err = book.ParseDocument(book.FileBook, []byte(text))
+	in.Config, err = booktext.ParseDocument(book.FileBook, []byte(text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestInvalidNonselectedViewAndDuplicateRecognition(t *testing.T) {
 		t.Fatal("invalid nonselected view hidden")
 	}
 	in = fixture(t)
-	dep, err := book.ParseDocument("journals/2026-12/existing-dep.md", []byte("---\nschema_version: 1\ndate: 2026-12-31\nstatus: posted\nlines: [{account: Expenses:Depreciation, debit: 360000}, {account: Assets:AccumulatedDepreciation, credit: 360000}]\n---\n"))
+	dep, err := booktext.ParseDocument("journals/2026-12/existing-dep.md", []byte("---\nschema_version: 1\ndate: 2026-12-31\nstatus: posted\nlines: [{account: Expenses:Depreciation, debit: 360000}, {account: Assets:AccumulatedDepreciation, credit: 360000}]\n---\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,10 +174,10 @@ func TestExpenseAtAcquisitionHasExplicitZeroDepreciation(t *testing.T) {
 		if !strings.HasSuffix(d.Path, "laptop-purchase.md") {
 			continue
 		}
-		data, _ := d.Serialize()
+		data := d.Bytes()
 		data = []byte(strings.Replace(string(data), "Assets:Equipment", "Expenses:Equipment", 1))
 		var err error
-		in.Journals[i], err = book.ParseDocument(d.Path, data)
+		in.Journals[i], err = booktext.ParseDocument(d.Path, data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -252,8 +253,8 @@ func TestInheritedRecordedScheduleMustBeCleared(t *testing.T) {
 
 func TestDuplicateAcquisitionFails(t *testing.T) {
 	in := fixture(t)
-	data, _ := in.Assets[0].Serialize()
-	duplicate, err := book.ParseDocument("assets/2026/duplicate.md", data)
+	data := in.Assets[0].Bytes()
+	duplicate, err := booktext.ParseDocument("assets/2026/duplicate.md", data)
 	if err != nil {
 		t.Fatal(err)
 	}

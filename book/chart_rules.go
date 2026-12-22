@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // ChartIssues is the one set of rules a chart of accounts passes wherever it
@@ -12,7 +14,7 @@ import (
 // accounting.ValidateChart adds the shape of the account paths.
 func ChartIssues(chart ChartOfAccounts) []Issue {
 	var issues []Issue
-	push := func(field string, code MsgCode, args map[string]any) {
+	push := func(field string, code bookmsg.Code, args map[string]any) {
 		issues = append(issues, FieldIssue(field, code, args))
 	}
 	field := func(i int, name string) string { return fmt.Sprintf("accounts[%d].%s", i, name) }
@@ -22,30 +24,30 @@ func ChartIssues(chart ChartOfAccounts) []Issue {
 	retained := ""
 	for i, acc := range chart.Accounts {
 		if strings.TrimSpace(acc.Path) == "" {
-			push(field(i, "path"), MsgAccountMissing, nil)
+			push(field(i, "path"), bookmsg.AccountMissing, nil)
 		} else if seenPaths[acc.Path] {
-			push(field(i, "path"), MsgChartDuplicatePath, map[string]any{"path": strconv.Quote(acc.Path)})
+			push(field(i, "path"), bookmsg.ChartDuplicatePath, map[string]any{"path": strconv.Quote(acc.Path)})
 		} else {
 			seenPaths[acc.Path] = true
 		}
 		if acc.Code != "" {
 			if seenCodes[acc.Code] {
-				push(field(i, "code"), MsgChartDuplicateCode, map[string]any{"code": strconv.Quote(acc.Code)})
+				push(field(i, "code"), bookmsg.ChartDuplicateCode, map[string]any{"code": strconv.Quote(acc.Code)})
 			} else {
 				seenCodes[acc.Code] = true
 			}
 		}
 		if !acc.Type.IsValid() {
-			push(field(i, "type"), MsgChartInvalidType, map[string]any{"got": strconv.Quote(string(acc.Type))})
+			push(field(i, "type"), bookmsg.ChartInvalidType, map[string]any{"got": strconv.Quote(string(acc.Type))})
 		}
 		// `iris yearend` folds net income into this one account, so it
 		// must be equity and unambiguous.
 		if acc.RetainedEarnings {
 			if acc.Type != AccountEquity {
-				push(field(i, "retained_earnings"), MsgChartRetainedType, nil)
+				push(field(i, "retained_earnings"), bookmsg.ChartRetainedType, nil)
 			}
 			if retained != "" {
-				push(field(i, "retained_earnings"), MsgChartRetainedTwice, map[string]any{"first": retained})
+				push(field(i, "retained_earnings"), bookmsg.ChartRetainedTwice, map[string]any{"first": retained})
 			} else {
 				retained = acc.Path
 			}
@@ -54,16 +56,16 @@ func ChartIssues(chart ChartOfAccounts) []Issue {
 		// cash only on an asset, a known cash flow category.
 		if acc.Section != "" {
 			if !acc.Section.Known() {
-				push(field(i, "section"), MsgChartSectionUnknown, map[string]any{"got": strconv.Quote(string(acc.Section))})
+				push(field(i, "section"), bookmsg.ChartSectionUnknown, map[string]any{"got": strconv.Quote(string(acc.Section))})
 			} else if acc.Type.IsValid() && !SectionAllows(acc.Section, acc.Type) {
-				push(field(i, "section"), MsgChartSectionType, map[string]any{"section": string(acc.Section), "type": string(acc.Type)})
+				push(field(i, "section"), bookmsg.ChartSectionType, map[string]any{"section": string(acc.Section), "type": string(acc.Type)})
 			}
 		}
 		if acc.Cash && acc.Type.IsValid() && acc.Type != AccountAsset {
-			push(field(i, "cash"), MsgChartCashType, map[string]any{"type": string(acc.Type)})
+			push(field(i, "cash"), bookmsg.ChartCashType, map[string]any{"type": string(acc.Type)})
 		}
 		if acc.CashFlow != "" && !acc.CashFlow.Known() {
-			push(field(i, "cash_flow"), MsgChartCashFlowUnknown, map[string]any{"got": strconv.Quote(string(acc.CashFlow))})
+			push(field(i, "cash_flow"), bookmsg.ChartCashFlowUnknown, map[string]any{"got": strconv.Quote(string(acc.CashFlow))})
 		}
 	}
 
@@ -87,7 +89,7 @@ func ChartIssues(chart ChartOfAccounts) []Issue {
 		}
 		at := field(i, "contra")
 		if target == acc.Path || strings.HasPrefix(target, acc.Path+":") {
-			push(at, MsgChartContraSelf, nil)
+			push(at, bookmsg.ChartContraSelf, nil)
 			continue
 		}
 		var under []AccountType
@@ -101,16 +103,16 @@ func ChartIssues(chart ChartOfAccounts) []Issue {
 			}
 		}
 		if len(under) == 0 {
-			push(at, MsgChartContraUnknown, map[string]any{"target": target})
+			push(at, bookmsg.ChartContraUnknown, map[string]any{"target": target})
 			continue
 		}
 		if contras[target] {
-			push(at, MsgChartContraChain, map[string]any{"target": target})
+			push(at, bookmsg.ChartContraChain, map[string]any{"target": target})
 			continue
 		}
 		for _, t := range under {
 			if t != acc.Type {
-				push(at, MsgChartContraType, map[string]any{"target": target, "got": string(t), "want": string(acc.Type)})
+				push(at, bookmsg.ChartContraType, map[string]any{"target": target, "got": string(t), "want": string(acc.Type)})
 				break
 			}
 		}

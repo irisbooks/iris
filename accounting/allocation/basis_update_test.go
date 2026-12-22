@@ -145,7 +145,7 @@ func TestHomeOfficeControlsRejectRetroactiveReallocation(t *testing.T) {
 				t.Fatal("retroactive control must remain balanced", issues)
 			}
 		}
-		results, err := accounting.CheckBalanceAssertions(data.config, data.chart, data.journals, data.assertions, data.evidence)
+		results, err := reconciliation.CheckBalanceAssertions(data.config, data.chart, data.journals, data.assertions, data.evidence)
 		if err != nil {
 			t.Fatal(err)
 		}

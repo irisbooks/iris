@@ -3,6 +3,8 @@ package book
 import (
 	"maps"
 	"strings"
+
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // Severity says what a finding means for the file it is about.
@@ -50,7 +52,7 @@ type Issue struct {
 	// MsgCode is the message's key in the catalog, or a package rule's id.
 	// It is the `code` of `iris validate --json`. Empty for text from outside
 	// the catalog, such as a YAML error.
-	MsgCode MsgCode        `json:"-"`
+	MsgCode bookmsg.Code   `json:"-"`
 	Args    map[string]any `json:"-"`
 	// Texts is the message pre-rendered per language for issues whose
 	// template lives outside the catalog: package rules carry their own
@@ -64,7 +66,7 @@ type Issue struct {
 }
 
 // NewIssue is an Issue about a file as a whole, with its Message rendered.
-func NewIssue(severity Severity, filePath string, code MsgCode, args map[string]any) Issue {
+func NewIssue(severity Severity, filePath string, code bookmsg.Code, args map[string]any) Issue {
 	issue := FieldIssue("", code, args)
 	issue.Severity, issue.FilePath = severity, filePath
 	return issue
@@ -72,8 +74,8 @@ func NewIssue(severity Severity, filePath string, code MsgCode, args map[string]
 
 // FieldIssue is an error about one field, with its Message rendered. The
 // caller knows the file.
-func FieldIssue(field string, code MsgCode, args map[string]any) Issue {
-	return Issue{Field: field, MsgCode: code, Args: args, Message: FormatMessage(code, args, "en")}
+func FieldIssue(field string, code bookmsg.Code, args map[string]any) Issue {
+	return Issue{Field: field, MsgCode: code, Args: args, Message: bookmsg.Format(code, args, "en")}
 }
 
 // Localize returns the message in the given language: the pre-rendered Texts
@@ -89,7 +91,7 @@ func (i Issue) Localize(lang string) string {
 	if i.MsgCode == "" {
 		return i.Message
 	}
-	return FormatMessage(i.MsgCode, i.Args, lang)
+	return bookmsg.Format(i.MsgCode, i.Args, lang)
 }
 
 // IsError reports whether the issue refuses its file.
@@ -124,6 +126,6 @@ func (i Issue) AtScale(scale int) Issue {
 		return i
 	}
 	i.Args = MessageAmountArgs(i.MsgCode, maps.Clone(i.Args), scale)
-	i.Message = FormatMessage(i.MsgCode, i.Args, "en")
+	i.Message = bookmsg.Format(i.MsgCode, i.Args, "en")
 	return i
 }

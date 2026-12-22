@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // TestSerializeAsset_RoundTrip ensures parsing a serialized asset
@@ -34,7 +36,7 @@ func TestSerializeAsset_RoundTrip_JPY(t *testing.T) {
 	if err != nil {
 		t.Fatalf("serialize: %v", err)
 	}
-	if !IsCanonical(b) {
+	if !booktext.IsCanonical(b) {
 		t.Errorf("output is not canonical")
 	}
 	out, err := ParseAssetBytes("assets/2026/macbook.md", b, 0)

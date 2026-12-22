@@ -11,6 +11,8 @@ import (
 	"testing/fstest"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 )
 
@@ -309,9 +311,9 @@ func upgradeSelectionBytes(raw []byte, pins []string, scalar bool) ([]byte, erro
 		if len(pins) != 1 {
 			return nil, fmt.Errorf("a scalar selection requires one package")
 		}
-		return setTopLevelString(raw, "overlay", pins[0])
+		return bookedit.WithPackage(raw, pins[0])
 	}
-	return setTopLevelPins(raw, "overlays", pins)
+	return bookedit.WithPackages(raw, pins)
 }
 
 // ApplyPlan applies a reviewed plan under the book's sync lock. It plans
@@ -322,7 +324,7 @@ func ApplyPlan(b Book, d Distribution, reviewed *Plan) (Preview, error) {
 	if err := book.EnsureWritable(b.Root); err != nil {
 		return reviewed.Preview, err
 	}
-	unlock, err := book.LockSync(b.Root)
+	unlock, err := booksync.Lock(b.Root)
 	if err != nil {
 		return reviewed.Preview, err
 	}

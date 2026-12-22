@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // maxRawFileSize caps a single raw/ upload. Matches the S3 API practical
@@ -24,21 +24,21 @@ func validateNote(path string, body []byte) (*ParsedPayload, error) {
 	if !strings.HasSuffix(path, ".md") {
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("path", "NOTE_EXTENSION", book.MsgNoteExtension, nil)},
+			Issues: []Issue{MsgError("path", "NOTE_EXTENSION", bookmsg.NoteExtension, nil)},
 		}
 	}
 
 	if len(body) > maxRawFileSize {
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("body", "", book.MsgNoteTooLarge, nil)},
+			Issues: []Issue{MsgError("body", "", bookmsg.NoteTooLarge, nil)},
 		}
 	}
 	// Allow empty notes — the UI may create them placeholder-first.
 	if len(body) > 0 && !utf8.Valid(body) {
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("body", "", book.MsgNoteNotUTF8, nil)},
+			Issues: []Issue{MsgError("body", "", bookmsg.NoteNotUTF8, nil)},
 		}
 	}
 
@@ -50,7 +50,7 @@ func validateNote(path string, body []byte) (*ParsedPayload, error) {
 		if !strings.Contains(string(rest), "\n---") {
 			return nil, &Error{
 				Path:   path,
-				Issues: []Issue{MsgError("frontmatter", "", book.MsgFrontmatterUnterminated, nil)},
+				Issues: []Issue{MsgError("frontmatter", "", bookmsg.FrontmatterUnterminated, nil)},
 			}
 		}
 	}
@@ -67,7 +67,7 @@ func validateRaw(path string, body []byte, contentType string) (*ParsedPayload, 
 	if len(body) > maxRawFileSize {
 		return nil, &Error{
 			Path:   path,
-			Issues: []Issue{MsgError("body", "", book.MsgRawTooLarge, nil)},
+			Issues: []Issue{MsgError("body", "", bookmsg.RawTooLarge, nil)},
 		}
 	}
 	pp := &ParsedPayload{
@@ -78,7 +78,7 @@ func validateRaw(path string, body []byte, contentType string) (*ParsedPayload, 
 	}
 	if len(body) == 0 {
 		pp.Warnings = append(pp.Warnings, MsgWarning(
-			"body", "EMPTY_RAW", book.MsgEmptyRaw, nil,
+			"body", "EMPTY_RAW", bookmsg.EmptyRaw, nil,
 		))
 	}
 	return pp, nil

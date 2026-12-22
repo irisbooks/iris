@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 	"github.com/irisbooks/iris/overlay/release"
 )
 
@@ -48,7 +49,7 @@ func (o *Overlay) Pins() []string {
 }
 
 func configIssue(err error) book.Issue {
-	return book.NewIssue("error", book.FileBook, book.MsgOverlayConfigInvalid, map[string]any{"err": err.Error()})
+	return book.NewIssue("error", book.FileBook, bookmsg.OverlayConfigInvalid, map[string]any{"err": err.Error()})
 }
 
 // pinError names the pin that failed to load, so a caller can say which

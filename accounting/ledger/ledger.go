@@ -16,25 +16,26 @@ import (
 	"github.com/irisbooks/iris/accounting/inventory"
 	"github.com/irisbooks/iris/accounting/positions"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/validate"
 )
 
 type Inputs struct {
-	Config   *book.Document
-	Journals []*book.Document
-	Assets   []*book.Document
+	Config   *booktext.Document
+	Journals []*booktext.Document
+	Assets   []*booktext.Document
 	Chart    *accounting.Chart
 }
 type Selection struct {
 	Views         []string
-	ViewConflicts book.ViewConflictPolicy
+	ViewConflicts booktext.ViewConflictPolicy
 	Mode          accounting.ReportMode
 	Horizon       time.Time
 	IncludeDrafts bool
 }
 type Result struct {
 	Views         []string
-	ViewConflicts book.ViewConflictPolicy
+	ViewConflicts booktext.ViewConflictPolicy
 	Mode          accounting.ReportMode
 	Config        book.Config
 	Horizon       time.Time
@@ -64,7 +65,7 @@ func Build(in Inputs, selection Selection) (Result, error) {
 		selection.Mode = accounting.Approved
 	}
 	if selection.ViewConflicts == "" {
-		selection.ViewConflicts = book.ViewConflictsError
+		selection.ViewConflicts = booktext.ViewConflictsError
 	}
 	if selection.IncludeDrafts && selection.Mode != accounting.Comparison {
 		return Result{}, fmt.Errorf("include-drafts requires comparison mode")
@@ -99,7 +100,7 @@ func Build(in Inputs, selection Selection) (Result, error) {
 	return result, nil
 }
 
-func buildView(in Inputs, set book.ViewSet, names []string, selection Selection, identity *book.Config) (Result, error) {
+func buildView(in Inputs, set booktext.ViewSet, names []string, selection Selection, identity *book.Config) (Result, error) {
 	data, err := in.Config.ResolveViews(set, names, selection.ViewConflicts)
 	if err != nil {
 		return Result{}, err
@@ -472,7 +473,7 @@ func correctGain(lines []book.JournalLine, account string, correction int64) ([]
 	return append(lines, line), nil
 }
 
-func depreciate(out *Result, doc *book.Document, set book.ViewSet, chart *accounting.Chart, acquisitionOwners map[string]bool, sources map[string]book.Journal) error {
+func depreciate(out *Result, doc *booktext.Document, set booktext.ViewSet, chart *accounting.Chart, acquisitionOwners map[string]bool, sources map[string]book.Journal) error {
 	data, err := doc.ResolveViews(set, out.Views, out.ViewConflicts)
 	if err != nil {
 		return err

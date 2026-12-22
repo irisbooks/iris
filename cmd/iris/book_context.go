@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 func loadBookContext(root, task, record string, views []string) (overlay.Context, error) {
 	input := overlay.ContextInput{Task: task, Revisions: map[string]string{}}
-	read := func(rel string) (*book.Document, error) {
+	read := func(rel string) (*booktext.Document, error) {
 		p, err := book.SafeJoin(root, rel)
 		if err != nil {
 			return nil, err
@@ -23,7 +24,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 			return nil, err
 		}
 		input.Revisions[rel] = book.HashBytes(raw)
-		return book.ParseDocument(rel, raw)
+		return booktext.ParseDocument(rel, raw)
 	}
 	config, err := read(book.FileBook)
 	if err != nil {
@@ -38,7 +39,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		return overlay.Context{}, err
 	}
 	input.Views = names
-	raw, err := config.ResolveViews(set, names, book.ViewConflictsError)
+	raw, err := config.ResolveViews(set, names, booktext.ViewConflictsError)
 	if err != nil {
 		return overlay.Context{}, err
 	}
@@ -59,7 +60,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		if err != nil {
 			return overlay.Context{}, err
 		}
-		raw, err := chart.ResolveViews(set, names, book.ViewConflictsError)
+		raw, err := chart.ResolveViews(set, names, booktext.ViewConflictsError)
 		if err != nil {
 			return overlay.Context{}, err
 		}
@@ -85,7 +86,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		if err != nil {
 			return overlay.Context{}, err
 		}
-		raw, err := doc.ResolveViews(set, names, book.ViewConflictsError)
+		raw, err := doc.ResolveViews(set, names, booktext.ViewConflictsError)
 		if err != nil {
 			return overlay.Context{}, err
 		}

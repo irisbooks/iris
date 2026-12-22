@@ -1,3 +1,12 @@
+// Package accounting provides the double-entry engine and chart-of-accounts
+// resolution used by both the CLI (file mode) and the server (Lambda).
+//
+// All monetary arithmetic uses integer minor units — no floating point.
+// The integer representation is the currency's smallest unit: yen (1 JPY
+// = 1 unit), cents (1 USD = 100 units), mils (1 BHD = 1000 units). The
+// `scale` field on book.Config encodes the exponent (JPY=0, USD=2,
+// BHD=3); display.FormatAmount renders int64 minor units
+// back to a currency-appropriate human string.
 package accounting
 
 import (
@@ -43,7 +52,7 @@ type Balance struct {
 	// Contra is the path this contra account is deducted from (the
 	// chart's contra), so a statement shows it as a deduction there.
 	Contra string `json:"contra,omitempty"`
-	// Section is where the statements place the account (SectionOf: its
+	// Section is where the statements place the account (Sections: its
 	// own, its contra target's or its nearest listed parent's); empty when
 	// the chart gives none.
 	Section book.Section     `json:"section,omitempty"`

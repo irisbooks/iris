@@ -13,6 +13,7 @@ import (
 	"github.com/irisbooks/iris/accounting/ledger"
 	"github.com/irisbooks/iris/amountjson"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -32,7 +33,7 @@ func addReportSelectionFlags(fs *flag.FlagSet) *reportSelection {
 		s.Views = append(s.Views, value)
 		return nil
 	})
-	fs.StringVar(&s.ViewConflicts, "view-conflicts", string(book.ViewConflictsError), "error or first-wins (earlier --view overrides later views).")
+	fs.StringVar(&s.ViewConflicts, "view-conflicts", string(booktext.ViewConflictsError), "error or first-wins (earlier --view overrides later views).")
 	fs.StringVar(&s.Mode, "mode", "", "approved or comparison (read-only, unapproved calculations). Defaults to approved, or comparison with --include-drafts.")
 	fs.BoolVar(&s.IncludeDrafts, "include-drafts", false, "Include draft source events; selects comparison mode when --mode is omitted.")
 	unlistFlags(fs, "view", "view-conflicts")
@@ -69,12 +70,12 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 	if err := snapshot.Err(); err != nil {
 		return fail(err)
 	}
-	read := func(path string) (*book.Document, error) {
+	read := func(path string) (*booktext.Document, error) {
 		content, err := snapshot.Read(path)
 		if err != nil {
 			return nil, err
 		}
-		return book.ParseDocument(path, content)
+		return booktext.ParseDocument(path, content)
 	}
 	config, err := read(book.FileBook)
 	if err != nil {
@@ -83,10 +84,10 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 	in := ledger.Inputs{Config: config}
 	for _, input := range []struct {
 		dir  string
-		docs *[]*book.Document
+		docs *[]*booktext.Document
 	}{{book.DirJournals, &in.Journals}, {book.DirAssets, &in.Assets}} {
 		for _, record := range snapshot.Records(input.dir) {
-			doc, err := book.ParseDocument(record.Path, record.Raw)
+			doc, err := booktext.ParseDocument(record.Path, record.Raw)
 			if err != nil {
 				return fail(err)
 			}
@@ -95,7 +96,7 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 	}
 	var accounts []book.Account
 	if data, err := snapshot.Read(book.FileChart); err == nil {
-		chartDoc, err := book.ParseDocument(book.FileChart, data)
+		chartDoc, err := booktext.ParseDocument(book.FileChart, data)
 		if err != nil {
 			return fail(err)
 		}
@@ -118,7 +119,7 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 	if selection.Mode != string(accounting.Comparison) {
 		in.Chart = nil
 	}
-	result, err := ledger.Build(in, ledger.Selection{Views: selection.Views, ViewConflicts: book.ViewConflictPolicy(selection.ViewConflicts), Mode: accounting.ReportMode(selection.Mode), IncludeDrafts: selection.IncludeDrafts})
+	result, err := ledger.Build(in, ledger.Selection{Views: selection.Views, ViewConflicts: booktext.ViewConflictPolicy(selection.ViewConflicts), Mode: accounting.ReportMode(selection.Mode), IncludeDrafts: selection.IncludeDrafts})
 	if err != nil {
 		return fail(err)
 	}

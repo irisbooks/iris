@@ -15,6 +15,7 @@ import (
 	"github.com/irisbooks/iris/accounting/asset"
 	"github.com/irisbooks/iris/accounting/holdings"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookmsg"
 )
 
 // Recipes.
@@ -680,7 +681,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 		return nil
 	}
 	warn := func(reason string) []book.Issue {
-		return []book.Issue{book.NewIssue("warning", a.FilePath, book.MsgOverlayReplayUnavailable,
+		return []book.Issue{book.NewIssue("warning", a.FilePath, bookmsg.OverlayReplayUnavailable,
 			map[string]any{"recipe": src.Recipe, "what": "schedule", "reason": reason})}
 	}
 	ro, ok := o.replayOverlay(src.Overlay, o.Recipe(src.Recipe))
@@ -708,7 +709,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 	}
 	res, err := ro.runRecipe(src.Recipe, src.Params, RunContext{Book: cfg, budget: budget, primitiveVersions: versions}, false)
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", a.FilePath, book.MsgOverlayRecipeError,
+		return []book.Issue{book.NewIssue("error", a.FilePath, bookmsg.OverlayRecipeError,
 			map[string]any{"recipe": src.Recipe, "err": err.Error()})}
 	}
 	recorded, replayed := a.Schedule, res.Rows
@@ -717,7 +718,7 @@ func (o *Overlay) replayAssetWithBudget(cfg book.Config, a book.Asset, budget *e
 		replayed = rowsBefore(replayed, a.Disposal.Date.Time)
 	}
 	if detail := diffRows(recorded, replayed); detail != "" {
-		return []book.Issue{book.NewIssue("error", a.FilePath, book.MsgOverlayReplayMismatch,
+		return []book.Issue{book.NewIssue("error", a.FilePath, bookmsg.OverlayReplayMismatch,
 			map[string]any{"recipe": src.Recipe, "overlay": src.Overlay, "what": "schedule", "detail": detail})}
 	}
 	return nil
@@ -801,11 +802,11 @@ func (o *Overlay) ValidateFilingWithContext(f book.Filing, rel string, rc RunCon
 func (o *Overlay) validateFilingWithContext(f book.Filing, rel string, rc RunContext) []book.Issue {
 	src := f.Source
 	if src.JournalPaths != "" && src.JournalPaths != book.JournalPathsBookRelativeV1 {
-		return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayRecipeError,
+		return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayRecipeError,
 			map[string]any{"recipe": src.Recipe, "err": "unsupported recorded journal path contract"})}
 	}
 	warn := func(reason string) []book.Issue {
-		return []book.Issue{book.NewIssue("warning", rel, book.MsgOverlayReplayUnavailable,
+		return []book.Issue{book.NewIssue("warning", rel, bookmsg.OverlayReplayUnavailable,
 			map[string]any{"recipe": src.Recipe, "what": "figures", "reason": reason})}
 	}
 	ro, ok := o.replayOverlay(src.Overlay, o.Recipe(src.Recipe))
@@ -835,11 +836,11 @@ func (o *Overlay) validateFilingWithContext(f book.Filing, rel string, rc RunCon
 	}
 	res, err := ro.runRecipe(src.Recipe, src.Params, rc, false)
 	if err != nil {
-		return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayRecipeError,
+		return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayRecipeError,
 			map[string]any{"recipe": src.Recipe, "err": err.Error()})}
 	}
 	if detail := DiffFigures(f.Figures, res.Figures); detail != "" {
-		return []book.Issue{book.NewIssue("error", rel, book.MsgOverlayReplayMismatch,
+		return []book.Issue{book.NewIssue("error", rel, bookmsg.OverlayReplayMismatch,
 			map[string]any{"recipe": src.Recipe, "overlay": src.Overlay, "what": "figures", "detail": detail})}
 	}
 	return nil

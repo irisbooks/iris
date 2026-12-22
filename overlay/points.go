@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"cel.dev/cel-go/cel"
-	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/bookedit"
 	"gopkg.in/yaml.v3"
 )
 
@@ -106,7 +106,7 @@ func loadPoints(fsys fs.FS, dir string, o *Overlay) error {
 }
 
 func preparationSourceRef(ref string) bool {
-	return ref == "line."+book.PreparationSourceField || strings.HasPrefix(ref, "line."+book.PreparationSourceField+".")
+	return ref == "line."+bookedit.PreparationSourceField || strings.HasPrefix(ref, "line."+bookedit.PreparationSourceField+".")
 }
 
 // Scalar field hooks need no list traversal. Bound the reachable helper tree

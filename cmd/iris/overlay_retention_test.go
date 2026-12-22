@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/lifecycle"
 )
@@ -137,7 +138,7 @@ func TestRecordingARecipeResultTakesTheSyncLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unlock, err := book.LockSync(root)
+	unlock, err := booksync.Lock(root)
 	if err != nil {
 		t.Fatal(err)
 	}
