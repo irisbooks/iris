@@ -1,0 +1,356 @@
+# Several books under one folder, valued together: the folder's recorded
+# prices, net worth on a date and over months, and the facts analytics
+# exports. Every command names its dates; IRIS_NOW fixes the moment the
+# export is made.
+
+env IRIS_NOW=2027-01-05T09:00:00Z
+
+# Recording a price prints what was recorded. It goes to a folder of its
+# own: the record also notes when it was made, which IRIS_NOW doesn't fix
+# yet, so the folder the rest of this file reads keeps a history written
+# below.
+mkdir added
+exits 0 iris price add --books-dir added --unit FUND --price 120.00 --currency USD --date 2026-06-30 --source manual --json
+cmp stdout want/price-add.json
+exists added/.irisbooks/prices/2026.jsonl
+
+exits 0 iris price list --books-dir books --currency USD --json
+cmp stdout want/price-list.json
+exits 0 iris price list --books-dir books --unit FUND --year 2026 --json
+cmp stdout want/price-list-fund.json
+
+exits 0 iris networth --books-dir books --currency USD --as-of 2026-12-31 --json
+cmp stdout want/networth.json
+exits 0 iris networth history --books-dir books --currency USD --as-of 2026-12-31 --months 6 --json
+cmp stdout want/networth-history.json
+exits 0 iris networth movers --books-dir books --currency USD --as-of 2026-12-31 --compare 2026-06-30 --json
+cmp stdout want/networth-movers.json
+
+exits 0 iris analytics export --books-dir books --currency USD --out facts --json
+cmp stdout want/analytics.json
+exists facts
+
+# A usage mistake is exit 2.
+exits 2 iris price add --books-dir added --unit FUND --json
+-- books/household/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000002
+name: Golden Household
+region: US
+language: en
+currency: USD
+scale: 2
+fiscal_start_month: 1
+fiscal_year: 2026
+units:
+  - {symbol: FUND, scale: 0}
+-- books/household/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Assets:Fund', type: asset, section: current}
+  - {path: 'Liabilities:Card', type: liability, section: current}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Income:Salary', type: income, section: sales}
+  - {path: 'Expenses:Living', type: expense, section: operating}
+-- books/household/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "5000.00"}
+  - {account: Equity:Owner, credit: "5000.00"}
+---
+Opening balance.
+-- books/household/journals/2026-02/fund-buy.md --
+---
+schema_version: 1
+date: 2026-02-10
+payee: Example Broker
+status: posted
+lines:
+  - {account: Assets:Fund, debit: "1000.00", quantity: 10, unit: FUND}
+  - {account: Assets:Bank, credit: "1000.00"}
+---
+10 units at 100.00.
+-- books/household/journals/2026-07/salary.md --
+---
+schema_version: 1
+date: 2026-07-25
+payee: Example Employer
+status: posted
+lines:
+  - {account: Assets:Bank, debit: "3000.00"}
+  - {account: Income:Salary, credit: "3000.00"}
+---
+July salary.
+-- books/household/journals/2026-11/card.md --
+---
+schema_version: 1
+date: 2026-11-30
+payee: Example Store
+status: posted
+lines:
+  - {account: Expenses:Living, debit: "400.00"}
+  - {account: Liabilities:Card, credit: "400.00"}
+---
+Groceries on the card.
+-- books/tokyo/config/book.yaml --
+schema_version: 1
+book_id: lb_golden00000000000000000003
+name: Golden Tokyo
+region: JP
+language: en
+currency: JPY
+scale: 0
+fiscal_start_month: 1
+fiscal_year: 2026
+-- books/tokyo/config/chart-of-accounts.yaml --
+schema_version: 1
+accounts:
+  - {path: 'Assets:Bank', type: asset, section: current, cash: true}
+  - {path: 'Equity:Owner', type: equity, retained_earnings: true}
+  - {path: 'Expenses:Rent', type: expense, section: operating}
+-- books/tokyo/journals/2026-01/opening.md --
+---
+schema_version: 1
+date: 2026-01-01
+payee: Owner
+status: posted
+lines:
+  - {account: Assets:Bank, debit: 1000000}
+  - {account: Equity:Owner, credit: 1000000}
+---
+Opening balance.
+-- books/tokyo/journals/2026-09/rent.md --
+---
+schema_version: 1
+date: 2026-09-30
+payee: Example Landlord
+status: posted
+lines:
+  - {account: Expenses:Rent, debit: 80000}
+  - {account: Assets:Bank, credit: 80000}
+---
+September rent.
+-- books/.irisbooks/prices/2026.jsonl --
+{"unit":"FUND","currency":"USD","date":"2026-06-30","valueMicro":120000000,"source":"manual","origin":"local","recordedAt":"2027-01-02T10:00:00Z","editId":"502109e2162cb89ac4b88adf576f9c31"}
+{"unit":"FUND","currency":"USD","date":"2026-12-31","valueMicro":150000000,"source":"manual","origin":"local","recordedAt":"2027-01-02T10:00:01Z","editId":"8759f946650b6e0597bd3cf36b7ec17f"}
+{"unit":"JPY","currency":"USD","date":"2026-12-31","valueMicro":6500,"source":"manual","origin":"local","recordedAt":"2027-01-02T10:00:02Z","editId":"5c288ccb6583783a7538aa9bcc0f309f"}
+-- want/price-add.json --
+{
+  "currency": "USD",
+  "date": "2026-06-30",
+  "level": "folder",
+  "price": "120",
+  "source": "manual",
+  "unit": "FUND"
+}
+-- want/price-list.json --
+[
+  {
+    "currency": "USD",
+    "date": "2026-06-30",
+    "editId": "502109e2162cb89ac4b88adf576f9c31",
+    "level": "folder",
+    "origin": "local",
+    "price": "120",
+    "recordedAt": "2027-01-02T10:00:00Z",
+    "source": "manual",
+    "unit": "FUND"
+  },
+  {
+    "currency": "USD",
+    "date": "2026-12-31",
+    "editId": "8759f946650b6e0597bd3cf36b7ec17f",
+    "level": "folder",
+    "origin": "local",
+    "price": "150",
+    "recordedAt": "2027-01-02T10:00:01Z",
+    "source": "manual",
+    "unit": "FUND"
+  },
+  {
+    "currency": "USD",
+    "date": "2026-12-31",
+    "editId": "5c288ccb6583783a7538aa9bcc0f309f",
+    "level": "folder",
+    "origin": "local",
+    "price": "0.0065",
+    "recordedAt": "2027-01-02T10:00:02Z",
+    "source": "manual",
+    "unit": "JPY"
+  }
+]
+-- want/price-list-fund.json --
+[
+  {
+    "currency": "USD",
+    "date": "2026-06-30",
+    "editId": "502109e2162cb89ac4b88adf576f9c31",
+    "level": "folder",
+    "origin": "local",
+    "price": "120",
+    "recordedAt": "2027-01-02T10:00:00Z",
+    "source": "manual",
+    "unit": "FUND"
+  },
+  {
+    "currency": "USD",
+    "date": "2026-12-31",
+    "editId": "8759f946650b6e0597bd3cf36b7ec17f",
+    "level": "folder",
+    "origin": "local",
+    "price": "150",
+    "recordedAt": "2027-01-02T10:00:01Z",
+    "source": "manual",
+    "unit": "FUND"
+  }
+]
+-- want/networth.json --
+{
+  "asOf": "2026-12-31T00:00:00Z",
+  "currency": "USD",
+  "currencyScale": 2,
+  "excluded": [],
+  "positions": [
+    {
+      "account": "Assets:Bank",
+      "basis": "book",
+      "book": "lb_golden00000000000000000002",
+      "bookValue": "7000.00",
+      "currency": "USD",
+      "priced": true,
+      "quantity": "0",
+      "unit": "",
+      "unitScale": 0,
+      "value": "7000.00"
+    },
+    {
+      "account": "Liabilities:Card",
+      "basis": "book",
+      "book": "lb_golden00000000000000000002",
+      "bookValue": "-400.00",
+      "currency": "USD",
+      "priced": true,
+      "quantity": "0",
+      "unit": "",
+      "unitScale": 0,
+      "value": "-400.00"
+    },
+    {
+      "account": "Assets:Bank",
+      "basis": "book",
+      "book": "lb_golden00000000000000000003",
+      "bookValue": "5980.00",
+      "currency": "JPY",
+      "priced": true,
+      "quantity": "0",
+      "unit": "",
+      "unitScale": 0,
+      "value": "5980.00"
+    },
+    {
+      "account": "Assets:Fund",
+      "basis": "price",
+      "book": "lb_golden00000000000000000002",
+      "bookValue": "1000.00",
+      "costMethod": "fifo",
+      "currency": "USD",
+      "price": "150",
+      "priceDate": "2026-12-31T00:00:00Z",
+      "priced": true,
+      "quantity": "10",
+      "source": "manual",
+      "unit": "FUND",
+      "unitScale": 0,
+      "value": "1500.00"
+    }
+  ],
+  "total": "14080.00"
+}
+-- want/networth-history.json --
+{
+  "currency": "USD",
+  "currencyScale": 2,
+  "points": [
+    {
+      "date": "2026-07-31T00:00:00Z",
+      "total": "8200.00"
+    },
+    {
+      "date": "2026-08-31T00:00:00Z",
+      "total": "8200.00"
+    },
+    {
+      "date": "2026-09-30T00:00:00Z",
+      "total": "8200.00"
+    },
+    {
+      "date": "2026-10-31T00:00:00Z",
+      "total": "8200.00"
+    },
+    {
+      "date": "2026-11-30T00:00:00Z",
+      "total": "7800.00"
+    },
+    {
+      "date": "2026-12-31T00:00:00Z",
+      "total": "14080.00"
+    }
+  ]
+}
+-- want/networth-movers.json --
+{
+  "asOf": "2026-12-31T00:00:00Z",
+  "comparedTo": "2026-06-30T00:00:00Z",
+  "currTotal": "14080.00",
+  "currency": "USD",
+  "currencyScale": 2,
+  "delta": "8880.00",
+  "movers": [
+    {
+      "account": "Assets:Bank",
+      "currValue": "12980.00",
+      "delta": "8980.00",
+      "kind": "FLOW",
+      "prevValue": "4000.00",
+      "priceEffect": "0.00",
+      "quantityEffect": "8980.00",
+      "unit": ""
+    },
+    {
+      "account": "Liabilities:Card",
+      "currValue": "-400.00",
+      "delta": "-400.00",
+      "kind": "NEW",
+      "prevValue": "0.00",
+      "priceEffect": "0.00",
+      "quantityEffect": "-400.00",
+      "unit": ""
+    },
+    {
+      "account": "Assets:Fund",
+      "currValue": "1500.00",
+      "delta": "300.00",
+      "kind": "PRICE",
+      "prevValue": "1200.00",
+      "priceEffect": "300.00",
+      "quantityEffect": "0.00",
+      "unit": "FUND"
+    }
+  ],
+  "prevTotal": "5200.00"
+}
+-- want/analytics.json --
+{
+  "books": 2,
+  "coverageIssues": 0,
+  "currency": "USD",
+  "generatedAt": "2027-01-05T09:00:00Z",
+  "path": "facts",
+  "positions": 7,
+  "schemaVersion": 6
+}
