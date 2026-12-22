@@ -12,6 +12,7 @@ import (
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 func TestPresetsProduceEquivalentStaticOfflineBooks(t *testing.T) {
@@ -119,7 +120,7 @@ func TestRegionPackagesAreSuggestedNotSelected(t *testing.T) {
 	}
 	var want []string
 	for _, id := range []string{"jp-tax-classification", "jp-tax-amount", "jp-tax-filing", "jp-small-asset-deduction", "jp-declining-balance"} {
-		want = append(want, index.Latest(id))
+		want = append(want, index.Newest(id, release.Filter{}))
 	}
 	if got := RegionPins("jp"); !reflect.DeepEqual(got, want) {
 		t.Fatal(got, want)

@@ -106,23 +106,14 @@ func upgradePins(cfg book.Config, to string) ([]string, error) {
 			}
 			continue
 		}
-		latest, err := releases.latest(id)
-		if err != nil && !errors.Is(err, errNoOverlayReleases) {
+		newest, err := releases.newest(id)
+		if err != nil {
 			return nil, err
 		}
-		if embedded := overlay.EmbeddedDefaultPin(id); embedded != "" {
-			_, version := overlay.ParsePin(embedded)
-			_, published := overlay.ParsePin(latest)
-			if latest == "" || overlay.CompareVersions(version, published) > 0 {
-				latest = embedded
-			}
-		}
 		_, currentVersion := overlay.ParsePin(pin)
-		_, availableVersion := overlay.ParsePin(latest)
-		if latest == "" || overlay.CompareVersions(currentVersion, availableVersion) > 0 {
-			latest = pin
+		if _, newestVersion := overlay.ParsePin(newest); newest != "" && overlay.CompareVersions(newestVersion, currentVersion) > 0 {
+			pins[i] = newest
 		}
-		pins[i] = latest
 	}
 	if !found {
 		return nil, fmt.Errorf("--to must name a package already selected by this Book")

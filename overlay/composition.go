@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/overlay/release"
 )
 
 // Members returns the independent published packages in deterministic order.
@@ -64,25 +65,17 @@ func (e *pinError) Unwrap() error { return e.err }
 // newer bindings. A listed, compatible version is only a download away
 // (iris overlay install), so it is not listed here.
 func NewerThanCarried(pins []string) []string {
-	newest := map[string]string{}
-	for _, carried := range EmbeddedPins() {
-		id, version := ParsePin(carried)
-		newest[id] = version // EmbeddedPins sorts each id's versions ascending
+	index, err := EmbeddedCatalog()
+	if err != nil {
+		index = nil
 	}
-	tooNew := map[string]bool{}
-	if index, err := EmbeddedCatalog(); err == nil {
-		for _, e := range index.Packages {
-			id, version := ParsePin(e.Pin)
-			if top, ok := newest[id]; !ok || CompareVersions(version, top) > 0 {
-				newest[id] = version
-			}
-			tooNew[e.Pin] = e.RequiresBindings > BindingsVersion
-		}
-	}
+	known := release.Filter{IncludeWithdrawn: true, IncludeNewer: true}
 	var out []string
 	for _, pin := range pins {
 		id, version := ParsePin(pin)
-		if top, ok := newest[id]; tooNew[pin] || ok && CompareVersions(version, top) > 0 {
+		e, listed := index.Entry(pin)
+		_, top := ParsePin(index.Newest(id, known))
+		if listed && e.RequiresBindings > BindingsVersion || top != "" && CompareVersions(version, top) > 0 {
 			out = append(out, pin)
 		}
 	}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/minisign"
+	"github.com/irisbooks/iris/overlay/release"
 	"github.com/irisbooks/iris/overlays"
 )
 
@@ -194,8 +195,11 @@ func (e CatalogEntry) check() error {
 	return nil
 }
 
-// Entry returns the listed version pin.
+// Entry returns the listed version pin. A nil index lists nothing.
 func (c *Catalog) Entry(pin string) (CatalogEntry, bool) {
+	if c == nil {
+		return CatalogEntry{}, false
+	}
 	for _, e := range c.Packages {
 		if e.Pin == pin {
 			return e, true
@@ -204,19 +208,44 @@ func (c *Catalog) Entry(pin string) (CatalogEntry, bool) {
 	return CatalogEntry{}, false
 }
 
-// Latest is the newest version of package id that isn't withdrawn, or "".
-func (c *Catalog) Latest(id string) string {
-	best := ""
-	for _, e := range c.Packages {
-		pid, version := ParsePin(e.Pin)
-		if pid != id || e.Withdrawn {
-			continue
-		}
-		if _, bestVersion := ParsePin(best); best == "" || CompareVersions(version, bestVersion) > 0 {
-			best = e.Pin
+// Newest is the newest version of package id that f counts (release.Newest)
+// among the versions the index lists and those this iris carries, or "". A
+// nil index counts only carried versions.
+func (c *Catalog) Newest(id string, f release.Filter) string {
+	return release.Newest(id, c.versions(), f)
+}
+
+// PackageIDs are the packages the index lists or this iris carries, sorted.
+func (c *Catalog) PackageIDs() []string {
+	var ids []string
+	for _, v := range c.versions() {
+		if id, _ := ParsePin(v.Pin); !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
 	}
-	return best
+	slices.Sort(ids)
+	return ids
+}
+
+// versions are the index's entries and this iris's carried versions, one
+// per pin: a carried version keeps what the index says about it.
+func (c *Catalog) versions() []release.Version {
+	var out []release.Version
+	at := map[string]int{}
+	if c != nil {
+		for _, e := range c.Packages {
+			at[e.Pin] = len(out)
+			out = append(out, release.Version{Pin: e.Pin, RequiresBindings: e.RequiresBindings, Withdrawn: e.Withdrawn})
+		}
+	}
+	for _, pin := range EmbeddedPins() {
+		if i, listed := at[pin]; listed {
+			out[i].Carried = true
+		} else {
+			out = append(out, release.Version{Pin: pin, Carried: true})
+		}
+	}
+	return out
 }
 
 // Matches checks a fetched bundle against the index: same length, same sha256.
