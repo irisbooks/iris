@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/book"
-	"github.com/irisbooks/iris/clock"
 )
 
 // Soft-warning thresholds. These are not hard limits — they trigger
@@ -26,10 +25,6 @@ const (
 	// generators.
 	linesWarnThreshold = 200
 )
-
-// nowFn is the instant the past/future-date warnings read the book's
-// today from; tests pin it.
-var nowFn = clock.Now
 
 // validateJournal parses a journals/**/*.md file and applies structural
 // checks: date presence, status enum, line shape (exactly one of
@@ -83,7 +78,7 @@ func validateJournal(path string, body []byte, scale int, units book.Units, regi
 		Size:     len(body),
 		Journal:  &j,
 		Scale:    scale,
-		Warnings: journalWarnings(&j, book.TodayAt(nowFn(), region)),
+		Warnings: journalWarnings(&j, book.Today(region)),
 	}, nil
 }
 

@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,7 +30,7 @@ func TestGolden(t *testing.T) {
 	testscript.Run(t, testscript.Params{
 		Dir:           "testdata/golden",
 		UpdateScripts: *update,
-		Cmds:          map[string]func(*testscript.TestScript, bool, []string){"exits": cmdExits},
+		Cmds:          map[string]func(*testscript.TestScript, bool, []string){"exits": cmdExits, "maskids": cmdMaskIDs},
 		Setup: func(env *testscript.Env) error {
 			// The per-user files (settings, the personal price log) live
 			// in the script's folder, on every system.
@@ -77,6 +79,18 @@ func cmdExits(ts *testscript.TestScript, neg bool, args []string) {
 		ts.Fatalf("%s exited %d, want %d", args[1], got, want)
 	}
 }
+
+// cmdMaskIDs replaces each random edit ID in the last command's output, so
+// `cmp stdout` can pin the rest.
+func cmdMaskIDs(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) > 0 {
+		ts.Fatalf("usage: maskids")
+	}
+	masked := editID.ReplaceAllString(ts.ReadFile("stdout"), `"editId": "(random)"`)
+	fmt.Fprint(ts.Stdout(), masked)
+}
+
+var editID = regexp.MustCompile(`"editId": "[0-9a-f]{32}"`)
 
 // TestEveryCommandHasAGolden keeps the golden contract whole: each command
 // iris has runs in at least one golden. A parent that only routes to its

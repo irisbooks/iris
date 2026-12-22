@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/internal/export"
@@ -64,13 +63,13 @@ func cmdExportAssets(e *env, args []string) int {
 	}
 
 	if *out == "" {
-		*out = fmt.Sprintf("./%s-assets-%s.csv", cfg.BookID, time.Now().Format("2006-01-02"))
+		*out = fmt.Sprintf("./%s-assets-%s.csv", cfg.BookID, book.Today(cfg.Region).Format("2006-01-02"))
 	}
 
 	_, fyStart, fyEnd := bookYearRange(cfg)
 
 	if err := writeFile(*out, func(f *os.File) error {
-		return export.WriteAssets(f, assets, fyStart, fyEnd, time.Time{}, cfg.Scale)
+		return export.WriteAssets(f, assets, fyStart, fyEnd, cfg.Scale)
 	}); err != nil {
 		fmt.Fprintf(e.Err, "iris export assets: write: %v\n", err)
 		return 1

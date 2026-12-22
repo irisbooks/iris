@@ -73,6 +73,7 @@ type MonthlyNet struct {
 // MonthlyTrend builds the 月次推移表 from posted journals dated on or before
 // to. chart is the chart's accounts as listed and may be nil.
 func MonthlyTrend(journals []book.Journal, chart []book.Account, from, to time.Time, mode ...ReportMode) TrendStatement {
+	requireEnd("a monthly trend", to)
 	var nets []MonthlyNet
 	for _, j := range journals {
 		if !includeInReports(j.Status, mode...) || j.Date.After(to) {

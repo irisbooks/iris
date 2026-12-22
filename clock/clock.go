@@ -6,12 +6,10 @@
 // is exactly time.Now().UTC(). When IRIS_NOW is set (RFC3339, e.g.
 // "2026-05-29T10:00:00Z"), every call returns that fixed instant.
 //
-// This package intentionally exposes only a global Now() — not an
-// injectable Clock interface: only the few sites whose values land in
-// spec assertions read it, rather than a Clock threaded through every
-// service.
-// If a future scenario needs per-test variation rather than a single
-// frozen value, expand the API then; YAGNI for now.
+// It is the one place iris reads the time, apart from measuring how long
+// something took: package clock's test fails on a time.Now anywhere else. A
+// command decides what "today" is once, from book.Today, and hands the date
+// down; the packages that build statements never ask.
 package clock
 
 import (
@@ -38,6 +36,15 @@ func Now() time.Time {
 		return frozen
 	}
 	return time.Now().UTC()
+}
+
+// Freeze makes Now return at until restore is called, for tests in this
+// process. A test that runs iris as a program sets IRIS_NOW instead.
+func Freeze(at time.Time) (restore func()) {
+	once.Do(loadFrozen)
+	was, had := frozen, hasFrozen
+	frozen, hasFrozen = at.UTC(), true
+	return func() { frozen, hasFrozen = was, had }
 }
 
 func loadFrozen() {

@@ -236,7 +236,7 @@ func runNetworth(e *env, mode string, args []string) int {
 }
 
 func localAnalytics(books []localWorthBook, observations []pricestore.Observation, currency string, scale int) (analytics.Dataset, error) {
-	in := analytics.Input{Currency: currency, Scale: scale, GeneratedAt: time.Now()}
+	in := analytics.Input{Currency: currency, Scale: scale, GeneratedAt: clock.Now()}
 	for _, b := range books {
 		c := b.cfg
 		if c.BookID == "" {

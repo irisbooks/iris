@@ -44,10 +44,11 @@ type SumStatement struct {
 	TotalLines  int      `json:"totalLines"`
 }
 
-// SumBy aggregates posted journal lines dated in [from, to] (a zero bound
-// is unbounded — matching ProfitAndLoss's range semantics) into one row
-// per distinct key tuple.
+// SumBy aggregates posted journal lines dated in [from, to] into one row per
+// distinct key tuple. A zero from means from the first entry, as in every
+// statement.
 func SumBy(journals []book.Journal, keys []string, from, to time.Time, mode ...ReportMode) SumStatement {
+	requireEnd("a sum", to)
 	a := NewSumAccumulator(keys, from, to, mode...)
 	for _, j := range journals {
 		_ = a.Add(context.Background(), j, SumLimits{})
@@ -72,7 +73,9 @@ func (e *SumCapacityError) Error() string {
 }
 
 // SumAccumulator shares exactly the slice-based SumBy semantics while retaining
-// only groups. Callers can discard each journal immediately after Add.
+// only groups. Callers can discard each journal immediately after Add. It is
+// a filter rather than a statement: a package's rule may leave either end
+// open, so a zero from or to doesn't bound it.
 type SumAccumulator struct {
 	st       SumStatement
 	groups   map[string]*SumRow
