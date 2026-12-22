@@ -102,6 +102,14 @@ func InitBook(opts InitOptions) (Config, error) {
 		return Config{}, fmt.Errorf("init: chart variant %q not recognized (use: general | it | food | household)", opts.ChartVariant)
 	}
 
+	// The folder may hold something already, even prepared by someone else.
+	// Refuse a linked folder now rather than with half a book written.
+	for _, dir := range append(AllStandardDirs(), DirIris) {
+		info, err := os.Lstat(filepath.Join(opts.Path, dir))
+		if err == nil && !info.IsDir() {
+			return Config{}, fmt.Errorf("init: %s must be a real folder, not a link or a file", filepath.Join(opts.Path, dir))
+		}
+	}
 	if err := EnsureStandardDirs(opts.Path); err != nil {
 		return Config{}, fmt.Errorf("init: create dirs: %w", err)
 	}
@@ -139,7 +147,7 @@ func InitBook(opts InitOptions) (Config, error) {
 		return Config{}, fmt.Errorf("init: %w", err)
 	}
 	for _, sf := range append(opts.SnapshotFiles, seeds...) {
-		if err := writeFileAtomic(filepath.Join(opts.Path, sf.Path), sf.Content); err != nil {
+		if err := WriteRecord(opts.Path, sf.Path, sf.Content); err != nil {
 			return Config{}, fmt.Errorf("init: write %s: %w", sf.Path, err)
 		}
 	}
@@ -179,18 +187,14 @@ func copyUniversalTemplates(dst string) error {
 		if rel == FileAgents {
 			return nil
 		}
-		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return nil
 		}
 		b, err := TemplatesFS.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(target, b, 0o644)
+		return WriteRecord(dst, rel, b)
 	})
 }
 
@@ -201,7 +205,7 @@ func writeAgentGuide(dst string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dst, FileAgents), guide, 0o644)
+	return WriteRecord(dst, FileAgents, guide)
 }
 
 // copyLangTemplates copies language-specific templates (CLAUDE.md,
@@ -223,18 +227,14 @@ func copyLangTemplates(dst, language string) error {
 		if rel == root || rel == "" || path == root {
 			return nil
 		}
-		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return nil
 		}
 		b, err := TemplatesFS.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(target, b, 0o644)
+		return WriteRecord(dst, rel, b)
 	})
 }
 

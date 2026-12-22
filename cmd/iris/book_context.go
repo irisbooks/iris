@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -20,7 +19,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 		if err != nil {
 			return nil, err
 		}
-		raw, err := os.ReadFile(p)
+		raw, err := book.ReadFileUpTo(p, booktext.MaxJournalBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +108,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 	}
 	// Recheck the source revisions so a response never combines two file versions.
 	for rel, hash := range bykey.All(input.Revisions) {
-		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		raw, err := book.ReadFileUpTo(filepath.Join(root, filepath.FromSlash(rel)), booktext.MaxJournalBytes)
 		if err != nil {
 			return overlay.Context{}, err
 		}

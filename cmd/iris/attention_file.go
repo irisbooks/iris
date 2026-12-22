@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/irisbooks/iris/book"
 )
 
 // The sync engine keeps the files the server refused, with its reasons, in
@@ -37,6 +39,10 @@ type attentionFile struct {
 	Records []attentionRecord `json:"records"`
 }
 
+// maxAttentionBytes is far more than a sync records. The file is in the book
+// folder, so it may have come with the book rather than from a sync.
+const maxAttentionBytes = 4 << 20
+
 // attentionPath returns <bookRoot>/.iris/sync/attention.json.
 func attentionPath(bookRoot string) string {
 	return filepath.Join(bookRoot, ".iris", "sync", "attention.json")
@@ -46,7 +52,7 @@ func attentionPath(bookRoot string) string {
 // (nil, nil) when the file does not exist — sync may not be configured
 // or the engine has never run for this book. Empty file → empty slice.
 func readAttentionFile(bookRoot string) ([]attentionRecord, error) {
-	b, err := os.ReadFile(attentionPath(bookRoot))
+	b, err := book.ReadFileUpTo(attentionPath(bookRoot), maxAttentionBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

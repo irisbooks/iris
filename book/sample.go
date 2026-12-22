@@ -2,8 +2,6 @@ package book
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -205,12 +203,7 @@ func writeSampleJournal(root string, e sampleEntry, scale int) error {
 	if err != nil {
 		return fmt.Errorf("sample entry %s: bad date %q: %w", e.slug, e.date, err)
 	}
-	dir := filepath.Join(root, filepath.FromSlash(CanonicalJournalDir(d)))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	name := fmt.Sprintf("%s-%s.md", e.date, e.slug)
-	target := filepath.Join(dir, name)
+	rel := fmt.Sprintf("%s/%s-%s.md", CanonicalJournalDir(d), e.date, e.slug)
 	tags := ""
 	if len(e.tags) > 0 {
 		tags = "tags:\n"
@@ -233,5 +226,5 @@ status: posted
 %s
 `, e.date, e.payee, tags, e.debAcc, FormatDecimalAmount(e.debit, scale),
 		e.credAcc, FormatDecimalAmount(e.credit, scale), e.body)
-	return os.WriteFile(target, []byte(content), 0o644)
+	return WriteRecord(root, rel, []byte(content))
 }

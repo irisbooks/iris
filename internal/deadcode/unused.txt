@@ -37,7 +37,6 @@ internal/pricestore.Store.ResolveAll
 internal/pricestore.Store.syncEdits
 
 # The online edition's tests.
-book.ParseFilingFile
 cmd/iris.copyFundBook
 cmd/iris.fundCLIWorth
 cmd/iris.newestVendored

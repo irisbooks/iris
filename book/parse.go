@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 
@@ -215,7 +214,7 @@ func parseJournalLines(filePath string, rawLines []rawJournalLine, scale int, un
 // ParseJournalFile reads a file and parses it as a journal entry.
 // scale and units have the same meaning as in ParseJournalBytes.
 func ParseJournalFile(path string, scale int, units Units) (Journal, error) {
-	b, err := os.ReadFile(path)
+	b, err := readFileUpTo(path, path, booktext.MaxJournalBytes, ErrJournalTooLarge)
 	if err != nil {
 		return Journal{}, err
 	}
@@ -361,7 +360,7 @@ func ParseConfigBytes(content []byte) (Config, error) {
 
 // ParseConfigFile reads and parses a book config file.
 func ParseConfigFile(path string) (Config, error) {
-	b, err := os.ReadFile(path)
+	b, err := readConfigFile(path)
 	if err != nil {
 		return Config{}, err
 	}
@@ -387,7 +386,7 @@ func ParseChartBytes(content []byte) (ChartOfAccounts, error) {
 
 // ParseChartFile reads and parses a chart-of-accounts file.
 func ParseChartFile(path string) (ChartOfAccounts, error) {
-	b, err := os.ReadFile(path)
+	b, err := readConfigFile(path)
 	if err != nil {
 		return ChartOfAccounts{}, err
 	}
@@ -420,7 +419,7 @@ func ParseRulesBytes(content []byte) (Rules, error) {
 
 // ParseRulesFile reads and parses a rules file.
 func ParseRulesFile(path string) (Rules, error) {
-	b, err := os.ReadFile(path)
+	b, err := readConfigFile(path)
 	if err != nil {
 		return Rules{}, err
 	}

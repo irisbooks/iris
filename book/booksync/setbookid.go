@@ -9,6 +9,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booktext"
 )
 
 // SetBookID rewrites book_id in <bookPath>/config/book.yaml in place,
@@ -34,7 +35,7 @@ func setBookID(bookPath, newID string, write func(string, []byte) error) error {
 
 func setBookIDLocked(bookPath, newID string, write func(string, []byte) error) error {
 	target := filepath.Join(bookPath, book.FileBook)
-	body, err := os.ReadFile(target)
+	body, err := book.ReadFileUpTo(target, booktext.MaxConfigBytes)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", book.FileBook, err)
 	}

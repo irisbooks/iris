@@ -22,6 +22,7 @@ import (
 	"github.com/irisbooks/iris/accounting/yearend"
 	"github.com/irisbooks/iris/analytics"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/clock"
 )
 
@@ -213,7 +214,7 @@ func New(r Request) (*Plan, error) {
 			return nil, refuse("sealed successor acquisition basis differs; reopen it before refreshing")
 		}
 		if r.HasOpening {
-			if existing, err := os.ReadFile(filepath.Join(target, filepath.FromSlash(openingRel))); err != nil || !bytes.Equal(existing, content) {
+			if existing, err := book.ReadFileUpTo(filepath.Join(target, filepath.FromSlash(openingRel)), booktext.MaxJournalBytes); err != nil || !bytes.Equal(existing, content) {
 				return nil, &Refusal{Reason: sealedOpeningRefusal(err == nil, openingRel, fy)}
 			}
 		}

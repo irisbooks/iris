@@ -3,7 +3,6 @@ package book
 import (
 	"bytes"
 	"fmt"
-	"os"
 
 	"github.com/irisbooks/iris/book/booktext"
 )
@@ -70,7 +69,7 @@ func ParseFilingBytes(filePath string, content []byte) (Filing, error) {
 
 // ParseFilingFile reads and parses a filing file.
 func ParseFilingFile(path string) (Filing, error) {
-	b, err := os.ReadFile(path)
+	b, err := readFileUpTo(path, path, booktext.MaxConfigBytes, ErrConfigTooLarge)
 	if err != nil {
 		return Filing{}, err
 	}

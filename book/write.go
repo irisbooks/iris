@@ -182,7 +182,7 @@ func WriteYAML(path string, v interface{}) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, b)
+	return WriteFileAtomic(path, b)
 }
 
 // marshalYAMLCanonical renders v as canonical YAML bytes — the exact
@@ -199,10 +199,6 @@ func marshalYAMLCanonical(v interface{}) ([]byte, error) {
 // canonical form.
 func WriteTextFile(root, rel string, content []byte) error {
 	return WriteRecord(root, rel, booktext.Canonicalize(content))
-}
-
-func writeFileAtomic(path string, content []byte) error {
-	return WriteFileAtomic(path, content)
 }
 
 // WriteFileAtomic replaces a working-tree file so a reader (iris view, an

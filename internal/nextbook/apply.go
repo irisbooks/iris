@@ -13,6 +13,7 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookedit"
+	"github.com/irisbooks/iris/book/booktext"
 	"github.com/irisbooks/iris/clock"
 	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/overlay/lifecycle"
@@ -101,7 +102,7 @@ func (p *Plan) Apply() (Result, error) {
 	open := p.Fresh || !p.Host.Sealed(target)[fy+1]
 
 	if cfg.BookID != "" && open {
-		body, err := os.ReadFile(filepath.Join(target, book.FileBook))
+		body, err := book.ReadFileUpTo(filepath.Join(target, book.FileBook), booktext.MaxConfigBytes)
 		if err != nil {
 			return res, err
 		}
@@ -150,7 +151,10 @@ func (p *Plan) Apply() (Result, error) {
 // its entry exactly as filed: a difference is refused, never rewritten. New
 // refuses it too; this asks again, just before the write.
 func (p *Plan) writeOpening() (OpeningOutcome, error) {
-	existing, err := os.ReadFile(filepath.Join(p.Target, filepath.FromSlash(p.OpeningPath)))
+	existing, err := book.ReadFileUpTo(filepath.Join(p.Target, filepath.FromSlash(p.OpeningPath)), booktext.MaxJournalBytes)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return OpeningNone, err
+	}
 	exists := err == nil
 	if exists && bytes.Equal(existing, p.OpeningContent) {
 		return OpeningUnchanged, nil
@@ -179,7 +183,7 @@ func (p *Plan) scaffold() error {
 	if err != nil {
 		return err
 	}
-	body, err := os.ReadFile(filepath.Join(source, book.FileBook))
+	body, err := book.ReadFileUpTo(filepath.Join(source, book.FileBook), booktext.MaxConfigBytes)
 	if err != nil {
 		return err
 	}
@@ -242,7 +246,11 @@ func (p *Plan) moveJournals() ([]Entry, error) {
 			return out, err
 		}
 		destRel := movedPath(j)
-		if existing, err := os.ReadFile(filepath.Join(p.Target, filepath.FromSlash(destRel))); err == nil && !bytes.Equal(existing, body) {
+		existing, err := book.ReadFileUpTo(filepath.Join(p.Target, filepath.FromSlash(destRel)), booktext.MaxJournalBytes)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return out, err
+		}
+		if err == nil && !bytes.Equal(existing, body) {
 			out = append(out, Entry{From: rel, To: destRel, Outcome: EntryKept})
 			continue
 		}

@@ -77,11 +77,7 @@ func WriteShim(root string, id ShimID) error {
 	if !ok {
 		return fmt.Errorf("unknown shim id: %s", id)
 	}
-	target := filepath.Join(root, def.Path)
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(target, []byte(def.Body), 0o644)
+	return WriteRecord(root, def.Path, []byte(def.Body))
 }
 
 // RemoveShim deletes the tool's shim file. Already-missing is not an error.
