@@ -55,10 +55,23 @@ var AssetsHeader = []string{
 //
 // scale controls decimal precision in the numeric columns (book.yaml.scale).
 func WriteAssets(w io.Writer, assets []book.Asset, fyStart, fyEnd, asOf time.Time, scale int) error {
-	// Check all schedules before writing even the header. Invalid or excessive
+	sorted := make([]book.Asset, len(assets))
+	copy(sorted, assets)
+	sort.Slice(sorted, func(i, j int) bool {
+		if !sorted[i].AcquisitionDate.Equal(sorted[j].AcquisitionDate.Time) {
+			return sorted[i].AcquisitionDate.Before(sorted[j].AcquisitionDate.Time)
+		}
+		return sorted[i].Name < sorted[j].Name
+	})
+	if asOf.IsZero() {
+		asOf = time.Now().UTC()
+	}
+	// Work out every figure before writing even the header. Invalid or excessive
 	// native work is an error, never a successful CSV with invented zero values.
-	for _, a := range assets {
-		if _, err := asset.ComputeSchedule(a); err != nil {
+	figures := make([]assetFigures, len(sorted))
+	for i, a := range sorted {
+		var err error
+		if figures[i], err = figuresFor(a, fyStart, fyEnd, asOf); err != nil {
 			return fmt.Errorf("%s: %w", a.FilePath, err)
 		}
 	}
@@ -72,11 +85,7 @@ func WriteAssets(w io.Writer, assets []book.Asset, fyStart, fyEnd, asOf time.Tim
 			return err
 		}
 	} else {
-		when := asOf
-		if when.IsZero() {
-			when = time.Now().UTC()
-		}
-		if err := cw.Write([]string{"# scope", "snapshot at " + when.Format("2006-01-02")}); err != nil {
+		if err := cw.Write([]string{"# scope", "snapshot at " + asOf.Format("2006-01-02")}); err != nil {
 			return err
 		}
 	}
@@ -91,39 +100,14 @@ func WriteAssets(w io.Writer, assets []book.Asset, fyStart, fyEnd, asOf time.Tim
 		return err
 	}
 
-	sorted := make([]book.Asset, len(assets))
-	copy(sorted, assets)
-	sort.Slice(sorted, func(i, j int) bool {
-		if !sorted[i].AcquisitionDate.Equal(sorted[j].AcquisitionDate.Time) {
-			return sorted[i].AcquisitionDate.Before(sorted[j].AcquisitionDate.Time)
-		}
-		return sorted[i].Name < sorted[j].Name
-	})
-
-	for _, a := range sorted {
-		var openNBV, closeNBV, periodDep, accumulated int64
-		if !fyStart.IsZero() {
-			openNBV, _ = asset.BookValue(a, fyStart.AddDate(0, 0, -1))
-			closeNBV, _ = asset.BookValue(a, fyEnd.AddDate(0, 0, -1))
-			periodDep = sumPeriod(a, fyStart, fyEnd)
-			accumulated, _ = asset.Accumulated(a, fyEnd.AddDate(0, 0, -1))
-		} else {
-			when := asOf
-			if when.IsZero() {
-				when = time.Now().UTC()
-			}
-			openNBV = a.AcquisitionCost
-			closeNBV, _ = asset.BookValue(a, when)
-			accumulated, _ = asset.Accumulated(a, when)
-			periodDep = accumulated
-		}
-
+	for i, a := range sorted {
+		f := figures[i]
 		var disposalDate, disposalProceeds, disposalNBV string
 		if a.Disposal != nil {
 			disposalDate = a.Disposal.Date.Format("2006-01-02")
 			disposalProceeds = book.FormatDecimalAmount(a.Disposal.Proceeds, scale)
-			if bv, ok, err := asset.DisposalBookValue(a); ok && err == nil {
-				disposalNBV = book.FormatDecimalAmount(bv, scale)
+			if f.disposed {
+				disposalNBV = book.FormatDecimalAmount(f.disposal, scale)
 			}
 		}
 
@@ -137,10 +121,10 @@ func WriteAssets(w io.Writer, assets []book.Asset, fyStart, fyEnd, asOf time.Tim
 			// disposal columns stay empty, and only when there's no disposal.
 			book.FormatDecimalAmount(a.AcquisitionCost, scale),
 			book.FormatDecimalAmount(a.SalvageValue, scale),
-			book.FormatDecimalAmount(openNBV, scale),
-			book.FormatDecimalAmount(periodDep, scale),
-			book.FormatDecimalAmount(closeNBV, scale),
-			book.FormatDecimalAmount(accumulated, scale),
+			book.FormatDecimalAmount(f.opening, scale),
+			book.FormatDecimalAmount(f.depreciation, scale),
+			book.FormatDecimalAmount(f.closing, scale),
+			book.FormatDecimalAmount(f.accumulated, scale),
 			disposalDate,
 			disposalProceeds,
 			disposalNBV,
@@ -158,6 +142,41 @@ func WriteAssets(w io.Writer, assets []book.Asset, fyStart, fyEnd, asOf time.Tim
 	}
 	cw.Flush()
 	return cw.Error()
+}
+
+// assetFigures is one row's calculated amounts. disposal is the carrying
+// amount at disposal, when disposed.
+type assetFigures struct {
+	opening, depreciation, closing, accumulated, disposal int64
+	disposed                                              bool
+}
+
+// figuresFor works out a's amounts over [fyStart, fyEnd), or, without a
+// window, from acquisition to asOf.
+func figuresFor(a book.Asset, fyStart, fyEnd, asOf time.Time) (f assetFigures, err error) {
+	if !fyStart.IsZero() {
+		roll, err := asset.RollForward(a, fyStart, fyEnd)
+		if err != nil {
+			return f, err
+		}
+		f.opening, f.depreciation, f.closing, f.accumulated = roll.Opening, roll.Depreciation, roll.Closing, roll.Accumulated
+	} else {
+		// BookValue and Accumulated answer zero before the acquisition month
+		// without looking at the schedule.
+		if _, err := asset.ComputeSchedule(a); err != nil {
+			return f, err
+		}
+		f.opening = a.AcquisitionCost
+		if f.closing, err = asset.BookValue(a, asOf); err != nil {
+			return f, err
+		}
+		if f.accumulated, err = asset.Accumulated(a, asOf); err != nil {
+			return f, err
+		}
+		f.depreciation = f.accumulated
+	}
+	f.disposal, f.disposed, err = asset.DisposalBookValue(a)
+	return f, err
 }
 
 // extraAssetColumns lists the extra (non-universal) fields any asset
@@ -224,20 +243,4 @@ func extraCell(v any) string {
 	default:
 		return textCell(fmt.Sprint(x))
 	}
-}
-
-// sumPeriod totals the depreciation entries in the half-open window
-// [start, end). Used to fill the period_dep column.
-func sumPeriod(a book.Asset, start, end time.Time) int64 {
-	s, err := asset.ComputeSchedule(a)
-	if err != nil {
-		return 0
-	}
-	var total int64
-	for _, e := range s.Entries {
-		if !e.Period.Before(start) && e.Period.Before(end) {
-			total += e.Amount
-		}
-	}
-	return total
 }

@@ -29,7 +29,7 @@ func TestRolloverRejectsOversizedCopies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mergeOverlaySnapshots(source, target); err == nil {
+	if err := lifecycle.CopyStore(source, target); err == nil {
 		t.Fatal("oversized rollover copy accepted")
 	}
 	if _, err := os.Stat(filepath.Join(target, book.DirOverlayPackages)); !os.IsNotExist(err) {
@@ -103,7 +103,7 @@ func TestSuccessorRefreshMergesSnapshotBytesWithoutChangingSelection(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = mergeOverlaySnapshots(source, target); err != nil {
+	if err = lifecycle.CopyStore(source, target); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := os.ReadFile(filepath.Join(target, book.FileBook))
@@ -120,7 +120,7 @@ func TestSuccessorRefreshMergesSnapshotBytesWithoutChangingSelection(t *testing.
 	if err = os.WriteFile(file, []byte("changed"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err = mergeOverlaySnapshots(source, target); err == nil {
+	if err = lifecycle.CopyStore(source, target); err == nil {
 		t.Fatal("refresh replaced conflicting retained bytes")
 	}
 }
@@ -136,7 +136,7 @@ func TestSuccessorSnapshotMergePreflightsCombinedStore(t *testing.T) {
 	}
 	fillPackageStore(t, target)
 	before := receiptSourceSnapshot(t, target)
-	if err := mergeOverlaySnapshots(source, target); err == nil || !strings.Contains(err.Error(), "budget") {
+	if err := lifecycle.CopyStore(source, target); err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatal("rollover exceeded the combined successor store budget", err)
 	}
 	after := receiptSourceSnapshot(t, target)

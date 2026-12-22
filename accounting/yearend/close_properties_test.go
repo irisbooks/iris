@@ -1,4 +1,4 @@
-package main
+package yearend
 
 import (
 	"reflect"
@@ -8,13 +8,12 @@ import (
 	"time"
 
 	"github.com/irisbooks/iris/accounting"
-	"github.com/irisbooks/iris/accounting/yearend"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/internal/testgen"
 )
 
 // FuzzYearEndCarriesForward checks I8 (TESTING.md) on books internal/testgen
-// builds, through the code `iris yearend` runs (closingEntry): the opening
+// builds, through Close, which `iris yearend` runs: the opening
 // entry balances; the next book's opening balance sheet is this book's
 // closing one, account by account, with the year's earnings and the owner's
 // accounts folded into the carry target; income, expense and the owner's
@@ -57,6 +56,7 @@ func FuzzYearEndCarriesForward(f *testing.F) {
 // is refused or has nothing to carry.
 func checkYearEnd(t *testing.T, cfg book.Config, journals []book.Journal, accounts []book.Account, fy int) (book.Journal, bool) {
 	t.Helper()
+	chart := &book.ChartOfAccounts{Accounts: accounts}
 	types := accounting.ChartTypes(accounts)
 	owner := accounting.OwnerAccount(accounts)
 	flagged := ""
@@ -69,11 +69,11 @@ func checkYearEnd(t *testing.T, cfg book.Config, journals []book.Journal, accoun
 			equity = append(equity, a.Path)
 		}
 	}
-	target, ambiguous := yearend.ResolveRetainedAccount(flagged, equity)
+	target, ambiguous := ResolveRetainedAccount(flagged, equity)
 	closing := book.FiscalYearLastDay(fy, 1)
 	opening, _ := book.FiscalYearRange(fy+1, 1)
 
-	entry, ok, err := closingEntry(cfg, journals, types, owner, flagged, fy)
+	entry, ok, err := Close(cfg, chart, journals, fy)
 	uncarried := uncarriedUnits(journals, types, closing, func(account string) bool { return account == target || !owner(account) })
 	if err != nil {
 		named := false
@@ -138,7 +138,7 @@ func checkYearEnd(t *testing.T, cfg book.Config, journals []book.Journal, accoun
 
 	reversed := slices.Clone(journals)
 	slices.Reverse(reversed)
-	if again, okAgain, err := closingEntry(cfg, reversed, types, owner, flagged, fy); err != nil || okAgain != ok || !reflect.DeepEqual(again, entry) {
+	if again, okAgain, err := Close(cfg, chart, reversed, fy); err != nil || okAgain != ok || !reflect.DeepEqual(again, entry) {
 		t.Fatalf("FY%d: reading the journals in reverse made another entry (ok=%v, err=%v)", fy, okAgain, err)
 	}
 	return entry, ok

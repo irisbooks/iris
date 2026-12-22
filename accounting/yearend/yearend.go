@@ -15,9 +15,9 @@
 // entries: cash-flow views exclude it (a carried balance is not a
 // movement).
 //
-// The builder is pure: it turns a closing position into a book.Journal.
-// Computing the position and writing the file live in the CLI
-// (`iris yearend`).
+// Close works out the closing position of a book's journals and Build turns
+// it into the entry. Both are pure; internal/nextbook makes the next year's
+// book around the entry.
 package yearend
 
 import (

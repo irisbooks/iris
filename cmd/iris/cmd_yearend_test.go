@@ -3,6 +3,7 @@ package main
 import (
 	jsonv2 "encoding/json/v2"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,16 +193,45 @@ func TestYearend_CreatesNextBook(t *testing.T) {
 	}
 }
 
-func TestOpeningPayeeFollowsBookLanguage(t *testing.T) {
-	for lang, want := range map[string]string{
-		"ja": "期首残高（FY2025 から繰越）",
-		"en": "Opening balances (carried forward from FY2025)",
-		"":   "Opening balances (carried forward from FY2025)",
-	} {
-		if got := openingPayee(lang, 2025); got != want {
-			t.Errorf("openingPayee(%q) = %q; want %q", lang, got, want)
+// Everything that can stop the run is found before either book changes: a
+// preview writes nothing, and an asset that can't be carried stops the run
+// before any entry has moved.
+func TestYearend_ChangesNothingUnlessItCanFinish(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	writeJournal(t, filepath.Join(bookPath, "journals/2026-01/2026-01-10-cafe-j001.md"), `---
+schema_version: 1
+date: 2026-01-10
+payee: Cafe
+status: draft
+lines:
+  - account: 費用:消耗品費
+    debit: 800
+  - account: 資産:普通預金
+    credit: 800
+---
+`)
+	before := receiptSourceSnapshot(t, bookPath)
+	unchanged := func(when string) {
+		t.Helper()
+		if after := receiptSourceSnapshot(t, bookPath); !maps.Equal(before, after) {
+			t.Fatalf("%s changed this year's book", when)
+		}
+		if _, err := os.Stat(nextBook(bookPath)); !os.IsNotExist(err) {
+			t.Fatalf("%s made the next book: %v", when, err)
 		}
 	}
+	if code := runYearend(t, "--dry-run", bookPath); code != 0 {
+		t.Fatalf("dry run: exit %d", code)
+	}
+	unchanged("a preview")
+
+	writeJournal(t, filepath.Join(bookPath, "assets/broken.md"), "---\nname: Broken\n---\n")
+	before = receiptSourceSnapshot(t, bookPath)
+	var stderr string
+	if code := silenceCapture(t, &stderr, func(e *env) int { return cmdYearend(e, []string{bookPath}) }); code != 1 || !strings.Contains(stderr, "broken.md") {
+		t.Fatalf("a broken asset: exit %d, %q", code, stderr)
+	}
+	unchanged("a refused run")
 }
 
 func TestYearend_MovesNewYearEntries(t *testing.T) {
@@ -262,6 +292,32 @@ lines:
 	for _, l := range j.Lines {
 		if l.Account == "資産:普通預金" && l.Debit != 130000 {
 			t.Errorf("bank carried = %d; want 130000", l.Debit)
+		}
+	}
+}
+
+// An entry whose place the next book has already filled with a different file
+// stays here, and the run says so and fails.
+func TestYearend_KeepsAnEntryTheNextBookHasDifferently(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	if code := runYearend(t, bookPath); code != 0 {
+		t.Fatalf("yearend: exit %d", code)
+	}
+	rel := "journals/2026-01/2026-01-10-cafe-j001.md"
+	entry := func(amount string) string {
+		return "---\nschema_version: 1\ndate: 2026-01-10\npayee: Cafe\nstatus: posted\nlines:\n  - account: 費用:消耗品費\n    debit: " + amount +
+			"\n  - account: 資産:普通預金\n    credit: " + amount + "\n---\n"
+	}
+	here, there := filepath.Join(bookPath, rel), filepath.Join(nextBook(bookPath), rel)
+	writeJournal(t, here, entry("800"))
+	writeJournal(t, there, entry("900"))
+	var stderr string
+	if code := silenceCapture(t, &stderr, func(e *env) int { return cmdYearend(e, []string{bookPath}) }); code != 1 || !strings.Contains(stderr, "not moved: "+rel) {
+		t.Fatalf("exit %d, %q", code, stderr)
+	}
+	for path, want := range map[string]string{here: entry("800"), there: entry("900")} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Errorf("%s changed: %v\n%s", path, err, got)
 		}
 	}
 }
@@ -525,20 +581,6 @@ func TestYearend_RefusesWrongTarget(t *testing.T) {
 	}
 }
 
-func TestDefaultNextBookPath(t *testing.T) {
-	cases := map[string]string{
-		"/books/acme-2025": "/books/acme-2026",
-		"/books/2025-acme": "/books/2026-acme",
-		"/books/acme":      "/books/acme-2026",
-		"/books/2025/acme": "/books/2025/acme-2026",
-	}
-	for in, want := range cases {
-		if got := defaultNextBookPath(in, 2025, 2026); got != want {
-			t.Errorf("defaultNextBookPath(%s) = %s; want %s", in, got, want)
-		}
-	}
-}
-
 func TestYearend_RefusesEntriesPastTheNextYear(t *testing.T) {
 	bookPath := yearendTestBook(t)
 	// A misdated FY2027 entry can't go to the FY2026 book, and moving it
@@ -742,4 +784,24 @@ lines:
 	if issues := validatePriorYear(t, next); len(issues) != 0 {
 		t.Fatalf("prior-year file against a carried opening: %q", issues)
 	}
+}
+
+// scaffoldNextBook makes the FY fiscalYear book of the book at source, as
+// `iris yearend --local` does.
+func scaffoldNextBook(source, target string, fiscalYear int, o nextBookOptions) error {
+	cfg, err := book.ParseConfigFile(filepath.Join(source, book.FileBook))
+	if err != nil {
+		return err
+	}
+	journals, chart, entry, ok, err := yearendClosing(source, cfg, fiscalYear-1)
+	if err != nil {
+		return err
+	}
+	o.to, o.offline = target, true
+	p, err := planYearend(source, cfg, journals, chart, fiscalYear-1, entry, ok, o)
+	if err != nil {
+		return err
+	}
+	_, err = p.Apply()
+	return err
 }
