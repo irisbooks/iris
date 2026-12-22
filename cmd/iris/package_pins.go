@@ -23,7 +23,7 @@ type viewBook struct {
 func viewPackagePins(b viewBook) ([]string, map[string]bool, error) {
 	selected := map[string]bool{}
 	pins := []string{}
-	for _, pin := range selectedPins(b.config) {
+	for _, pin := range b.config.SelectedPins() {
 		if !selected[pin] {
 			selected[pin] = true
 			pins = append(pins, pin)
@@ -49,7 +49,7 @@ func viewPackagePins(b viewBook) ([]string, map[string]bool, error) {
 // which the update's preview downloads unless this computer already has it.
 // Withdrawn versions and releases for a newer iris are never offered, nor
 // uncarried ones where iris can't download. Choosing it is the same reviewed
-// step as adding a package (prepareOverlayAddition builds the plan
+// step as adding a package (lifecycle.PrepareSelect builds the plan
 // `iris overlay upgrade --to` builds: copies, recorded results, package
 // fixtures). Reads no network.
 func packageUpdate(pin string, index *overlay.Catalog) string {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 // cmdOverlay dispatches explicit Book-contained package selections. Omitted
@@ -365,13 +366,20 @@ func recipeResultJSON(res *overlay.RecipeResult, written string, scale int) map[
 // (book-relative). Schedule recipes need an asset file, which is
 // rewritten with the rows under schedule: and the provenance under
 // schedule_source:; figures recipes write a filing under filings/.
-// Returns the book-relative path written.
+// Returns the book-relative path written. It holds the book's sync lock,
+// as installing and selecting packages do, so the copy of the book's own
+// layer it keeps and the record that names it land together.
 func recordRecipeResult(bookPath string, cfg book.Config, rel string, res *overlay.RecipeResult) (string, error) {
 	if err := book.EnsureWritable(bookPath); err != nil {
 		return "", err
 	}
+	unlock, err := book.LockSync(bookPath)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	if strings.HasPrefix(res.Source.Overlay, "book:") {
-		if err := retainLocalOverlay(bookPath, res.Source.Overlay); err != nil {
+		if err := lifecycle.RetainLocal(lifecycleBook(bookPath), res.Source.Overlay); err != nil {
 			return "", err
 		}
 	}
@@ -499,7 +507,7 @@ func overlayTestResults(bookPath string, cfg book.Config, ov *overlay.Overlay) (
 	published, _ := publishedOverlay(bookPath, cfg)
 	if published != nil {
 		for _, part := range published.Members() {
-			res, err := part.Tests(overlay.RunContext{Book: cfg, Packages: firstSource{bookOverlaySource(bookPath), overlaySource()}})
+			res, err := part.Tests(overlay.RunContext{Book: cfg, Packages: overlay.FirstSource{bookOverlaySource(bookPath), overlaySource()}})
 			if err != nil {
 				return nil, err
 			}

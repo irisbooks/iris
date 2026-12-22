@@ -10,19 +10,21 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 func TestRetainedOverlayTrustRefusesMissingChangedOrExternalSources(t *testing.T) {
 	for _, kind := range []string{"missing-local", "changed-local", "missing-parent", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			root, _ := upgradeReviewBook(t, true, true)
-			sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
+			identity, err := lifecycle.LayerIdentity(root)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := retainLocalOverlay(root, "book:"+sha); err != nil {
+			if err := lifecycle.RetainLocal(lifecycleBook(root), identity); err != nil {
 				t.Fatal(err)
 			}
+			sha := strings.TrimPrefix(identity, "book:")
 			forgetBookTrust(t, root)
 			retained := filepath.Join(root, book.DirOverlayPackages, "local", sha)
 			switch kind {
@@ -31,7 +33,7 @@ func TestRetainedOverlayTrustRefusesMissingChangedOrExternalSources(t *testing.T
 					t.Fatal(err)
 				}
 			case "changed-local":
-				mustWrite(t, filepath.Join(retained, selectionManifest), "id: owner\nextends: review@2\n")
+				mustWrite(t, filepath.Join(retained, layerManifest), "id: owner\nextends: review@2\n")
 			case "missing-parent":
 				if err := os.Remove(filepath.Join(root, book.DirOverlayPackages, "review@1.tar.gz")); err != nil {
 					t.Fatal(err)
@@ -48,7 +50,7 @@ func TestRetainedOverlayTrustRefusesMissingChangedOrExternalSources(t *testing.T
 			if code := silence(t, func(e *env) int { return cmdOverlayTrust(e, []string{"--source", "book:" + sha, root}) }); code == 0 {
 				t.Fatal("unverifiable retained source was trusted", kind)
 			}
-			if got := trustedOverlaySHAs(root); got != "" {
+			if got := (cliTrust{}).Trusted(root); len(got) != 0 {
 				t.Fatal("refused source created trust", got)
 			}
 		})
@@ -73,7 +75,7 @@ func TestLocalResultRetentionRequiresTheCalculatedIdentity(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				mustWrite(t, filepath.Join(root, selectionManifest), "id: changed\nextends: review@1\n")
+				mustWrite(t, filepath.Join(root, layerManifest), "id: changed\nextends: review@1\n")
 			}
 			before := receiptSourceSnapshot(t, root)
 			if _, err := recordRecipeResult(root, cfg, "filings/refused.md", result); err == nil {
@@ -88,7 +90,7 @@ func TestLocalResultRetentionRequiresTheCalculatedIdentity(t *testing.T) {
 
 func TestOffSkipsProspectiveLocalLayerAndReplaysRetainedFilings(t *testing.T) {
 	root, _ := upgradeReviewBook(t, true, true)
-	original, err := os.ReadFile(filepath.Join(root, selectionManifest))
+	original, err := os.ReadFile(filepath.Join(root, layerManifest))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +107,7 @@ func TestOffSkipsProspectiveLocalLayerAndReplaysRetainedFilings(t *testing.T) {
 	if code != 0 || strings.Contains(output, "overlay.replay-unavailable") {
 		t.Fatal("off lost exact retained replay", code, output)
 	}
-	actual, err := os.ReadFile(filepath.Join(root, selectionManifest))
+	actual, err := os.ReadFile(filepath.Join(root, layerManifest))
 	if err != nil || !bytes.Equal(original, actual) {
 		t.Fatal("off changed the local definition", err)
 	}
@@ -119,5 +121,35 @@ func TestOffSkipsProspectiveLocalLayerAndReplaysRetainedFilings(t *testing.T) {
 	}
 	if !hasError {
 		t.Fatal("missing selected parent bypassed the trusted local policy", issues)
+	}
+}
+
+// Recording a recipe's result keeps a copy of the book's layer and writes the
+// record under the book's sync lock, the lock installing and selecting take.
+func TestRecordingARecipeResultTakesTheSyncLock(t *testing.T) {
+	root, _ := upgradeReviewBook(t, true, true)
+	cfg := readBookConfig(t, root)
+	active, issues := resolveBookOverlay(root, cfg, nil)
+	if active == nil || len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	result, err := active.RunRecipe("review.sum", map[string]any{"amount": int64(10), "from": "2026-01-01", "to": "2026-12-31"}, overlay.RunContext{Book: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := book.LockSync(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := receiptSourceSnapshot(t, root)
+	if _, err := recordRecipeResult(root, cfg, "filings/locked.md", result); err == nil {
+		t.Fatal("recorded a result beside the lock's holder")
+	}
+	if !reflect.DeepEqual(before, receiptSourceSnapshot(t, root)) {
+		t.Fatal("a refused result wrote the book")
+	}
+	unlock()
+	if _, err := recordRecipeResult(root, cfg, "filings/locked.md", result); err != nil {
+		t.Fatal(err)
 	}
 }

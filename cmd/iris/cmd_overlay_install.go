@@ -1,154 +1,18 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
-	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 type multiFlag []string
 
 func (f *multiFlag) String() string         { return strings.Join(*f, ",") }
 func (f *multiFlag) Set(value string) error { *f = append(*f, value); return nil }
-
-// installOverlaySnapshots never replaces a retained identity. Complete bytes
-// are checked before writes; the metadata file is the commit marker, written last.
-func installOverlaySnapshots(bookPath string, snapshots []overlay.Snapshot) error {
-	if err := book.EnsureWritable(bookPath); err != nil {
-		return err
-	}
-	for _, dir := range []string{book.DirConfig, book.DirOverlayPackages} {
-		p := filepath.Join(bookPath, dir)
-		info, err := os.Lstat(p)
-		if os.IsNotExist(err) {
-			if err = os.Mkdir(p, 0o755); err != nil {
-				return err
-			}
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("snapshot directory %s must be a real Book directory", dir)
-		}
-	}
-	var pending []book.SeedFile
-	for _, snap := range snapshots {
-		files, err := snap.Files()
-		if err != nil {
-			return err
-		}
-		for _, f := range files {
-			if info, err := os.Lstat(filepath.Join(bookPath, f.Path)); err == nil && info.Mode()&os.ModeSymlink != 0 {
-				return fmt.Errorf("snapshot %s is a symbolic link", f.Path)
-			}
-			old, err := readSnapshotFile(bookPath, f.Path)
-			if err == nil {
-				if !bytes.Equal(old, f.Content) {
-					return fmt.Errorf("retained snapshot %s conflicts with %s; refusing replacement", snap.Pin, f.Path)
-				}
-				continue
-			}
-			if !os.IsNotExist(err) {
-				return err
-			}
-			pending = append(pending, f)
-		}
-	}
-	if err := checkOverlaySnapshotAdditions(bookPath, pending); err != nil {
-		return err
-	}
-	// Bundle/signature first; selecting config is always written by the caller later.
-	for _, metadata := range []bool{false, true} {
-		for _, f := range pending {
-			if (filepath.Ext(f.Path) == ".json") != metadata {
-				continue
-			}
-			if err := writeImmutableSnapshot(bookPath, f.Path, f.Content); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func selectedPins(cfg book.Config) []string {
-	if cfg.Overlays != nil {
-		return cfg.Overlays
-	}
-	if cfg.Overlay != "" {
-		return []string{cfg.Overlay}
-	}
-	return []string{}
-}
-
-// layerParents are the packages the book's own layer runs on, the book's
-// selection (overlay.RetainBookLayer); nil, the layer as its extends
-// records it, when the book selects none or book.yaml can't be read.
-func layerParents(cfg book.Config) []string {
-	if pins := selectedPins(cfg); len(pins) > 0 {
-		return pins
-	}
-	return nil
-}
-
-// bookLayerParents reads layerParents from the book at root.
-func bookLayerParents(root string) []string {
-	cfg, err := book.ParseConfigFile(filepath.Join(root, book.FileBook))
-	if err != nil {
-		return nil
-	}
-	return layerParents(cfg)
-}
-
-func retainLocalOverlay(root, expectedSource string) error {
-	if err := book.EnsureWritable(root); err != nil {
-		return err
-	}
-	if !bookLayerPresent(root) {
-		if expectedSource != "" {
-			return fmt.Errorf("the book's own package layer disappeared while calculating; preview again")
-		}
-		return nil
-	}
-	sha, files, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
-	if err != nil {
-		return err
-	}
-	if expectedSource != "" && expectedSource != "book:"+sha {
-		return fmt.Errorf("the book's own package layer changed while calculating; preview again")
-	}
-	var pending []book.SeedFile
-	for _, f := range files {
-		old, err := readSnapshotFile(root, f.Path)
-		if err == nil && !bytes.Equal(old, f.Content) {
-			return fmt.Errorf("retained local definition conflicts at %s", f.Path)
-		}
-		if err == nil {
-			continue
-		}
-		if !os.IsNotExist(err) {
-			return err
-		}
-		pending = append(pending, f)
-	}
-	if err := checkOverlaySnapshotAdditions(root, pending); err != nil {
-		return err
-	}
-	for _, f := range pending {
-		if err := writeImmutableSnapshot(root, f.Path, f.Content); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 func cmdOverlayInstall(e *env, args []string) int {
 	const cmd = "iris overlay install"
@@ -170,7 +34,7 @@ func cmdOverlayInstall(e *env, args []string) int {
 		return code
 	}
 	if len(pins) == 0 {
-		pins = selectedPins(cfg)
+		pins = cfg.SelectedPins()
 	}
 	snaps := []overlay.Snapshot{}
 	for _, pin := range pins {
@@ -218,7 +82,7 @@ func cmdOverlaySelect(e *env, args []string) int {
 	if code != 0 {
 		return code
 	}
-	var preview overlaySelectionPreview
+	var preview lifecycle.Preview
 	var err error
 	if *dry {
 		preview, err = previewOverlaySelection(root, pins)
@@ -244,7 +108,7 @@ func cmdOverlaySelect(e *env, args []string) int {
 	return 0
 }
 
-func printOverlaySelection(e *env, p overlaySelectionPreview) {
+func printOverlaySelection(e *env, p lifecycle.Preview) {
 	fmt.Fprintf(e.Out, "Enabled packages: %v -> %v.\n", p.Before, p.After)
 	if p.LocalSource != "" || p.LocalSourceAfter != "" {
 		fmt.Fprintf(e.Out, "Local definition: %s (trusted: %t) -> %s (trusted: %t).\n", p.LocalSource, p.LocalTrusted, p.LocalSourceAfter, p.LocalTrustedAfter)

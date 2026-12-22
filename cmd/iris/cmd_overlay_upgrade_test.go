@@ -171,23 +171,6 @@ func mustSetTopLevelString(t *testing.T, raw []byte, key, value string) []byte {
 	return out
 }
 
-func TestSetTopLevelStringPreservesMappingAndComments(t *testing.T) {
-	in := "region: JP\noverlay: jp-small-asset-deduction@2026.09.1  # pinned\nnested:\n  overlay: keep\n"
-	got := string(mustSetTopLevelString(t, []byte(in), "overlay", "jp-small-asset-deduction@2026.10.1"))
-	for _, text := range []string{"overlay: jp-small-asset-deduction@2026.10.1", "# pinned", "overlay: keep", "region: JP"} {
-		if !strings.Contains(got, text) {
-			t.Fatal("YAML edit lost fact/comment", got)
-		}
-	}
-	for _, in := range []string{"region: JP", "{region: JP, nested: {overlay: keep}}"} {
-		got := mustSetTopLevelString(t, []byte(in), "overlay", "jp-small-asset-deduction@1")
-		cfg, err := book.ParseConfigBytes(got)
-		if err != nil || cfg.Overlay != "jp-small-asset-deduction@1" || cfg.Region != "JP" {
-			t.Fatal(string(got), err)
-		}
-	}
-}
-
 // A new book selects versions this iris has built in. fetch downloads nothing
 // for them, says so, and succeeds with no network and an empty cache.
 func TestOverlayFetch_BuiltInVersionsNeedNoDownload(t *testing.T) {

@@ -109,7 +109,7 @@ func packageRegion(pin string, index *overlay.Catalog) string {
 }
 
 func printStatusPackages(e *env, s statusPackages, cfg book.Config) {
-	selected := append([]string{}, selectedPins(cfg)...)
+	selected := append([]string{}, cfg.SelectedPins()...)
 	sort.Strings(selected)
 	resolved := make([]string, 0, len(s.context.Enabled))
 	for _, p := range s.context.Enabled {

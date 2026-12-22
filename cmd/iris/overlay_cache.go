@@ -95,26 +95,6 @@ func overlaySource() overlay.Source {
 	return cliOverlaySource{dir: dir}
 }
 
-// firstSource looks a pin up in each source in turn; a source that answers
-// with an error other than "not here" stops the lookup.
-type firstSource []overlay.Source
-
-func (s firstSource) Lookup(pin string) (*overlay.Overlay, error) {
-	for _, src := range s {
-		if src == nil {
-			continue
-		}
-		o, err := src.Lookup(pin)
-		if err == nil && o != nil {
-			return o, nil
-		}
-		if err != nil && !errors.Is(err, overlay.ErrPinUnavailable) {
-			return nil, err
-		}
-	}
-	return nil, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-}
-
 // publishedOverlay resolves exact Book copies; every CLI runtime path uses
 // this function or
 // resolveBookOverlay (which adds the book layer).

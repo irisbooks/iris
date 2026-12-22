@@ -1,4 +1,4 @@
-package main
+package lifecycle
 
 import (
 	"fmt"
@@ -11,9 +11,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// maxAffectedSources bounds the sources a preview looks up for the records
+// a change affects.
+const maxAffectedSources = 64
+
 // Inventory recorded provenance only. In particular, do not replay a recipe,
 // resolve prices, infer an accounting view or interpret arbitrary extension data.
-func selectionRecordReferences(path string, raw []byte) ([]selectionRecordReference, error) {
+func recordReferences(path string, raw []byte) ([]recordReference, error) {
 	doc, err := book.ParseDocument(path, raw)
 	if err != nil {
 		return nil, err
@@ -29,11 +33,11 @@ func selectionRecordReferences(path string, raw []byte) ([]selectionRecordRefere
 	if err := yaml.Unmarshal(fm, &root); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	var out []selectionRecordReference
+	var out []recordReference
 	add := func(view string, line int, field string, identities ...string) error {
 		set := map[string]bool{}
 		for _, identity := range identities {
-			if identity == "" || len(identity) > 160 {
+			if identity == "" || len(identity) > maxIdentityLength {
 				return fmt.Errorf("%s: invalid recorded provider at %s", path, field)
 			}
 			set[identity] = true
@@ -43,8 +47,8 @@ func selectionRecordReferences(path string, raw []byte) ([]selectionRecordRefere
 			sources = append(sources, source)
 		}
 		sort.Strings(sources)
-		out = append(out, selectionRecordReference{path, view, field, line, sources})
-		if len(out) > 2048 {
+		out = append(out, recordReference{path, view, field, line, sources})
+		if len(out) > maxRecordedResults {
 			return fmt.Errorf("%s: retained-result inventory exceeds 2,048 references", path)
 		}
 		return nil
@@ -135,7 +139,7 @@ func selectionRecordReferences(path string, raw []byte) ([]selectionRecordRefere
 	return out, nil
 }
 
-func (s *overlaySelectionSnapshot) selectionAffectedResults(out *overlaySelectionPreview) error {
+func (s *state) affectedResults(out *Preview) error {
 	before, after := map[string]bool{}, map[string]bool{}
 	for _, pin := range out.Before {
 		before[pin] = true
@@ -149,7 +153,7 @@ func (s *overlaySelectionSnapshot) selectionAffectedResults(out *overlaySelectio
 	if out.LocalEnabledAfter {
 		after[out.LocalSourceAfter] = true
 	}
-	availability := map[string]selectionRecordedSource{}
+	availability := map[string]RecordedSource{}
 	verified := map[string]bool{}
 	for _, ref := range s.references {
 		out.RetainedResults++
@@ -160,17 +164,17 @@ func (s *overlaySelectionSnapshot) selectionAffectedResults(out *overlaySelectio
 		if !affected {
 			continue
 		}
-		item := selectionRetained{Path: ref.Path, View: ref.View, Line: ref.Line, Field: ref.Field, Sources: []selectionRecordedSource{}}
+		item := Retained{Path: ref.Path, View: ref.View, Line: ref.Line, Field: ref.Field, Sources: []RecordedSource{}}
 		for _, identity := range ref.Sources {
 			state, exists := availability[identity]
 			if !exists {
-				if len(availability) >= 64 {
+				if len(availability) >= maxAffectedSources {
 					return fmt.Errorf("selection preview exceeds 64 affected recorded provider identities")
 				}
-				state = s.recordedSelectionSource(identity, out.LocalSource, verified)
+				state = s.recordedSource(identity, out.LocalSource, verified)
 				availability[identity] = state
 				if state.State == "unavailable" {
-					out.Diagnostics = append(out.Diagnostics, selectionDiagnostic{"warning", "selection.recorded-source-unavailable", identity + " or its original parents are unavailable; activation does not repair historical sources"})
+					out.Diagnostics = append(out.Diagnostics, Diagnostic{"warning", "selection.recorded-source-unavailable", identity + " or its original parents are unavailable; activation does not repair historical sources"})
 				}
 			}
 			item.Sources = append(item.Sources, state)
@@ -182,8 +186,8 @@ func (s *overlaySelectionSnapshot) selectionAffectedResults(out *overlaySelectio
 
 // Inspect exact source bytes and original parents without compiling historical
 // expressions. Availability is deliberately separate from trust and replay.
-func (s *overlaySelectionSnapshot) recordedSelectionSource(identity, currentLocal string, verified map[string]bool) selectionRecordedSource {
-	out := selectionRecordedSource{Identity: identity, State: "unavailable"}
+func (s *state) recordedSource(identity, currentLocal string, verified map[string]bool) RecordedSource {
+	out := RecordedSource{Identity: identity, State: "unavailable"}
 	source := s.source()
 	verify := func(pin string) bool {
 		if ok, checked := verified[pin]; checked {
@@ -219,28 +223,18 @@ func (s *overlaySelectionSnapshot) recordedSelectionSource(identity, currentLoca
 	if layer == nil {
 		return out
 	}
-	raw, err := fs.ReadFile(layer, book.DirOverlays+"/overlay.yaml")
-	var manifest struct {
-		Extends yaml.Node `yaml:"extends"`
-	}
-	if err != nil || yaml.Unmarshal(raw, &manifest) != nil {
+	raw, err := fs.ReadFile(layer, manifest)
+	if err != nil {
 		out.State = "unavailable"
 		return out
 	}
-	var pins []string
-	if manifest.Extends.Kind == yaml.ScalarNode {
-		pins = []string{manifest.Extends.Value}
-	} else if manifest.Extends.Decode(&pins) != nil {
+	pins, err := overlay.ExtendsPins(raw)
+	if err != nil || len(pins) == 0 || len(pins) > maxSelectedPins {
 		out.State = "unavailable"
 		return out
 	}
-	if len(pins) == 0 || len(pins) > 16 {
-		out.State = "unavailable"
-		return out
-	}
-	sort.Strings(pins)
 	for _, pin := range pins {
-		parent := selectionRecordedSource{Identity: pin, State: "unavailable"}
+		parent := RecordedSource{Identity: pin, State: "unavailable"}
 		if overlay.ValidPin(pin) {
 			if verify(pin) {
 				parent.State = "retained"
