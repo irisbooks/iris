@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/internal/neterr"
 	"github.com/irisbooks/iris/overlay"
 )
@@ -153,10 +154,10 @@ func fetchPackageIndex() (*overlay.Catalog, error) {
 	if err := os.Remove(filepath.Join(dir, overlay.CatalogName+".minisig")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, overlay.CatalogName), data); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, overlay.CatalogName), data, 0o644); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, overlay.CatalogName+".minisig"), sig); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, overlay.CatalogName+".minisig"), sig, 0o644); err != nil {
 		return nil, err
 	}
 	return fetched, nil

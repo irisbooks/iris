@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
 // binaryFilename — on Unix the dropped file has no extension; it's a
@@ -199,7 +201,7 @@ func writeMarkerBlock(path, dir string) error {
 	if !changed {
 		return nil
 	}
-	return writeAtomic(path, updated, rcFileMode(path))
+	return atomicfile.WriteMode(path, updated, rcFileMode(path))
 }
 
 // rcFileMode keeps an existing rc file's permissions across the atomic
@@ -231,7 +233,7 @@ func stripMarkerBlock(path string) error {
 		// than leaving a stranded zero-byte rc file.
 		return os.Remove(path)
 	}
-	return writeAtomic(path, updated, rcFileMode(path))
+	return atomicfile.WriteMode(path, updated, rcFileMode(path))
 }
 
 // readFileOrEmpty returns the file contents, or an empty slice when

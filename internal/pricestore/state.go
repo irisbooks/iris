@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/jsonx"
 )
 
@@ -42,23 +43,7 @@ func (s *Store) saveState(state SyncState) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(s.path, ".state-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), filepath.Join(s.path, "sync-state.json"))
+	return atomicfile.WriteMode(filepath.Join(s.path, "sync-state.json"), b, 0o600)
 }
 func (s *Store) State() (SyncState, error) {
 	var state SyncState

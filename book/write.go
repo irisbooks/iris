@@ -3,12 +3,10 @@ package book
 import (
 	"bytes"
 	"fmt"
-	"math/rand/v2"
-	"os"
-	"path/filepath"
-	"strconv"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/irisbooks/iris/internal/atomicfile"
 )
 
 // WriteJournal writes a journal entry to the given path as markdown + YAML
@@ -192,61 +190,14 @@ func WriteTextFile(path string, content []byte) error {
 	return writeFileAtomic(path, Canonicalize(content))
 }
 
-// writeFileAtomic writes to path via a temp file + rename so a reader
-// (iris view, an editor, an AI client) never sees a partial write.
 func writeFileAtomic(path string, content []byte) error {
 	return WriteFileAtomic(path, content)
 }
 
-// WriteFileAtomic replaces a working-tree file via a hidden temp sibling and
-// rename, creating parent directories. A rewrite keeps the file's mode, so git
-// sees no mode change; a new file gets 0644 less the umask, like os.WriteFile.
+// WriteFileAtomic replaces a working-tree file so a reader (iris view, an
+// editor, an AI client) never sees a partial write, and a power cut leaves the
+// old file or the new one. It creates parent directories. A rewrite keeps the
+// file's mode, so git sees no mode change; a new file gets 0644 less the umask.
 func WriteFileAtomic(path string, content []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	var keep os.FileMode
-	if info, err := os.Stat(path); err == nil {
-		keep = info.Mode().Perm()
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	tmp, err := createSibling(path)
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	fail := func(err error) error {
-		tmp.Close()
-		os.Remove(tmpName)
-		return err
-	}
-	if keep != 0 {
-		if err := tmp.Chmod(keep); err != nil {
-			return fail(err)
-		}
-	}
-	if _, err := tmp.Write(content); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
-		return err
-	}
-	return os.Rename(tmpName, path)
-}
-
-// createSibling is os.CreateTemp with 0644 instead of 0600, so the umask
-// decides a new file's mode.
-func createSibling(path string) (*os.File, error) {
-	dir, base := filepath.Split(path)
-	for range 10000 {
-		name := filepath.Join(dir, "."+base+".tmp."+strconv.FormatUint(rand.Uint64(), 36))
-		f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
-		if os.IsExist(err) {
-			continue
-		}
-		return f, err
-	}
-	return nil, &os.PathError{Op: "createtemp", Path: filepath.Join(dir, "."+base+".tmp.*"), Err: os.ErrExist}
+	return atomicfile.Write(path, content, 0o644)
 }
