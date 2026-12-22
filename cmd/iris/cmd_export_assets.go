@@ -3,7 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
+	"io"
 	"path/filepath"
 
 	"github.com/irisbooks/iris/book"
@@ -57,12 +57,14 @@ func cmdExportAssets(e *env, args []string) int {
 	}
 
 	if *out == "" {
-		*out = fmt.Sprintf("./%s-assets-%s.csv", cfg.BookID, book.Today(cfg.Region).Format("2006-01-02"))
+		if *out, err = defaultExportPath(cfg, "assets", book.Today(cfg.Region), ".csv"); err != nil {
+			return failed(e, "iris export assets", err)
+		}
 	}
 
 	_, fyStart, fyEnd := bookYearRange(cfg)
 
-	if err := writeFile(*out, func(f *os.File) error {
+	if err := writeExport(bookPath, *out, func(f io.Writer) error {
 		return export.WriteAssets(f, assets, fyStart, fyEnd, cfg.Scale)
 	}); err != nil {
 		return failed(e, "iris export assets", fmt.Errorf("write: %w", err))

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,10 +78,9 @@ func cmdExport(e *env, args []string) int {
 
 	today := book.Today(cfg.Region)
 	if *out == "" {
-		*out = fmt.Sprintf("./%s-export-%s", cfg.BookID, today.Format("2006-01-02"))
-	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		return failed(e, "iris export", fmt.Errorf("create out dir: %w", err))
+		if *out, err = defaultExportPath(cfg, "export", today, ""); err != nil {
+			return failed(e, "iris export", err)
+		}
 	}
 
 	// The window every report lens covers by default: the book's fiscal
@@ -98,7 +100,7 @@ func cmdExport(e *env, args []string) int {
 
 	// journals.csv
 	jPath := filepath.Join(*out, "journals.csv")
-	if err := writeFile(jPath, func(f *os.File) error {
+	if err := writeExport(bookPath, jPath, func(f io.Writer) error {
 		return export.WriteJournals(f, journals, cfg.Scale)
 	}); err != nil {
 		return failed(e, "iris export", fmt.Errorf("journals.csv: %w", err))
@@ -106,14 +108,16 @@ func cmdExport(e *env, args []string) int {
 
 	// trial-balance.csv
 	tbPath := filepath.Join(*out, "trial-balance.csv")
-	if err := writeFile(tbPath, func(f *os.File) error {
+	if err := writeExport(bookPath, tbPath, func(f io.Writer) error {
 		return export.WriteTrialBalance(f, all, accounts, asOf, cfg.Scale)
 	}); err != nil {
 		return failed(e, "iris export", fmt.Errorf("trial-balance.csv: %w", err))
 	}
 
 	// per-account ledger-<slug>.csv
-	ledgerFiles, err := export.WriteAllLedgers(*out, journals, asOf, cfg.Language, cfg.Scale)
+	ledgerFiles, err := export.WriteAllLedgers(func(name string, fill func(io.Writer) error) error {
+		return writeExport(bookPath, filepath.Join(*out, name), fill)
+	}, journals, asOf, cfg.Language, cfg.Scale)
 	if err != nil {
 		return failed(e, "iris export", fmt.Errorf("ledgers: %w", err))
 	}
@@ -178,18 +182,70 @@ func exportPathJSON(bookPath, target string) string {
 	return filepath.ToSlash(rel)
 }
 
-// writeFile opens path for writing, invokes fn, closes, and returns any
-// error. Ensures file is closed on error.
-func writeFile(path string, fn func(*os.File) error) error {
+// defaultExportPath is where an export goes without --out: a name in the
+// current folder made of the book's id, kind and the day. That folder is
+// usually the book, which someone else may have made. An id that isn't one
+// plain file name is left out, and a path that already exists is refused.
+func defaultExportPath(cfg book.Config, kind string, day time.Time, ext string) (string, error) {
+	id := cfg.BookID
+	if !book.IsPortableSegment(id) || strings.ContainsAny(id, `/\`) {
+		id = "book"
+	}
+	path := fmt.Sprintf("./%s-%s-%s%s", id, kind, day.Format("2006-01-02"), ext)
+	if _, err := os.Lstat(path); err == nil {
+		return "", fmt.Errorf("%s already exists; remove it, or name another place with --out", path)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	return path, nil
+}
+
+// writeExport writes one exported file at path. Inside the book no link is
+// followed, since whoever made the book could have put it there; anywhere else
+// the person named the path, and it is written as named (/dev/stdout too).
+func writeExport(bookPath, path string, fill func(io.Writer) error) error {
+	if rel, ok := pathInBook(bookPath, path); ok {
+		var buf bytes.Buffer
+		if err := fill(&buf); err != nil {
+			return err
+		}
+		return book.WriteRecord(bookPath, rel, buf.Bytes())
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := fn(f); err != nil {
+	if err := fill(f); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
+}
+
+// pathInBook is path relative to the book, with forward slashes, when one of
+// the folders it is written under is the book's. Links on the way count as
+// folders of the book, not as the places they point to.
+func pathInBook(bookPath, path string) (string, bool) {
+	root, err := os.Stat(bookPath)
+	if err != nil {
+		return "", false
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	for dir := filepath.Dir(abs); ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(root, info) {
+			rel, err := filepath.Rel(dir, abs)
+			return filepath.ToSlash(rel), err == nil
+		}
+		if dir == filepath.Dir(dir) {
+			return "", false
+		}
+	}
 }
 
 // journalsBetween returns the journals dated from from to to, inclusive.

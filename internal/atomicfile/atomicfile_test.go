@@ -1,6 +1,7 @@
 package atomicfile
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -85,4 +86,39 @@ func TestAFailedWriteLeavesTheOldFile(t *testing.T) {
 	if err != nil || len(entries) != 1 {
 		t.Errorf("left behind: %v, %v", entries, err)
 	}
+}
+
+func TestWriteUnderStaysInsideTheRoot(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{"folder": outside, "file.md": victim, "dangling.md": filepath.Join(outside, "new")} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Skip(err)
+		}
+	}
+	var linked *LinkedFolderError
+	for _, rel := range []string{"folder/a.md", "folder/deeper/a.md", "folder/victim"} {
+		if err := WriteUnder(root, rel, []byte("x"), 0o644); !errors.As(err, &linked) || linked.Path != "folder" {
+			t.Errorf("%s: %v; want the linked folder refused", rel, err)
+		}
+	}
+	for _, rel := range []string{"../a.md", "/a.md", "a/../../b.md", "", "."} {
+		if err := WriteUnder(root, rel, []byte("x"), 0o644); err == nil {
+			t.Errorf("%q was accepted", rel)
+		}
+	}
+	// A link in the file's own place is replaced.
+	for _, rel := range []string{"file.md", "dangling.md", "new/folder/a.md"} {
+		if err := WriteUnder(root, rel, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+			t.Errorf("%s is not a regular file: %v, %v", rel, info, err)
+		}
+	}
+	check(t, victim, "keep", 0o600)
 }

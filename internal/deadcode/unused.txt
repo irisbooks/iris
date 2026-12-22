@@ -42,7 +42,6 @@ cmd/iris.copyFundBook
 cmd/iris.fundCLIWorth
 cmd/iris.newestVendored
 cmd/iris.postJournalFile
-cmd/iris.readFileText
 cmd/iris.rsuWorkflowBook
 cmd/iris.rsuWorkflowBookKey
 cmd/iris.signedCopy

@@ -211,3 +211,10 @@ func writeFileAtomic(path string, content []byte) error {
 func WriteFileAtomic(path string, content []byte) error {
 	return atomicfile.Write(path, content, 0o644)
 }
+
+// WriteRecord is WriteFileAtomic for the file at rel, a slash-separated path
+// inside the book at root. The book may be someone else's: a folder in it that
+// is a link is refused, so nothing is written outside the book.
+func WriteRecord(root, rel string, content []byte) error {
+	return atomicfile.WriteUnder(root, rel, content, 0o644)
+}

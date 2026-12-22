@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // Write replaces the file at path, creating it and its folders as needed. A
@@ -64,6 +65,77 @@ func WriteIn(dir *os.Root, name string, content []byte) error {
 		return err
 	}
 	return replace(dir, name, content, info.Mode().Perm(), true)
+}
+
+// WriteUnder is Write for the file at rel, a slash-separated path inside root,
+// when someone else may have made what root holds. A folder on the way that is
+// a symbolic link is refused, so nothing is written outside root.
+func WriteUnder(root, rel string, content []byte, mode fs.FileMode) error {
+	dir, name, err := OpenParent(root, rel, true)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	info, err := dir.Lstat(name)
+	switch {
+	case err == nil && info.Mode().IsRegular():
+		err = replace(dir, name, content, info.Mode().Perm(), true)
+	case err == nil && info.IsDir():
+		err = errors.New("is a folder")
+	default:
+		err = replace(dir, name, content, mode, false)
+	}
+	if err != nil {
+		var sys *fs.PathError
+		if errors.As(err, &sys) {
+			err = sys.Err
+		}
+		return fmt.Errorf("write %s: %w", rel, err)
+	}
+	return nil
+}
+
+// LinkedFolderError is a folder on the way to a file that isn't a real one.
+type LinkedFolderError struct{ Path string }
+
+func (e *LinkedFolderError) Error() string {
+	return fmt.Sprintf("%s must be a real folder, not a link or a file", e.Path)
+}
+
+// OpenParent opens the folder that holds rel, a slash-separated path inside
+// root, one real folder at a time, and returns it with rel's last part. With
+// create it makes the missing ones. root itself may be a link: the caller
+// chose it.
+func OpenParent(root, rel string, create bool) (*os.Root, string, error) {
+	if !fs.ValidPath(rel) || rel == "." || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return nil, "", fmt.Errorf("invalid path %q", rel)
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, "", err
+	}
+	parts := strings.Split(rel, "/")
+	for i, part := range parts[:len(parts)-1] {
+		info, err := dir.Lstat(part)
+		if errors.Is(err, fs.ErrNotExist) && create {
+			if err = dir.Mkdir(part, 0o755); err == nil || errors.Is(err, fs.ErrExist) {
+				info, err = dir.Lstat(part)
+			}
+		}
+		if err == nil && !info.IsDir() {
+			err = &LinkedFolderError{strings.Join(parts[:i+1], "/")}
+		}
+		var next *os.Root
+		if err == nil {
+			next, err = dir.OpenRoot(part)
+		}
+		dir.Close()
+		if err != nil {
+			return nil, "", err
+		}
+		dir = next
+	}
+	return dir, parts[len(parts)-1], nil
 }
 
 func replace(dir *os.Root, name string, content []byte, mode fs.FileMode, exact bool) error {

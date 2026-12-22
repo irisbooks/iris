@@ -13,6 +13,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/booksync"
+	"github.com/irisbooks/iris/internal/atomicfile"
 	"github.com/irisbooks/iris/internal/bykey"
 	"github.com/irisbooks/iris/overlay"
 )
@@ -115,33 +116,7 @@ func storeParent(root, rel string, create bool) (*os.Root, string, error) {
 	if !fs.ValidPath(rel) || !strings.HasPrefix(rel, book.DirOverlayPackages+"/") {
 		return nil, "", fmt.Errorf("invalid retained snapshot path %q", rel)
 	}
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, "", err
-	}
-	parts := strings.Split(rel, "/")
-	for _, part := range parts[:len(parts)-1] {
-		info, err := dir.Lstat(part)
-		if os.IsNotExist(err) && create {
-			if err = dir.Mkdir(part, 0o755); err == nil || os.IsExist(err) {
-				info, err = dir.Lstat(part)
-			}
-		}
-		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			dir.Close()
-			if err != nil {
-				return nil, "", err
-			}
-			return nil, "", fmt.Errorf("snapshot parent %s must be a real directory", part)
-		}
-		next, err := dir.OpenRoot(part)
-		dir.Close()
-		if err != nil {
-			return nil, "", err
-		}
-		dir = next
-	}
-	return dir, parts[len(parts)-1], nil
+	return atomicfile.OpenParent(root, rel, create)
 }
 
 // ReadStoreFile reads one kept copy, rel under config/overlay-packages/.
