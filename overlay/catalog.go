@@ -52,8 +52,8 @@ type Catalog struct {
 // by language (en, ja), taken from the package's README head.
 //
 // Withdrawn marks a version iris no longer offers for new installs. Books
-// that keep it are untouched: a release never changes a result. It is in the
-// first schema so that every client honors it.
+// that keep it are untouched: withdrawing changes no result recorded with
+// it. It is in the first schema so that every client honors it.
 type CatalogEntry struct {
 	Pin              string              `json:"pin"`
 	Region           string              `json:"region,omitempty"`

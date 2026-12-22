@@ -31,8 +31,9 @@ type Policy struct {
 	Facts map[string]any `json:"facts" yaml:"facts"`
 	// Continues lists opening labels written by other releases of this same
 	// package policy that the Overlay layer has checked against the Book's
-	// retained package copies. A release never changes an earlier release's
-	// results, so their carried state continues; the label stays as provenance.
+	// retained package copies. A release keeps an earlier release's results
+	// (the overlays repository's release rule, which iris relies on), so their
+	// carried state continues; the label stays as provenance.
 	Continues []string `json:"-" yaml:"-"`
 }
 
