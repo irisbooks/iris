@@ -113,19 +113,3 @@ func includeInReports(s book.JournalStatus, mode ...ReportMode) bool {
 	}
 	return s == book.StatusPosted
 }
-
-// IsBalanced reports whether trial balance sums to zero (debits == credits
-// across all accounts) — a fundamental double-entry invariant.
-func IsBalanced(journals []book.Journal, mode ...ReportMode) bool {
-	var d, c int64
-	for _, j := range journals {
-		if !includeInReports(j.Status, mode...) {
-			continue
-		}
-		for _, line := range j.Lines {
-			d += line.Debit
-			c += line.Credit
-		}
-	}
-	return d == c
-}

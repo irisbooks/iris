@@ -97,15 +97,6 @@ func RemoveShim(root string, id ShimID) error {
 	return nil
 }
 
-// ShimPath returns the relative path of the shim file for id. The second
-// return is false if id is unknown.
-func ShimPath(id ShimID) (string, bool) {
-	if d, ok := lookupShim(id); ok {
-		return d.Path, true
-	}
-	return "", false
-}
-
 func lookupShim(id ShimID) (ShimDef, bool) {
 	for _, d := range shimDefs {
 		if d.ID == id {

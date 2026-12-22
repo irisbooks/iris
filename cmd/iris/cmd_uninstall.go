@@ -18,26 +18,9 @@ import (
 	"github.com/irisbooks/iris/internal/userconfig"
 )
 
-// The online edition's part of iris uninstall: the sign-in, the session it
-// revokes and iris view's files (cmd_uninstall_online.go). gatherOnlineUninstall
-// adds to the plan; executeOnlineUninstall runs before the files are removed
-// and reports whether everything it tried went.
-var (
-	gatherOnlineUninstall  func(p *uninstallPlan, addFile func(path string))
-	executeOnlineUninstall func(p uninstallPlan, out, errOut io.Writer) bool
-)
-
 // osExecutable is stubbed in tests — the real value would point at the
 // `go test` binary, which uninstall would then try to delete.
 var osExecutable = os.Executable
-
-// uninstallRemovesHelp is what `iris uninstall --help` says it removes. The
-// online edition sets its own, which adds the sign-in and iris view.
-var uninstallRemovesHelp = "Removes iris from this machine: the iris binaries where iris installs them\n" +
-	"and the one you run (another iris on PATH is named, not deleted), the price\n" +
-	"log and settings under ~/.config/irisbooks, the Claude Code skill,\n" +
-	"machine-level MCP registrations (Claude Desktop, Codex CLI) and the PATH\n" +
-	"entry from `iris onboard --install-path`."
 
 // `iris uninstall` removes iris itself from this machine: the iris binaries
 // in the places iris installs to plus the one running, the sign-in + config files under ~/.config/irisbooks
@@ -63,7 +46,7 @@ func cmdUninstall(e *env, args []string) int {
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "Usage: %s [--yes] [--dry-run]\n", cmd)
 		fmt.Fprintln(fs.Output(), "")
-		fmt.Fprintln(fs.Output(), uninstallRemovesHelp)
+		fmt.Fprintln(fs.Output(), edition.uninstallHelp)
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "Prints exactly what will be deleted and asks before removing anything.")
 		fmt.Fprintln(fs.Output(), "Your books are never touched, nor is a folder's own .irisbooks/. Per-book")
@@ -222,9 +205,7 @@ func gatherUninstallPlan(warn io.Writer) uninstallPlan {
 				p.userFiles = append(p.userFiles, path)
 			}
 		}
-		if gatherOnlineUninstall != nil {
-			gatherOnlineUninstall(&p, addFile)
-		}
+		edition.gatherUninstall(&p, addFile)
 		if st, err := pricestore.Open(); err == nil {
 			files, err := st.Files()
 			if err == nil {
@@ -328,7 +309,7 @@ func executeUninstall(p uninstallPlan, out, errOut io.Writer) int {
 	// The online edition first: revoking the session needs the token that is
 	// about to be deleted, and a running iris view is stopped before its
 	// files go.
-	if executeOnlineUninstall != nil && !executeOnlineUninstall(p, out, errOut) {
+	if !edition.executeUninstall(p, out, errOut) {
 		failed = true
 	}
 	for _, f := range p.userFiles {

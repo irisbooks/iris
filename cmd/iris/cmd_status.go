@@ -10,12 +10,6 @@ import (
 	"github.com/irisbooks/iris/overlay"
 )
 
-// statusSourcesHelp says where what `iris status` shows comes from. The
-// online edition sets its own, which also names the cloud's seal state.
-var statusSourcesHelp = "Offline: it reads this folder and what this computer already has. The\n" +
-	"package index is the one built into iris or last fetched; the command that\n" +
-	"refreshes it is marked (network)."
-
 // cmdStatus answers what this book is and what can be done in it, in one
 // screen: its identity, cached cloud state, packages (including what the
 // package index on this computer offers beyond them), every task, the recipe
@@ -43,7 +37,7 @@ func cmdStatus(e *env, args []string) int {
 		fmt.Fprintln(fs.Output(), "--record and --packages go deeper. --json alone prints everything as one")
 		fmt.Fprintln(fs.Output(), "object; with --task, --record or --packages, that part as JSON.")
 		fmt.Fprintln(fs.Output(), "")
-		fmt.Fprintln(fs.Output(), statusSourcesHelp)
+		fmt.Fprintln(fs.Output(), edition.statusHelp)
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "Flags:")
 		fs.PrintDefaults()
@@ -101,7 +95,7 @@ func cmdStatus(e *env, args []string) int {
 	// BOOK_DELETED verdict for this exact book id (persisted mirror;
 	// no network here). Cleared automatically by any clean sync or by
 	// relinking to a new cloud book.
-	remoteDeleted := !archived && isLinkedID(cfg.BookID) && remoteDeletedForBook(path, cfg.BookID)
+	remoteDeleted := !archived && isLinkedID(cfg.BookID) && edition.remoteDeleted(path, cfg.BookID)
 	seal := bookSealStatus(path, cfg, archived)
 
 	// The packages: what the book selects and keeps, their tasks, recipes
@@ -251,7 +245,7 @@ func bookSealStatus(root string, cfg book.Config, archived bool) yearSealStatus 
 	if !isLinkedID(cfg.BookID) {
 		return yearSealStatus{FiscalYear: cfg.FiscalYear, State: "local-only", Source: "local"}
 	}
-	return cloudSealStatus(root, cfg.FiscalYear)
+	return edition.sealStatus(root, cfg.FiscalYear)
 }
 
 func printBookSealStatus(e *env, status yearSealStatus) {

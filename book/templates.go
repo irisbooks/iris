@@ -3,8 +3,6 @@ package book
 import (
 	"embed"
 	"fmt"
-	"os"
-	"path/filepath"
 )
 
 // TemplatesFS exposes the embedded template filesystem so callers
@@ -41,26 +39,6 @@ func AgentGuide() ([]byte, error) {
 // path is relative to the templates root (e.g. "lang/en/CLAUDE.md").
 func ReadTemplate(relPath string) ([]byte, error) {
 	return TemplatesFS.ReadFile("templates/" + relPath)
-}
-
-// WriteClaudeMD writes the language-matched CLAUDE.md template to the book
-// root. Claude Code auto-reads this when launched from the book directory;
-// overwriting is the desired behavior (the file is a short forward that
-// doesn't carry user-specific content).
-func WriteClaudeMD(root, language string) error {
-	return writeLangStub(root, language, "CLAUDE.md", FileClaude)
-}
-
-func writeLangStub(root, language, srcName, destRel string) error {
-	b, err := readLangFile(language, srcName)
-	if err != nil {
-		return fmt.Errorf("load %s template: %w", srcName, err)
-	}
-	target := filepath.Join(root, destRel)
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(target, b, 0o644)
 }
 
 // readLangFile pulls a lang/<language>/<path> file, falling back to lang/en.

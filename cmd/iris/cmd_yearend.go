@@ -11,17 +11,6 @@ import (
 	"github.com/irisbooks/iris/book"
 )
 
-// yearendHelp is `iris yearend --help` above the flags. The online edition
-// sets its own, which adds a linked book's cloud copy and a sealed next year.
-var yearendHelp = `Usage: iris yearend [--to PATH] [--carry notes,raw] [--dry-run] [--json] [book-path]
-
-Creates next year's book as a standalone copy: config, guides and policy
-notes, assets still held, and an opening-balances journal from this year's
-closing balances. Entries already dated in the new year move to the new book.
-
-The next book covers the fiscal year after this one. Re-run with the same --to
-after correcting this year, and the new book's opening entry is refreshed.`
-
 // `iris yearend [<fy>]` ends a fiscal year. A book covers one business
 // for one fiscal year, so the close creates the next year's book as a
 // standalone copy: a new folder carrying the config, the guides and
@@ -48,7 +37,7 @@ func cmdYearend(e *env, args []string) int {
 	local := fs.Bool("local", false, "Don't create or sync the cloud book, even when this book is linked")
 	yes := fs.Bool("yes", false, "Create the cloud book without asking")
 	dryRunHelp := "Preview the next book and opening balances without changing files"
-	if yearendCloudCopy != nil {
+	if edition.cloud {
 		dryRunHelp += " or cloud state"
 	} else {
 		// Without a cloud copy they change nothing; still accepted, so a
@@ -59,7 +48,7 @@ func cmdYearend(e *env, args []string) int {
 	asJSON := addJSONFlag(fs)
 	bookRoot := fs.String("book-path", "", "Local source book folder; alternative to the positional book path")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), yearendHelp)
+		fmt.Fprintln(fs.Output(), edition.yearendHelp)
 		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
 	}

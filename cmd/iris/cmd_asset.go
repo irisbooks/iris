@@ -146,7 +146,7 @@ func cmdAssetDepreciate(e *env, args []string) int {
 		fmt.Fprintf(e.Err, "iris asset depreciate: requested FY %d is outside this book's FY %d; use the matching year's book\n", fy, cfg.FiscalYear)
 		return 1
 	}
-	if closedFYsForLockedBook(bookPath)[fy] {
+	if edition.closedFYsLocked(bookPath)[fy] {
 		fmt.Fprintf(e.Err, "iris asset depreciate: FY %d is sealed; reopen it before writing proposals\n", fy)
 		return 1
 	}

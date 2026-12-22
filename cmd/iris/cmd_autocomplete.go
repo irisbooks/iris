@@ -501,11 +501,11 @@ func applyAutocomplete(root, rel, view string, expected autocompletePreview) err
 	if fresh.archived {
 		return book.ErrArchiveReadOnly
 	}
-	if closedFYsForLockedBook(root)[fresh.input.Config.FiscalYear] {
+	if edition.closedFYsLocked(root)[fresh.input.Config.FiscalYear] {
 		return fmt.Errorf("the fiscal year is sealed; reopen it before applying completion")
 	}
 	// The same refusal the local page gives: the server would refuse it at sync.
-	if fresh.input.Journal.Status == book.StatusPosted && postApprovalForLockedBook(root) {
+	if fresh.input.Journal.Status == book.StatusPosted && edition.postApproval(root) {
 		return errors.New(viewPostRefusals["en"]["approvalEdit"])
 	}
 	checked, refusal, err := fresh.complete(expected.Completion)

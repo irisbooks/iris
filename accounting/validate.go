@@ -155,19 +155,3 @@ func ValidateChart(c book.ChartOfAccounts) []book.Issue {
 	}
 	return errs
 }
-
-// NormalSide returns the conventional side for an account type:
-//
-//	asset, expense            → debit
-//	liability, equity, income → credit
-//
-// Derived, not declared — see Account doc.
-func NormalSide(t book.AccountType) book.Side {
-	switch t {
-	case book.AccountAsset, book.AccountExpense:
-		return book.SideDebit
-	case book.AccountLiability, book.AccountEquity, book.AccountIncome:
-		return book.SideCredit
-	}
-	return ""
-}
