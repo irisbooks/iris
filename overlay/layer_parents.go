@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing/fstest"
 
+	"github.com/irisbooks/iris/book"
 	"gopkg.in/yaml.v3"
 )
 
@@ -50,7 +51,7 @@ func onParents(fsys fs.FS, dir string, pins []string) (fs.FS, error) {
 	if copied[manifest] == nil {
 		return copied, nil // LoadBookLayer reports the missing manifest
 	}
-	if recorded, err := extendsPins(copied[manifest].Data); err == nil && slices.Equal(recorded, sortedPins(pins)) {
+	if recorded, err := ExtendsPins(copied[manifest].Data); err == nil && slices.Equal(recorded, sortedPins(pins)) {
 		return copied, nil
 	}
 	rebased, err := RebaseLayerManifest(copied[manifest].Data, pins)
@@ -61,19 +62,40 @@ func onParents(fsys fs.FS, dir string, pins []string) (fs.FS, error) {
 	return copied, nil
 }
 
-// extendsPins are the pins a layer manifest's extends names, sorted.
-func extendsPins(raw []byte) ([]string, error) {
+// ExtendsPins are the pins a layer manifest (overlay.yaml) records in its
+// extends, sorted; nil when it records none.
+func ExtendsPins(manifest []byte) ([]string, error) {
 	var m layerManifest
-	if err := yaml.Unmarshal(raw, &m); err != nil {
+	if err := yaml.Unmarshal(manifest, &m); err != nil {
 		return nil, err
 	}
+	return extendsOf(m.Extends)
+}
+
+// extendsOf reads an extends node, the one place that does: a single pin
+// (`extends: id@1`, as an upgrade of a one-package book writes it) or a
+// list of pins. The pins come back sorted and are not checked here.
+func extendsOf(node yaml.Node) ([]string, error) {
 	var pins []string
-	if m.Extends.Kind == yaml.ScalarNode {
-		pins = []string{m.Extends.Value}
-	} else if err := m.Extends.Decode(&pins); err != nil {
+	if node.Kind == yaml.ScalarNode {
+		pins = []string{node.Value}
+	} else if err := node.Decode(&pins); err != nil {
 		return nil, fmt.Errorf("extends must be a pin or list of pins: %w", err)
 	}
+	if pins == nil {
+		return nil, nil
+	}
 	return sortedPins(pins), nil
+}
+
+// LayerParents are the packages the book's own layer runs on under cfg: the
+// book's selection (RetainBookLayer), or nil, the layer as its extends
+// records it, when the book selects none.
+func LayerParents(cfg book.Config) []string {
+	if pins := cfg.SelectedPins(); len(pins) > 0 {
+		return pins
+	}
+	return nil
 }
 
 func sortedPins(pins []string) []string {

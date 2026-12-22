@@ -18,7 +18,6 @@ import (
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/minisign"
 	"github.com/irisbooks/iris/overlays"
-	"gopkg.in/yaml.v3"
 )
 
 // Snapshot is a complete distribution copy. Hashes detect damage; published
@@ -379,14 +378,8 @@ func (s BookSource) local(sha string) (*Overlay, error) {
 	if err != nil {
 		return nil, err
 	}
-	var manifest layerManifest
-	if err = yaml.Unmarshal(raw, &manifest); err != nil {
-		return nil, err
-	}
-	var pins []string
-	if manifest.Extends.Kind == yaml.ScalarNode {
-		pins = []string{manifest.Extends.Value}
-	} else if err = manifest.Extends.Decode(&pins); err != nil {
+	pins, err := ExtendsPins(raw)
+	if err != nil {
 		return nil, err
 	}
 	if len(pins) == 0 || len(pins) > 16 {
@@ -418,7 +411,7 @@ func (s BookSource) Available() ([]Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) > 1024 {
+	if len(entries) > book.MaxPackageStoreFiles {
 		return nil, fmt.Errorf("too many overlay snapshot files")
 	}
 	out := []Snapshot{}
@@ -432,7 +425,7 @@ func (s BookSource) Available() ([]Snapshot, error) {
 			return out, err
 		}
 		total += len(snap.Bundle)
-		if total > 64<<20 {
+		if total > book.MaxPackageStoreBytes {
 			return out, fmt.Errorf("available package snapshots exceed 64 MiB budget")
 		}
 		// Index responses carry identity only, not bundle contents.

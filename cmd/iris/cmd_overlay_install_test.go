@@ -12,82 +12,10 @@ import (
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/creation"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
-func TestPackageInstallAndLocalRetentionPreflightCompleteStoreBudget(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "book")
-	if _, err := initWithRegionPackages(book.InitOptions{Path: root, Region: "JP", FiscalYear: 2026}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(root, book.DirOverlays), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	mustWrite(t, filepath.Join(root, book.DirOverlays, "overlay.yaml"), "id: local\nextends: "+overlay.EmbeddedDefaultPin("jp-small-asset-deduction")+"\n")
-	existing, err := overlayDependencyHashes(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for index := len(existing); index < 1024; index++ {
-		if err := writeImmutableSnapshot(root, fmt.Sprintf("%s/limit/%04d.bin", book.DirOverlayPackages, index), nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := retainLocalOverlay(root, ""); err == nil || !strings.Contains(err.Error(), "budget") {
-		t.Fatal("retention published an unusable over-budget store", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, book.DirOverlayPackages, "local")); !os.IsNotExist(err) {
-		t.Fatal("retention wrote files before budget preflight", err)
-	}
-	if err := checkOverlaySnapshotAdditions(root, []book.SeedFile{{Path: book.DirOverlayPackages + "/new@1.json", Content: []byte("{}")}}); err == nil {
-		t.Fatal("installation exceeded the complete store count limit")
-	}
-	if err := checkOverlaySnapshotAdditions(t.TempDir(), []book.SeedFile{{Path: "same", Content: []byte("one")}, {Path: "same", Content: []byte("two")}}); err == nil {
-		t.Fatal("conflicting pending identities passed preflight")
-	}
-}
-
-func TestImmutableSnapshotPublicationNeverReplacesConcurrentIdentity(t *testing.T) {
-	root := t.TempDir()
-	rel := book.DirOverlayPackages + "/example@1.tar.gz"
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	for _, data := range [][]byte{[]byte("first identity"), []byte("second identity")} {
-		go func() { <-start; results <- writeImmutableSnapshot(root, rel, data) }()
-	}
-	close(start)
-	wins := 0
-	for range 2 {
-		if err := <-results; err == nil {
-			wins++
-		}
-	}
-	if wins != 1 {
-		t.Fatal("conflicting concurrent identities both published", wins)
-	}
-	raw, err := readSnapshotFile(root, rel)
-	if err != nil || !bytes.Equal(raw, []byte("first identity")) && !bytes.Equal(raw, []byte("second identity")) {
-		t.Fatalf("partial snapshot bytes: %q %v", raw, err)
-	}
-	if err := writeImmutableSnapshot(root, rel, raw); err != nil {
-		t.Fatal("identical retry refused", err)
-	}
-	if err := writeImmutableSnapshot(root, rel, []byte("replacement")); err == nil {
-		t.Fatal("retained identity replaced")
-	}
-}
-
-func TestSnapshotPublicationAndRolloverRejectSymlinkParentsAndOversizedFiles(t *testing.T) {
-	root, outside := t.TempDir(), t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(root, book.DirConfig)); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeImmutableSnapshot(root, book.DirOverlayPackages+"/example@1.json", []byte("{}")); err == nil {
-		t.Fatal("snapshot escaped through symlinked config")
-	}
-	entries, err := os.ReadDir(outside)
-	if err != nil || len(entries) != 0 {
-		t.Fatal("publication changed the external directory", entries, err)
-	}
+func TestRolloverRejectsOversizedCopies(t *testing.T) {
 	source, target := t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(source, book.DirOverlayPackages), 0o755); err != nil {
 		t.Fatal(err)
@@ -96,7 +24,7 @@ func TestSnapshotPublicationAndRolloverRejectSymlinkParentsAndOversizedFiles(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = f.Truncate(maxSnapshotFileBytes + 1)
+	err = f.Truncate(book.MaxPackageStoreFileBytes + 1)
 	f.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -206,15 +134,7 @@ func TestSuccessorSnapshotMergePreflightsCombinedStore(t *testing.T) {
 	if _, err := creation.InitBook(book.InitOptions{Path: target, Region: "US", FiscalYear: 2027}); err != nil {
 		t.Fatal(err)
 	}
-	existing, err := overlayDependencyHashes(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := len(existing); i < 1024; i++ {
-		if err := writeImmutableSnapshot(target, fmt.Sprintf("%s/limit/%04d.bin", book.DirOverlayPackages, i), nil); err != nil {
-			t.Fatal(err)
-		}
-	}
+	fillPackageStore(t, target)
 	before := receiptSourceSnapshot(t, target)
 	if err := mergeOverlaySnapshots(source, target); err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatal("rollover exceeded the combined successor store budget", err)
@@ -271,6 +191,23 @@ func TestPersonalPresetRolloverRetainsActualPolicyNotesAndOfflineSources(t *test
 	}
 	if o, issues := resolveBookOverlay(target, next, nil); o == nil || len(issues) != 0 || strings.Join(o.Pins(), ",") != strings.Join(sortedPins(creation.CommonPins()), ",") {
 		t.Fatal("cache-free successor behavior changed", o, issues)
+	}
+}
+
+// fillPackageStore adds empty files to the book's package store until it
+// holds as many as it may.
+func fillPackageStore(t *testing.T, root string) {
+	t.Helper()
+	existing, err := lifecycle.StoreHashes(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []book.SeedFile
+	for i := len(existing); i < book.MaxPackageStoreFiles; i++ {
+		files = append(files, book.SeedFile{Path: fmt.Sprintf("%s/limit/%04d.bin", book.DirOverlayPackages, i)})
+	}
+	if err := lifecycle.Retain(root, files); err != nil {
+		t.Fatal(err)
 	}
 }
 

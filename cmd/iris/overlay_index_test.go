@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/overlay/overlaytest"
@@ -224,9 +223,8 @@ func TestEveryOfferSkipsAReleaseForANewerIris(t *testing.T) {
 	f.publish(nextSerial(t), f.entry("journal-balance", "2099.02.1", false), f.entry("journal-balance", "2099.03.1", true), tooNew)
 	const want = "journal-balance@2099.02.1"
 	carried := overlay.EmbeddedDefaultPin("journal-balance")
-	pins, err := upgradePins(book.Config{Overlays: []string{carried}}, "")
-	if err != nil || len(pins) != 1 || pins[0] != want {
-		t.Fatal("upgrade", pins, err)
+	if newest, err := cliDistribution().Newest("journal-balance"); err != nil || newest != want {
+		t.Fatal("upgrade", newest, err)
 	}
 	index, err := fetchPackageIndex()
 	if err != nil {

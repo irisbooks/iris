@@ -20,6 +20,7 @@ import (
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/jsonx"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 type autocompletePreview struct {
@@ -133,17 +134,11 @@ func (s autocompleteSnapshot) complete(choice string) (autocompletePreview, *aut
 // validation warns. Matching the exact identity in the text is enough, since
 // retaining is additive and immutable.
 func retainReferencedLocalOverlay(root string, source []byte) error {
-	if !bookLayerPresent(root) {
-		return nil
-	}
-	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
-	if err != nil {
+	identity, err := lifecycle.LayerIdentity(root)
+	if err != nil || identity == "" || !bytes.Contains(source, []byte(identity)) {
 		return err
 	}
-	if !bytes.Contains(source, []byte("book:"+sha)) {
-		return nil
-	}
-	return retainLocalOverlay(root, "book:"+sha)
+	return lifecycle.RetainLocal(lifecycleBook(root), identity)
 }
 
 // previewPolicy is the inventory policy a completion applied, in its own words.
@@ -388,7 +383,7 @@ func loadAutocompleteCandidate(root, target, view string, candidate []byte) (aut
 	if s.doc == nil {
 		return s, fmt.Errorf("journal %s not found", target)
 	}
-	dependencies, err := overlayDependencyHashes(root)
+	dependencies, err := lifecycle.StoreHashes(root)
 	if err != nil {
 		return s, err
 	}

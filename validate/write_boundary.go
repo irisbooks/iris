@@ -281,7 +281,7 @@ func ValidatePathWithUnits(path string, body []byte, contentType string, scale i
 		}
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil
 	case strings.HasPrefix(path, book.DirOverlayPackages+"/"):
-		if len(body) > 4<<20 {
+		if len(body) > book.MaxPackageStoreFileBytes {
 			return nil, &Error{Path: path, Issues: []Issue{{Field: "body", Code: "OVERLAY_SNAPSHOT_LIMIT", Message: "snapshot file exceeds 4 MiB"}}}
 		}
 		return &ParsedPayload{Kind: KindOpaque, Path: path, Size: len(body), ContentType: contentType}, nil

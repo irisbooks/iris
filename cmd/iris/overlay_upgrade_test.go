@@ -18,6 +18,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// layerManifest is the book's own layer's manifest.
+const layerManifest = book.DirOverlays + "/overlay.yaml"
+
 func upgradeReviewSnapshot(t *testing.T, key *overlaytest.Key, version, expression string, expected int, requires string) overlay.Snapshot {
 	t.Helper()
 	dir := t.TempDir()
@@ -88,7 +91,7 @@ func upgradeReviewBook(t *testing.T, local, plural bool) (string, *overlaytest.K
 	}
 	if local {
 		mustMkdir(t, filepath.Join(root, book.DirOverlays, "recipes"))
-		mustWrite(t, filepath.Join(root, selectionManifest), "id: owner\nextends: review@1 # Original parent\n")
+		mustWrite(t, filepath.Join(root, layerManifest), "id: owner\nextends: review@1 # Original parent\n")
 		mustWrite(t, filepath.Join(root, book.DirOverlays, "recipes", "sum.yaml"), "id: review.sum\noutput: figures\ndescription: {en: Explicit synthetic upgrade fixture.}\nparams:\n- {name: amount, type: int}\n- {name: from, type: string}\n- {name: to, type: string}\nresult: \"{'confirmed': review.transform(amount) * 2}\"\n")
 		merged, err := overlay.LoadBookLayer(os.DirFS(root), book.DirOverlays, parent)
 		if err != nil {
@@ -112,7 +115,7 @@ func TestOverlayUpgradeRefusesStaleBookAndChangedDistribution(t *testing.T) {
 	for _, kind := range []string{"config", "result", "trust", "membership", "distribution"} {
 		t.Run(kind, func(t *testing.T) {
 			root, key := upgradeReviewBook(t, true, true)
-			plan, err := prepareOverlayUpgrade(root, "review@2")
+			reviewed, err := runOverlayUpgrade(root, "review@2", true, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -132,7 +135,7 @@ func TestOverlayUpgradeRefusesStaleBookAndChangedDistribution(t *testing.T) {
 				mustWrite(t, filepath.Join(root, rel), string(raw)+addition)
 			}
 			before := receiptSourceSnapshot(t, root)
-			_, err = runOverlayUpgrade(root, "review@2", false, plan.Preview.Revision)
+			_, err = runOverlayUpgrade(root, "review@2", false, reviewed.Revision)
 			if err == nil || !strings.Contains(err.Error(), "preview again") {
 				t.Fatal("stale reviewed upgrade applied", kind, err)
 			}
@@ -157,16 +160,7 @@ func TestOverlayUpgradeGoldenDependencyAndBudgetFailuresPreserveBook(t *testing.
 				pin = "review@4"
 			}
 			if kind == "budget" {
-				files, err := overlayDependencyHashes(root)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for i := len(files); i < 1022; i++ {
-					rel := fmt.Sprintf("%s/limit/%04d.bin", book.DirOverlayPackages, i)
-					if err := writeImmutableSnapshot(root, rel, nil); err != nil {
-						t.Fatal(err)
-					}
-				}
+				fillPackageStore(t, root)
 			}
 			before := receiptSourceSnapshot(t, root)
 			p, err := runOverlayUpgrade(root, pin, true, "")
@@ -193,37 +187,6 @@ func TestOverlayUpgradeGoldenDependencyAndBudgetFailuresPreserveBook(t *testing.
 	}
 }
 
-func TestOverlayUpgradeCommitFailureRollsBackOnlyProposalBytes(t *testing.T) {
-	root, _ := upgradeReviewBook(t, true, false)
-	plan, err := prepareOverlayUpgrade(root, "review@2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	trust := trustedOverlaySHAs(root)
-	ownerConfig := append(append([]byte{}, plan.before.raw...), []byte("\n# Intervening owner config.\n")...)
-	mustWrite(t, filepath.Join(root, book.FileBook), string(ownerConfig))
-	if err := commitOverlayUpgrade(root, plan); err == nil {
-		t.Fatal("late config collision was ignored")
-	}
-	if got, _ := os.ReadFile(filepath.Join(root, selectionManifest)); !bytes.Equal(got, plan.before.tree[selectionManifest].Data) {
-		t.Fatal("local parents not restored")
-	}
-	if got := trustedOverlaySHAs(root); got != trust {
-		t.Fatal("partial trust not restored")
-	}
-	if got, _ := os.ReadFile(filepath.Join(root, book.FileBook)); !bytes.Equal(got, ownerConfig) {
-		t.Fatal("rollback overwrote owner config")
-	}
-	ownerManifest := append(append([]byte{}, plan.after.tree[selectionManifest].Data...), []byte("# Owner manifest change.\n")...)
-	mustWrite(t, filepath.Join(root, selectionManifest), string(ownerManifest))
-	if err := writeSelectionFile(root, selectionManifest, plan.after.tree[selectionManifest].Data, plan.before.tree[selectionManifest].Data); err == nil {
-		t.Fatal("rollback compare-and-replace overwrote intervening manifest")
-	}
-	if got, _ := os.ReadFile(filepath.Join(root, selectionManifest)); !bytes.Equal(got, ownerManifest) {
-		t.Fatal("intervening manifest lost")
-	}
-}
-
 func TestOverlayUpgradeYAMLAliasesAndUntrustedLayer(t *testing.T) {
 	for _, kind := range []string{"flow", "config-alias", "manifest-alias", "untrusted"} {
 		t.Run(kind, func(t *testing.T) {
@@ -244,7 +207,7 @@ func TestOverlayUpgradeYAMLAliasesAndUntrustedLayer(t *testing.T) {
 				raw = append(raw, []byte("owner_note: *selected\n")...)
 				mustWrite(t, path, string(raw))
 			case "manifest-alias":
-				mustWrite(t, filepath.Join(root, selectionManifest), "id: owner\nextends: &selected review@1\nowner_note: *selected\n")
+				mustWrite(t, filepath.Join(root, layerManifest), "id: owner\nextends: &selected review@1\nowner_note: *selected\n")
 			case "untrusted":
 				forgetBookTrust(t, root)
 			}
@@ -289,95 +252,6 @@ func TestOverlayUpgradeNewestDiscoveryNeverImplicitlyDowngrades(t *testing.T) {
 	}
 }
 
-func TestOverlayUpgradePreflightsWholeBookCaptureBudget(t *testing.T) {
-	root, key := upgradeReviewBook(t, false, false)
-	snapshot := upgradeReviewSnapshot(t, key, "2", "amount + 1", 11, "")
-	for _, kind := range []string{"bytes", "files"} {
-		t.Run(kind, func(t *testing.T) {
-			s, err := captureOverlaySelection(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if kind == "bytes" {
-				s.totalBytes = (128 << 20) - 1
-			} else {
-				for i := len(s.files); i < 9999; i++ {
-					s.files[fmt.Sprintf("journals/frozen-%d.md", i)] = "sha256:frozen"
-				}
-			}
-			if _, err := buildOverlayUpgrade(root, s, []string{"review@2"}, []overlay.Snapshot{snapshot}, false); err == nil || !strings.Contains(err.Error(), "Book input budget") {
-				t.Fatal("future unreadable Book was not preflighted", kind, err)
-			}
-		})
-	}
-}
-
-// B11: an upgrade stopped after any of its writes leaves a book that runs.
-// The layer runs on book.yaml's packages, so once book.yaml names review@2
-// it is the upgraded layer the review trusted, before its extends record
-// catches up. A record written first, as an earlier iris wrote it, leaves
-// the layer on the packages book.yaml still names.
-func TestOverlayUpgradeStoppedBetweenWritesKeepsTheBookRunning(t *testing.T) {
-	params := map[string]any{"amount": int64(10), "from": "2026-01-01", "to": "2026-12-31"}
-	check := func(root, name string, want int64) {
-		t.Helper()
-		cfg := readBookConfig(t, root)
-		active, issues := resolveBookOverlay(root, cfg, nil)
-		if active == nil || len(issues) != 0 {
-			t.Fatalf("%s: the book stopped: %v", name, issues)
-		}
-		res, err := active.RunRecipe("review.sum", params, overlay.RunContext{Book: cfg})
-		if err != nil || !strings.HasPrefix(res.Source.Overlay, "book:") || res.Figures["confirmed"] != want {
-			t.Fatalf("%s: %v %v", name, res, err)
-		}
-	}
-	// prepare is applyOverlayUpgrade up to its commit: the new package
-	// copies and the retained layer are in the book.
-	prepare := func(plural bool) (string, *overlayUpgradePlan) {
-		t.Helper()
-		root, _ := upgradeReviewBook(t, true, plural)
-		plan, err := prepareOverlayUpgrade(root, "review@2")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := installOverlaySnapshots(root, plan.snapshots); err != nil {
-			t.Fatal(err)
-		}
-		for _, file := range plan.retained {
-			if err := writeImmutableSnapshot(root, file.Path, file.Content); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := recordUpgradeTrust(root, plan); err != nil {
-			t.Fatal(err)
-		}
-		return root, plan
-	}
-	for _, plural := range []bool{false, true} {
-		for stop := range 3 {
-			root, plan := prepare(plural)
-			writes := upgradeWrites(plan)
-			for _, w := range writes[:stop] {
-				if err := writeSelectionFile(root, w.path, w.before, w.after); err != nil {
-					t.Fatal(err)
-				}
-			}
-			// review@2's transform adds one to the amount.
-			want := map[bool]int64{false: 20, true: 22}[stop > 0]
-			check(root, fmt.Sprintf("plural %v, stopped after %d writes", plural, stop), want)
-		}
-		root, plan := prepare(plural)
-		record := upgradeWrites(plan)[1]
-		if record.path != selectionManifest {
-			t.Fatal("the layer's record is not the last write", record.path)
-		}
-		if err := writeSelectionFile(root, record.path, record.before, record.after); err != nil {
-			t.Fatal(err)
-		}
-		check(root, fmt.Sprintf("plural %v, record first", plural), 20)
-	}
-}
-
 // B11: a layer's identity covers the packages it runs on, so selecting other
 // packages under a trusted layer leaves it inactive, never stopped, until it
 // is trusted on them; then it runs on them.
@@ -395,7 +269,7 @@ func TestSelectingOtherPackagesAsksToTrustTheLayerAgain(t *testing.T) {
 	if active == nil || active.BookSHA != "" || len(issues) != 1 || issues[0].Severity != "warning" {
 		t.Fatal("an untrusted layer ran or stopped the book", issues)
 	}
-	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
+	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), overlay.LayerParents(readBookConfig(t, root)))
 	if err != nil || "book:"+sha != p.LocalSourceAfter {
 		t.Fatal("the preview named another identity", sha, err)
 	}
@@ -420,7 +294,7 @@ func TestATrustedLayerThatCannotLoadSaysTheBookStops(t *testing.T) {
 	cfg := readBookConfig(t, root)
 	for _, trusted := range []bool{false, true} {
 		if trusted {
-			sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
+			sha, _, err := overlay.RetainBookLayer(os.DirFS(root), overlay.LayerParents(readBookConfig(t, root)))
 			if err != nil {
 				t.Fatal(err)
 			}

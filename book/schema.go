@@ -143,6 +143,18 @@ func (c Config) IsArchive() bool {
 	return c.Archive != nil && c.Archive.Locked
 }
 
+// SelectedPins are the exact packages the book enables: Overlays, or the
+// legacy scalar Overlay. Never nil; empty when the book selects none.
+func (c Config) SelectedPins() []string {
+	if c.Overlays != nil {
+		return c.Overlays
+	}
+	if c.Overlay != "" {
+		return []string{c.Overlay}
+	}
+	return []string{}
+}
+
 // StrictAccountsEnabled reports the effective value of strict_accounts.
 // Default (nil pointer / field absent) is true — orphan account refs
 // remain a hard error, matching pre-flag behavior. Only an explicit

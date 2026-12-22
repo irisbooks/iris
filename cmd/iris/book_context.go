@@ -8,6 +8,7 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/overlay"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 )
 
 func loadBookContext(root, task, record string, views []string) (overlay.Context, error) {
@@ -45,7 +46,7 @@ func loadBookContext(root, task, record string, views []string) (overlay.Context
 	if err != nil {
 		return overlay.Context{}, err
 	}
-	dependencies, err := overlayDependencyHashes(root)
+	dependencies, err := lifecycle.StoreHashes(root)
 	if err != nil {
 		return overlay.Context{}, err
 	}

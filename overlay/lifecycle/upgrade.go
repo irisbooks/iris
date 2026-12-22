@@ -1,4 +1,4 @@
-package main
+package lifecycle
 
 import (
 	"bytes"
@@ -12,28 +12,33 @@ import (
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/overlay"
-	"gopkg.in/yaml.v3"
 )
 
-const selectionManifest = book.DirOverlays + "/overlay.yaml"
-
-type overlayUpgradePlan struct {
-	Preview       overlaySelectionPreview
-	before, after *overlaySelectionSnapshot
+// Plan is a reviewed change of the book's packages that copies releases it
+// doesn't keep yet: an upgrade, or a selection that adds packages. Its
+// Preview runs each selected package's own fixture tests on the proposed
+// copies.
+type Plan struct {
+	Preview       Preview
+	before, after *state
 	snapshots     []overlay.Snapshot
 	retained      []book.SeedFile
 }
 
-func runOverlayUpgrade(root, to string, dry bool, revision string) (overlaySelectionPreview, error) {
+// Upgrade previews moving the book's selected packages to their newest
+// versions, or the one package `to` names to that exact version, and with
+// dry false applies it when the preview's revision is revision (any, when it
+// is empty).
+func Upgrade(b Book, d Distribution, to string, dry bool, revision string) (Preview, error) {
 	if revision != "" && (len(revision) != 64 || strings.Trim(revision, "0123456789abcdef") != "") {
-		return overlaySelectionPreview{}, fmt.Errorf("revision must be the exact lowercase 64-character preview hash")
+		return Preview{}, fmt.Errorf("revision must be the exact lowercase 64-character preview hash")
 	}
-	plan, err := prepareOverlayUpgrade(root, to)
+	plan, err := PrepareUpgrade(b, d, to)
 	if err != nil {
 		if plan != nil {
 			return plan.Preview, err
 		}
-		return overlaySelectionPreview{}, err
+		return Preview{}, err
 	}
 	if revision != "" && revision != plan.Preview.Revision {
 		return plan.Preview, fmt.Errorf("upgrade inputs or impact changed; preview again")
@@ -41,58 +46,98 @@ func runOverlayUpgrade(root, to string, dry bool, revision string) (overlaySelec
 	if dry {
 		return plan.Preview, nil
 	}
-	return applyOverlayUpgrade(root, plan)
+	return ApplyPlan(b, d, plan)
 }
 
-// Discovery and downloads are explicit installation work. Freeze the original
-// Book first and verify it again after this potentially slow external read.
-func prepareOverlayUpgrade(root, to string) (*overlayUpgradePlan, error) {
-	s, err := captureOverlaySelection(root)
+// PrepareUpgrade plans an upgrade (Upgrade). Finding versions and
+// downloading them is installation work, done before any write: the book's
+// inputs are frozen first and checked again after the reads.
+func PrepareUpgrade(b Book, d Distribution, to string) (*Plan, error) {
+	s, err := capture(b)
 	if err != nil {
 		return nil, err
 	}
-	pins, err := upgradePins(s.cfg, to)
+	pins, err := upgradePins(s.cfg, d, to)
 	if err != nil {
 		return nil, err
 	}
+	plan, err := s.prepare(d, pins)
+	if err != nil {
+		return plan, err
+	}
+	if !s.unchanged() {
+		return plan, fmt.Errorf("upgrade inputs changed while preparing; preview again")
+	}
+	return plan, nil
+}
+
+// PrepareSelect plans selecting exactly pins, copying from d those the book
+// doesn't keep: adding a package as one reviewed change.
+func PrepareSelect(b Book, d Distribution, pins []string) (*Plan, error) {
+	if len(pins) > maxSelectedPins {
+		return nil, fmt.Errorf("select at most 16 exact package pins")
+	}
+	pins = append([]string{}, pins...)
+	sort.Strings(pins)
+	ids := map[string]bool{}
+	for _, pin := range pins {
+		if !overlay.ValidPin(pin) {
+			return nil, fmt.Errorf("invalid exact package pin %q", pin)
+		}
+		id, _ := overlay.ParsePin(pin)
+		if ids[id] {
+			return nil, fmt.Errorf("select one version of %s", id)
+		}
+		ids[id] = true
+	}
+	s, err := capture(b)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := s.prepare(d, pins)
+	if err != nil {
+		return plan, err
+	}
+	if !s.unchanged() {
+		return plan, fmt.Errorf("selection inputs changed while reading; preview again")
+	}
+	return plan, nil
+}
+
+// prepare gets from d the releases pins needs that s doesn't keep and plans
+// selecting pins. A damaged copy is never replaced by a download.
+func (s *state) prepare(d Distribution, pins []string) (*Plan, error) {
 	source := s.source()
 	var snapshots []overlay.Snapshot
 	for _, pin := range pins {
 		if _, err := source.Read(pin); err == nil {
 			continue
 		} else if !errors.Is(err, overlay.ErrPinUnavailable) && !os.IsNotExist(err) {
-			return nil, err // Damaged identities are never replaced by a download.
+			return nil, err
 		}
-		snapshot, err := distributionSnapshot(pin)
+		snapshot, err := d.Snapshot(pin)
 		if err != nil {
 			return nil, err
 		}
 		snapshots = append(snapshots, snapshot)
 	}
-	plan, err := buildOverlayUpgrade(root, s, pins, snapshots, false)
-	if err != nil {
-		return plan, err
-	}
-	check, err := captureOverlaySelection(root)
-	if err != nil || !reflect.DeepEqual(s.files, check.files) {
-		return plan, fmt.Errorf("upgrade inputs changed while preparing; preview again")
-	}
-	return plan, nil
+	return build(s, d, pins, snapshots, false)
 }
 
-func upgradePins(cfg book.Config, to string) ([]string, error) {
-	pins := selectionPins(cfg)
+// upgradePins is the selection an upgrade proposes: every selected package
+// at its newest version, or the one package to names at that version.
+func upgradePins(cfg book.Config, d Distribution, to string) ([]string, error) {
+	pins := sortedSelection(cfg)
 	if len(pins) == 0 {
 		return nil, fmt.Errorf("no optional packages selected; install exact packages and preview overlay select first; upgrade does not choose by region")
 	}
-	if len(pins) > 16 || to != "" && (len(to) > 160 || !overlay.ValidPin(to)) {
+	if len(pins) > maxSelectedPins || to != "" && (len(to) > maxIdentityLength || !overlay.ValidPin(to)) {
 		return nil, fmt.Errorf("upgrade requires at most 16 exact pins and an exact --to version")
 	}
 	found := to == ""
 	seen := map[string]bool{}
-	var releases releaseListing
 	for i, pin := range pins {
-		if len(pin) > 160 || !overlay.ValidPin(pin) {
+		if len(pin) > maxIdentityLength || !overlay.ValidPin(pin) {
 			return nil, fmt.Errorf("invalid selected pin %q; repair with overlay select", pin)
 		}
 		id, _ := overlay.ParsePin(pin)
@@ -106,7 +151,7 @@ func upgradePins(cfg book.Config, to string) ([]string, error) {
 			}
 			continue
 		}
-		newest, err := releases.newest(id)
+		newest, err := d.Newest(id)
 		if err != nil {
 			return nil, err
 		}
@@ -122,8 +167,11 @@ func upgradePins(cfg book.Config, to string) ([]string, error) {
 	return pins, nil
 }
 
-func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string, snapshots []overlay.Snapshot, locked bool) (*overlayUpgradePlan, error) {
-	next := &overlaySelectionSnapshot{cfg: s.cfg, raw: s.raw, trust: s.trust, totalBytes: s.totalBytes, references: s.references, tree: fstest.MapFS{}, files: map[string]string{}}
+// build plans moving s to pins with snapshots copied in: the proposed
+// inputs, the layer rebased onto pins and its trust carried over, and the
+// preview with the selected packages' fixture results.
+func build(s *state, d Distribution, pins []string, snapshots []overlay.Snapshot, locked bool) (*Plan, error) {
+	next := &state{book: s.book, cfg: s.cfg, raw: s.raw, trust: s.trust, totalBytes: s.totalBytes, references: s.references, tree: fstest.MapFS{}, files: map[string]string{}}
 	for path, file := range s.tree {
 		next.tree[path] = file
 	}
@@ -138,7 +186,7 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 		next.tree[path] = &fstest.MapFile{Data: raw, Mode: 0o644}
 		next.files[path] = book.ContentSha(path, raw)
 	}
-	plan := &overlayUpgradePlan{before: s, after: next, snapshots: snapshots}
+	plan := &Plan{before: s, after: next, snapshots: snapshots}
 	for _, snapshot := range snapshots {
 		files, err := snapshot.Files()
 		if err != nil {
@@ -152,7 +200,7 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 		}
 	}
 	var err error
-	if !reflect.DeepEqual(selectionPins(s.cfg), pins) {
+	if !reflect.DeepEqual(sortedSelection(s.cfg), pins) {
 		next.raw, err = upgradeSelectionBytes(s.raw, pins, s.cfg.Overlay != "")
 		if err != nil {
 			return nil, err
@@ -171,17 +219,17 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 			return nil, fmt.Errorf("upgrade changes other config facts; normalize YAML aliases/merges explicitly first")
 		}
 		put(book.FileBook, next.raw)
-		if local := s.tree[selectionManifest]; local != nil {
+		if local := s.tree[manifest]; local != nil {
 			raw, err := overlay.RebaseLayerManifest(local.Data, pins)
 			if err != nil {
 				return nil, err
 			}
-			put(selectionManifest, raw)
-			beforeSHA, _, err := overlay.RetainBookLayer(s.tree, layerParents(s.cfg))
+			put(manifest, raw)
+			beforeSHA, _, err := overlay.RetainBookLayer(s.tree, overlay.LayerParents(s.cfg))
 			if err != nil {
 				return nil, err
 			}
-			afterSHA, _, err := overlay.RetainBookLayer(next.tree, layerParents(next.cfg))
+			afterSHA, _, err := overlay.RetainBookLayer(next.tree, overlay.LayerParents(next.cfg))
 			if err != nil {
 				return nil, err
 			}
@@ -216,7 +264,7 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 	if err := next.checkAdditions(plan.retained); err != nil {
 		return nil, err
 	}
-	plan.Preview, err = s.previewCandidate(root, pins, locked, next, next.raw)
+	plan.Preview, err = s.previewCandidate(pins, locked, next, next.raw)
 	if err != nil {
 		return plan, err
 	}
@@ -234,16 +282,16 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 			if err != nil {
 				return plan, err
 			}
-			cases, err := part.Tests(overlay.RunContext{Packages: firstSource{source, overlaySource()}})
-			summary := selectionGolden{Pin: pin, Cases: len(cases)}
+			cases, err := part.Tests(overlay.RunContext{Packages: overlay.FirstSource{source, d.packages()}})
+			summary := GoldenTest{Pin: pin, Cases: len(cases)}
 			if err != nil {
-				p.Diagnostics = append(p.Diagnostics, selectionDiagnostic{"error", "upgrade.golden-invalid", pin + ": " + err.Error()})
+				p.Diagnostics = append(p.Diagnostics, Diagnostic{"error", "upgrade.golden-invalid", pin + ": " + err.Error()})
 			}
 			for _, result := range cases {
 				if result.Passed() {
 					summary.Passed++
 				} else {
-					p.Diagnostics = append(p.Diagnostics, selectionDiagnostic{"error", "upgrade.golden-failed", fmt.Sprintf("%s fails %s/%s: %v", pin, result.Suite, result.Name, result.Failures)})
+					p.Diagnostics = append(p.Diagnostics, Diagnostic{"error", "upgrade.golden-failed", fmt.Sprintf("%s fails %s/%s: %v", pin, result.Suite, result.Name, result.Failures)})
 				}
 			}
 			p.GoldenTests = append(p.GoldenTests, summary)
@@ -252,7 +300,7 @@ func buildOverlayUpgrade(root string, s *overlaySelectionSnapshot, pins []string
 			}
 		}
 	}
-	plan.Preview, err = finishSelectionPreview(*p, s.files, next.files)
+	plan.Preview, err = finishPreview(*p, s.files, next.files)
 	return plan, err
 }
 
@@ -266,43 +314,27 @@ func upgradeSelectionBytes(raw []byte, pins []string, scalar bool) ([]byte, erro
 	return setTopLevelPins(raw, "overlays", pins)
 }
 
-func setTopLevelString(raw []byte, key, value string) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("config must be a mapping")
-	}
-	root := doc.Content[0]
-	for i := 0; i < len(root.Content); i += 2 {
-		if root.Content[i].Value == key {
-			old := root.Content[i+1]
-			root.Content[i+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value, HeadComment: old.HeadComment, LineComment: old.LineComment, FootComment: old.FootComment}
-			return yaml.Marshal(&doc)
-		}
-	}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value})
-	return yaml.Marshal(&doc)
-}
-
-func applyOverlayUpgrade(root string, reviewed *overlayUpgradePlan) (overlaySelectionPreview, error) {
-	if err := book.EnsureWritable(root); err != nil {
+// ApplyPlan applies a reviewed plan under the book's sync lock. It plans
+// again from fresh inputs and applies only when the revision is the reviewed
+// one: copies first, then the trust the review approved, then the files that
+// select them (writes).
+func ApplyPlan(b Book, d Distribution, reviewed *Plan) (Preview, error) {
+	if err := book.EnsureWritable(b.Root); err != nil {
 		return reviewed.Preview, err
 	}
-	unlock, err := book.LockSync(root)
+	unlock, err := book.LockSync(b.Root)
 	if err != nil {
 		return reviewed.Preview, err
 	}
 	defer unlock()
-	s, err := captureOverlaySelection(root)
+	s, err := capture(b)
 	if err != nil {
 		return reviewed.Preview, err
 	}
 	if !reflect.DeepEqual(s.files, reviewed.before.files) {
 		return reviewed.Preview, fmt.Errorf("upgrade inputs changed; preview again")
 	}
-	fresh, err := buildOverlayUpgrade(root, s, reviewed.Preview.After, reviewed.snapshots, true)
+	fresh, err := build(s, d, reviewed.Preview.After, reviewed.snapshots, true)
 	if err != nil {
 		return reviewed.Preview, err
 	}
@@ -325,20 +357,17 @@ func applyOverlayUpgrade(root string, reviewed *overlayUpgradePlan) (overlaySele
 		additions = append(additions, files...)
 	}
 	additions = append(additions, fresh.retained...)
-	if err := checkOverlaySnapshotAdditions(root, additions); err != nil {
+	if err := checkStoreAdditions(b.Root, additions); err != nil {
 		return out, err
 	}
-	check, err := captureOverlaySelection(root)
-	if err != nil || !reflect.DeepEqual(s.files, check.files) {
+	if !s.unchanged() {
 		return out, fmt.Errorf("upgrade inputs changed before source retention; preview again")
 	}
-	if err := installOverlaySnapshots(root, fresh.snapshots); err != nil {
+	if err := install(b.Root, fresh.snapshots); err != nil {
 		return out, err
 	}
-	for _, file := range fresh.retained {
-		if err := writeImmutableSnapshot(root, file.Path, file.Content); err != nil {
-			return out, err
-		}
+	if err := Retain(b.Root, fresh.retained); err != nil {
+		return out, err
 	}
 	expected := map[string]string{}
 	for path, hash := range s.files {
@@ -347,50 +376,49 @@ func applyOverlayUpgrade(root string, reviewed *overlayUpgradePlan) (overlaySele
 	for _, file := range additions {
 		expected[file.Path] = book.ContentSha(file.Path, file.Content)
 	}
-	check, err = captureOverlaySelection(root)
+	check, err := capture(b)
 	if err != nil || !reflect.DeepEqual(expected, check.files) {
 		return out, fmt.Errorf("upgrade inputs changed while retaining sources; preview again")
 	}
-	closed := closedFYsForLockedBook(root)
-	if closed[s.cfg.FiscalYear] || s.cfg.FiscalYear == 0 && len(closed) != 0 {
+	if b.sealedFor(s.cfg.FiscalYear, true) {
 		return out, fmt.Errorf("known sealed settings require an authorized reopen")
 	}
-	if err := commitOverlayUpgrade(root, fresh); err != nil {
+	if err := commit(b, fresh); err != nil {
 		return out, err
 	}
 	out.Applied = true
 	return out, nil
 }
 
-// selectionWrite replaces one selection file's bytes, before with after.
-type selectionWrite struct {
+// write replaces one selection file's bytes, before with after.
+type write struct {
 	path          string
 	before, after []byte
 }
 
-// upgradeWrites are the files an upgrade changes, in the order it writes
-// them: book.yaml, then the record of the layer's parents in its
-// overlay.yaml. A book layer runs on book.yaml's packages, under the
-// identity those give it (overlay.RetainBookLayer), so a book stopped
-// between the two already runs the upgraded selection, as the review
-// trusted it; the record catches up when the upgrade runs again.
-func upgradeWrites(plan *overlayUpgradePlan) []selectionWrite {
-	writes := []selectionWrite{{book.FileBook, plan.before.raw, plan.after.raw}}
-	if local := plan.before.tree[selectionManifest]; local != nil {
-		writes = append(writes, selectionWrite{selectionManifest, local.Data, plan.after.tree[selectionManifest].Data})
+// writes are the files a plan changes, in the order it writes them:
+// book.yaml, then the record of the layer's parents in its overlay.yaml. A
+// book layer runs on book.yaml's packages, under the identity those give it
+// (overlay.RetainBookLayer), so a book stopped between the two already runs
+// the upgraded selection, as the review trusted it; the record catches up
+// when the upgrade runs again.
+func (plan *Plan) writes() []write {
+	writes := []write{{book.FileBook, plan.before.raw, plan.after.raw}}
+	if local := plan.before.tree[manifest]; local != nil {
+		writes = append(writes, write{manifest, local.Data, plan.after.tree[manifest].Data})
 	}
 	return writes
 }
 
-// recordUpgradeTrust trusts the layer identities the review approved, before
-// any file names them, and returns the ones it added.
-func recordUpgradeTrust(root string, plan *overlayUpgradePlan) ([]string, error) {
+// recordTrust trusts the layer identities the review approved, before any
+// file names them, and returns the ones it added.
+func recordTrust(b Book, plan *Plan) ([]string, error) {
 	var added []string
 	for _, sha := range strings.Fields(plan.after.trust) {
 		if plan.before.trusted(sha) {
 			continue
 		}
-		if err := recordTrustedOverlay(root, sha); err != nil {
+		if err := b.RecordTrust(sha); err != nil {
 			return added, err
 		}
 		added = append(added, sha)
@@ -398,21 +426,21 @@ func recordUpgradeTrust(root string, plan *overlayUpgradePlan) ([]string, error)
 	return added, nil
 }
 
-// commitOverlayUpgrade records the reviewed trust, then upgradeWrites. On an
-// ordinary failure, roll back only bytes still owned by this proposal; never
-// overwrite another editor's intervening changes.
-func commitOverlayUpgrade(root string, plan *overlayUpgradePlan) error {
-	var written []selectionWrite
-	trusted, err := recordUpgradeTrust(root, plan)
+// commit records the reviewed trust, then the plan's writes. On an ordinary
+// failure it rolls back only bytes still owned by this proposal, never
+// overwriting another editor's intervening changes.
+func commit(b Book, plan *Plan) error {
+	var written []write
+	trusted, err := recordTrust(b, plan)
 	rollback := func(cause error) error {
 		for i := len(written) - 1; i >= 0; i-- {
 			file := written[i]
-			if err := writeSelectionFile(root, file.path, file.after, file.before); err != nil {
+			if err := ReplaceFile(b.Root, file.path, file.after, file.before); err != nil {
 				cause = errors.Join(cause, fmt.Errorf("could not restore %s; retain snapshots and inspect before retrying: %w", file.path, err))
 			}
 		}
 		for _, sha := range trusted {
-			if err := forgetTrustedOverlay(root, sha); err != nil {
+			if err := b.Trust.Forget(b.Root, sha); err != nil {
 				cause = errors.Join(cause, fmt.Errorf("could not withdraw trust for book:%s; run the upgrade preview again: %w", sha, err))
 			}
 		}
@@ -421,11 +449,11 @@ func commitOverlayUpgrade(root string, plan *overlayUpgradePlan) error {
 	if err != nil {
 		return rollback(err)
 	}
-	for _, w := range upgradeWrites(plan) {
+	for _, w := range plan.writes() {
 		if bytes.Equal(w.before, w.after) {
 			continue
 		}
-		if err := writeSelectionFile(root, w.path, w.before, w.after); err != nil {
+		if err := ReplaceFile(b.Root, w.path, w.before, w.after); err != nil {
 			return rollback(err)
 		}
 		written = append(written, w)

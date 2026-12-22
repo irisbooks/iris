@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 
 	"github.com/irisbooks/iris/book"
@@ -23,7 +24,7 @@ func resolveBookOverlay(bookPath string, cfg book.Config, ask *env) (*overlay.Ov
 	published, warnings := publishedOverlay(bookPath, cfg)
 	// An empty selection disables prospective local behavior too. Retained
 	// local definitions still resolve independently for historical replay.
-	if len(selectedPins(cfg)) == 0 {
+	if len(cfg.SelectedPins()) == 0 {
 		return published, warnings
 	}
 	merged, more := loadTrustedBookLayer(bookPath, published, ask)
@@ -60,4 +61,25 @@ func resolveBookOverlay(bookPath string, cfg book.Config, ask *env) (*overlay.Ov
 		}
 	}
 	return merged, issues
+}
+
+func overlayHasErrors(issues []book.Issue) bool {
+	for _, issue := range issues {
+		if issue.Severity == "error" {
+			return true
+		}
+	}
+	return false
+}
+
+func recipeOverlay(path string) (book.Config, *overlay.Overlay, error) {
+	cfg, err := book.ParseConfigFile(filepath.Join(path, book.FileBook))
+	if err != nil {
+		return cfg, nil, err
+	}
+	ov, issues := resolveBookOverlay(path, cfg, nil)
+	if overlayHasErrors(issues) {
+		return cfg, nil, fmt.Errorf("recipe packages are unavailable; inspect describe_overlay diagnostics")
+	}
+	return cfg, ov, nil
 }

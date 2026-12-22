@@ -18,6 +18,7 @@ import (
 	"github.com/irisbooks/iris/analytics"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/clock"
+	"github.com/irisbooks/iris/overlay/lifecycle"
 	"github.com/irisbooks/iris/validate/verdict"
 )
 
@@ -413,7 +414,7 @@ func sameOpenings(a, b []book.InventoryOpening) bool {
 // Refresh adds missing replay dependencies without replacing the successor's
 // active selection, settings, local layer, or any existing snapshot identity.
 func mergeOverlaySnapshots(source, target string) error {
-	var pending []book.SeedFile
+	var files []book.SeedFile
 	var total int64
 	count := 0
 	err := filepath.WalkDir(filepath.Join(source, book.DirOverlayPackages), func(p string, d fs.DirEntry, err error) error {
@@ -434,46 +435,24 @@ func mergeOverlaySnapshots(source, target string) error {
 			return err
 		}
 		count++
-		if count > 1024 {
+		if count > book.MaxPackageStoreFiles {
 			return fmt.Errorf("retained snapshot store exceeds 1024 files")
 		}
-		raw, err := readSnapshotFile(source, filepath.ToSlash(rel))
+		raw, err := lifecycle.ReadStoreFile(source, filepath.ToSlash(rel))
 		if err != nil {
 			return err
 		}
 		total += int64(len(raw))
-		if total > 64<<20 {
+		if total > book.MaxPackageStoreBytes {
 			return fmt.Errorf("retained snapshot store exceeds 64 MiB")
 		}
-		old, err := readSnapshotFile(target, filepath.ToSlash(rel))
-		if err == nil {
-			if !bytes.Equal(old, raw) {
-				return fmt.Errorf("retained snapshot conflicts at %s", rel)
-			}
-			return nil
-		}
-		if !os.IsNotExist(err) {
-			return err
-		}
-		pending = append(pending, book.SeedFile{Path: filepath.ToSlash(rel), Content: raw})
+		files = append(files, book.SeedFile{Path: filepath.ToSlash(rel), Content: raw})
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if err := checkOverlaySnapshotAdditions(target, pending); err != nil {
-		return err
-	}
-	// Published-package metadata is the last visible commit marker.
-	sort.SliceStable(pending, func(i, j int) bool {
-		return filepath.Ext(pending[i].Path) != ".json" && filepath.Ext(pending[j].Path) == ".json"
-	})
-	for _, file := range pending {
-		if err := writeImmutableSnapshot(target, file.Path, file.Content); err != nil {
-			return err
-		}
-	}
-	return nil
+	return lifecycle.Retain(target, files)
 }
 
 // countDatedFrom counts the journals dated on or after from.
@@ -541,7 +520,7 @@ func scaffoldNextBook(bookAbs, target string, fiscalYear int, o nextBookOptions)
 	}
 	// config/overlays/ was copied unchanged, so the same layer hashes this
 	// user trusted for the current folder are trusted for the next one.
-	for _, sha := range strings.Fields(trustedOverlaySHAs(bookAbs)) {
+	for _, sha := range (cliTrust{}).Trusted(bookAbs) {
 		if err := recordTrustedOverlay(target, sha); err != nil {
 			return err
 		}

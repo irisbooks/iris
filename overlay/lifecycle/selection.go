@@ -1,4 +1,4 @@
-package main
+package lifecycle
 
 import (
 	"bytes"
@@ -20,13 +20,35 @@ import (
 	"github.com/irisbooks/iris/overlay"
 )
 
-type selectionDiagnostic struct {
+// A preview's limits: the inputs it freezes, and the recorded results it
+// inventories.
+const (
+	maxInputFiles      = 10000
+	maxInputBytes      = 128 << 20
+	maxRecordedResults = 2048
+	maxSelectedPins    = 16
+	maxIdentityLength  = 160
+)
+
+// manifest is the book's own layer's manifest.
+const manifest = book.DirOverlays + "/overlay.yaml"
+
+// trustRecordKey stands for the book's trust record among a selection's
+// inputs, so a trust change between preview and apply changes the revision.
+// It is part of every revision: changing it changes them all.
+const trustRecordKey = "user-config:trusted-overlays"
+
+// Diagnostic is one finding of a preview. An error makes the change
+// incompatible.
+type Diagnostic struct {
 	Severity string `json:"severity"`
 	Code     string `json:"code"`
 	Message  string `json:"message"`
 }
 
-type selectionDefinition struct {
+// Definition is one definition a package or the book's layer contributes, and
+// where it comes from.
+type Definition struct {
 	Kind   string `json:"kind"`
 	ID     string `json:"id"`
 	Target string `json:"target"`
@@ -34,14 +56,17 @@ type selectionDefinition struct {
 	Hash   string `json:"hash"`
 }
 
-type selectionChange struct {
-	Kind   string               `json:"kind"`
-	ID     string               `json:"id"`
-	Before *selectionDefinition `json:"before,omitempty"`
-	After  *selectionDefinition `json:"after,omitempty"`
+// Change is a definition the change adds, removes or replaces.
+type Change struct {
+	Kind   string      `json:"kind"`
+	ID     string      `json:"id"`
+	Before *Definition `json:"before,omitempty"`
+	After  *Definition `json:"after,omitempty"`
 }
 
-type selectionDependency struct {
+// Dependency is one package a selected package requires, and whether the
+// selection satisfies it.
+type Dependency struct {
 	Package   string   `json:"package"`
 	Requires  string   `json:"requires"`
 	Versions  []string `json:"versions"`
@@ -49,84 +74,95 @@ type selectionDependency struct {
 	Satisfied bool     `json:"satisfied"`
 }
 
-type selectionRecordedSource struct {
-	Identity string                    `json:"identity"`
-	State    string                    `json:"state"` // retained | will-retain | unavailable
-	Trusted  *bool                     `json:"trusted,omitempty"`
-	Parents  []selectionRecordedSource `json:"parents,omitempty"`
+// RecordedSource is a package or layer version a record names, and whether
+// the book still keeps it.
+type RecordedSource struct {
+	Identity string           `json:"identity"`
+	State    string           `json:"state"` // retained | will-retain | unavailable
+	Trusted  *bool            `json:"trusted,omitempty"`
+	Parents  []RecordedSource `json:"parents,omitempty"`
 }
 
-type selectionRetained struct {
-	Path    string                    `json:"path"`
-	View    string                    `json:"sourceView,omitempty"`
-	Line    int                       `json:"line"`
-	Field   string                    `json:"field"`
-	Sources []selectionRecordedSource `json:"sources"`
+// Retained is a recorded result whose source the change deactivates.
+type Retained struct {
+	Path    string           `json:"path"`
+	View    string           `json:"sourceView,omitempty"`
+	Line    int              `json:"line"`
+	Field   string           `json:"field"`
+	Sources []RecordedSource `json:"sources"`
 }
 
-type selectionGolden struct {
+// GoldenTest sums up a package's own fixture tests.
+type GoldenTest struct {
 	Pin    string `json:"pin"`
 	Cases  int    `json:"cases"`
 	Passed int    `json:"passed"`
 }
 
-type overlaySelectionPreview struct {
-	Operation          string                `json:"operation"`
-	GoldenTests        []selectionGolden     `json:"goldenTests,omitempty"`
-	Copies             []string              `json:"copies,omitempty"`
-	LocalSourceAfter   string                `json:"localSourceAfter,omitempty"`
-	LocalTrustedAfter  bool                  `json:"localTrustedAfter"`
-	SchemaVersion      int                   `json:"schemaVersion"`
-	Book               string                `json:"book"`
-	FiscalYear         int                   `json:"fiscalYear"`
-	Bindings           int                   `json:"bindings"`
-	Before             []string              `json:"before"`
-	After              []string              `json:"after"`
-	Changes            []selectionChange     `json:"changes"`
-	Dependencies       []selectionDependency `json:"dependencies"`
-	RetainedResults    int                   `json:"retainedResults"`
-	AffectedResults    []selectionRetained   `json:"affectedResults"`
-	LocalSource        string                `json:"localSource,omitempty"`
-	LocalTrusted       bool                  `json:"localTrusted"`
-	LocalEnabledBefore bool                  `json:"localEnabledBefore"`
-	LocalEnabledAfter  bool                  `json:"localEnabledAfter"`
-	Diagnostics        []selectionDiagnostic `json:"diagnostics"`
-	CoreChecksRemain   bool                  `json:"coreChecksRemain"`
-	LedgerEvaluated    bool                  `json:"ledgerEvaluated"`
-	ReplayEvaluated    bool                  `json:"replayEvaluated"`
-	Changed            bool                  `json:"changed"`
-	Compatible         bool                  `json:"compatible"`
-	CanApply           bool                  `json:"canApply"`
-	Revision           string                `json:"revision"`
-	ConfigHash         string                `json:"configHash"`
-	Applied            bool                  `json:"applied"`
+// Preview is what a selection or upgrade changes, with the revision that
+// applying it must name.
+type Preview struct {
+	Operation          string       `json:"operation"`
+	GoldenTests        []GoldenTest `json:"goldenTests,omitempty"`
+	Copies             []string     `json:"copies,omitempty"`
+	LocalSourceAfter   string       `json:"localSourceAfter,omitempty"`
+	LocalTrustedAfter  bool         `json:"localTrustedAfter"`
+	SchemaVersion      int          `json:"schemaVersion"`
+	Book               string       `json:"book"`
+	FiscalYear         int          `json:"fiscalYear"`
+	Bindings           int          `json:"bindings"`
+	Before             []string     `json:"before"`
+	After              []string     `json:"after"`
+	Changes            []Change     `json:"changes"`
+	Dependencies       []Dependency `json:"dependencies"`
+	RetainedResults    int          `json:"retainedResults"`
+	AffectedResults    []Retained   `json:"affectedResults"`
+	LocalSource        string       `json:"localSource,omitempty"`
+	LocalTrusted       bool         `json:"localTrusted"`
+	LocalEnabledBefore bool         `json:"localEnabledBefore"`
+	LocalEnabledAfter  bool         `json:"localEnabledAfter"`
+	Diagnostics        []Diagnostic `json:"diagnostics"`
+	CoreChecksRemain   bool         `json:"coreChecksRemain"`
+	LedgerEvaluated    bool         `json:"ledgerEvaluated"`
+	ReplayEvaluated    bool         `json:"replayEvaluated"`
+	Changed            bool         `json:"changed"`
+	Compatible         bool         `json:"compatible"`
+	CanApply           bool         `json:"canApply"`
+	Revision           string       `json:"revision"`
+	ConfigHash         string       `json:"configHash"`
+	Applied            bool         `json:"applied"`
 }
 
-type selectionRecordReference struct {
+// recordReference is one recorded result and the sources it names.
+type recordReference struct {
 	Path, View, Field string
 	Line              int
 	Sources           []string
 }
 
-type overlaySelectionSnapshot struct {
+// state is a selection's inputs, read once: the book's config and package
+// store, the provenance its records name, and this computer's trust.
+// Definitions compile from these frozen bytes, never a second disk read.
+type state struct {
+	book       Book
 	cfg        book.Config
 	raw        []byte
 	files      map[string]string
 	tree       fstest.MapFS
-	references []selectionRecordReference
+	references []recordReference
 	trust      string
 	totalBytes int64
 }
 
-// Capture only native accounting/config sources, with no network or cache
-// creation. Definitions compile from these frozen bytes, not a second disk read.
-func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
-	dir, err := os.OpenRoot(root)
+// capture reads a selection's inputs: config and accounting sources only,
+// with no network and no cache.
+func capture(b Book) (*state, error) {
+	dir, err := os.OpenRoot(b.Root)
 	if err != nil {
 		return nil, err
 	}
 	defer dir.Close()
-	s := &overlaySelectionSnapshot{files: map[string]string{}, tree: fstest.MapFS{}}
+	s := &state{book: b, files: map[string]string{}, tree: fstest.MapFS{}}
 	var total, dependencyBytes int64
 	dependencyFiles := 0
 	read := func(rel string, limit int64, dependency, definition bool) error {
@@ -158,13 +194,13 @@ func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
 			return err
 		}
 		total += int64(len(raw))
-		if int64(len(raw)) > limit || total > 128<<20 || len(s.files) >= 10000 {
+		if int64(len(raw)) > limit || total > maxInputBytes || len(s.files) >= maxInputFiles {
 			return fmt.Errorf("selection preview exceeds 10,000 files/128 MiB; no complete preview is available")
 		}
 		if dependency {
 			dependencyFiles++
 			dependencyBytes += int64(len(raw))
-			if dependencyFiles > 1024 || dependencyBytes > 64<<20 {
+			if dependencyFiles > book.MaxPackageStoreFiles || dependencyBytes > book.MaxPackageStoreBytes {
 				return fmt.Errorf("selection dependencies exceed 1,024 files/64 MiB")
 			}
 		}
@@ -172,12 +208,12 @@ func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
 		if definition {
 			s.tree[rel] = &fstest.MapFile{Data: raw, Mode: 0o644}
 		} else {
-			refs, err := selectionRecordReferences(rel, raw)
+			refs, err := recordReferences(rel, raw)
 			if err != nil {
 				return err
 			}
 			s.references = append(s.references, refs...)
-			if len(s.references) > 2048 {
+			if len(s.references) > maxRecordedResults {
 				return fmt.Errorf("selection preview exceeds 2,048 retained results")
 			}
 		}
@@ -193,7 +229,7 @@ func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
 	}
 	for _, rel := range []string{book.DirOverlays, book.DirOverlayPackages, book.DirJournals, book.DirAssets, book.DirFilings} {
 		dependency := rel == book.DirOverlays || rel == book.DirOverlayPackages
-		err := filepath.WalkDir(filepath.Join(root, rel), func(path string, entry fs.DirEntry, err error) error {
+		err := filepath.WalkDir(filepath.Join(b.Root, rel), func(path string, entry fs.DirEntry, err error) error {
 			if os.IsNotExist(err) {
 				return nil
 			}
@@ -209,13 +245,13 @@ func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
 			if !dependency && !strings.HasSuffix(path, ".md") {
 				return nil
 			}
-			file, err := filepath.Rel(root, path)
+			file, err := filepath.Rel(b.Root, path)
 			if err != nil {
 				return err
 			}
 			limit := int64(book.MaxJournalBytes)
 			if dependency {
-				limit = 4 << 20
+				limit = book.MaxPackageStoreFileBytes
 			} else if rel != book.DirJournals {
 				limit = book.MaxConfigBytes
 			}
@@ -227,7 +263,7 @@ func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
 	}
 	// Trust lives in the user's config, never in the Book; it is still part of
 	// the reviewed inputs so a trust change between preview and apply is seen.
-	if s.trust = trustedOverlaySHAs(root); s.trust != "" {
+	if s.trust = b.trusted(); s.trust != "" {
 		s.files[trustRecordKey] = book.HashBytes([]byte(s.trust))
 	}
 	s.raw = s.tree[book.FileBook].Data
@@ -239,7 +275,13 @@ func captureOverlaySelection(root string) (*overlaySelectionSnapshot, error) {
 	return s, nil
 }
 
-func (s *overlaySelectionSnapshot) trusted(sha string) bool {
+// unchanged reads the inputs again and says whether they are still s's.
+func (s *state) unchanged() bool {
+	check, err := capture(s.book)
+	return err == nil && reflect.DeepEqual(s.files, check.files)
+}
+
+func (s *state) trusted(sha string) bool {
 	for _, line := range strings.Split(s.trust, "\n") {
 		if strings.TrimSpace(line) == sha {
 			return true
@@ -248,18 +290,19 @@ func (s *overlaySelectionSnapshot) trusted(sha string) bool {
 	return false
 }
 
-func (s *overlaySelectionSnapshot) source() overlay.BookSource {
-	return overlay.BookSource{FS: s.tree, PublicKey: overlayReleaseKey, TrustedLocal: s.trusted}
+func (s *state) source() overlay.BookSource {
+	return overlay.BookSource{FS: s.tree, PublicKey: s.book.PublicKey, TrustedLocal: s.trusted}
 }
 
-func selectionPins(cfg book.Config) []string {
-	pins := append([]string{}, selectedPins(cfg)...)
+// sortedSelection is the book's selection, sorted, in a slice of its own.
+func sortedSelection(cfg book.Config) []string {
+	pins := append([]string{}, cfg.SelectedPins()...)
 	sort.Strings(pins)
 	return pins
 }
 
-func selectionDefinitions(o *overlay.Overlay) map[string]selectionDefinition {
-	out := map[string]selectionDefinition{}
+func definitions(o *overlay.Overlay) map[string]Definition {
+	out := map[string]Definition{}
 	if o == nil {
 		return out
 	}
@@ -274,7 +317,7 @@ func selectionDefinitions(o *overlay.Overlay) map[string]selectionDefinition {
 				}
 			}
 		}
-		out[kind+":"+id] = selectionDefinition{kind, id, target, source, hash}
+		out[kind+":"+id] = Definition{kind, id, target, source, hash}
 	}
 	for _, r := range o.Rules {
 		add("rule", r.ID, string(r.Target), r.Owner, r.Layer)
@@ -301,25 +344,27 @@ func selectionDefinitions(o *overlay.Overlay) map[string]selectionDefinition {
 	return out
 }
 
-func (s *overlaySelectionSnapshot) preview(root string, requested []string, locked bool) (overlaySelectionPreview, error) {
-	return s.previewCandidate(root, requested, locked, s, nil)
+func (s *state) preview(requested []string, locked bool) (Preview, error) {
+	return s.previewCandidate(requested, locked, s, nil)
 }
 
-func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []string, locked bool, next *overlaySelectionSnapshot, proposal []byte) (overlaySelectionPreview, error) {
-	if len(requested) > 16 {
-		return overlaySelectionPreview{}, fmt.Errorf("select at most 16 exact package pins")
+// previewCandidate previews moving from s to next, which selects requested;
+// proposal is next's book.yaml, or nil for s's with requested selected.
+func (s *state) previewCandidate(requested []string, locked bool, next *state, proposal []byte) (Preview, error) {
+	if len(requested) > maxSelectedPins {
+		return Preview{}, fmt.Errorf("select at most 16 exact package pins")
 	}
 	for _, pin := range requested {
-		if len(pin) > 160 || !overlay.ValidPin(pin) {
-			return overlaySelectionPreview{}, fmt.Errorf("invalid exact package pin %q", pin)
+		if len(pin) > maxIdentityLength || !overlay.ValidPin(pin) {
+			return Preview{}, fmt.Errorf("invalid exact package pin %q", pin)
 		}
 	}
 	requested = append([]string{}, requested...)
 	sort.Strings(requested)
-	out := overlaySelectionPreview{Operation: "select", SchemaVersion: 1, Book: s.cfg.BookID, FiscalYear: s.cfg.FiscalYear, Bindings: overlay.BindingsVersion,
-		Before: selectionPins(s.cfg), After: requested, Changes: []selectionChange{}, Dependencies: []selectionDependency{}, AffectedResults: []selectionRetained{}, Diagnostics: []selectionDiagnostic{}, CoreChecksRemain: true, Compatible: true}
+	out := Preview{Operation: "select", SchemaVersion: 1, Book: s.cfg.BookID, FiscalYear: s.cfg.FiscalYear, Bindings: overlay.BindingsVersion,
+		Before: sortedSelection(s.cfg), After: requested, Changes: []Change{}, Dependencies: []Dependency{}, AffectedResults: []Retained{}, Diagnostics: []Diagnostic{}, CoreChecksRemain: true, Compatible: true}
 	diagnostic := func(severity, code string, err error) {
-		out.Diagnostics = append(out.Diagnostics, selectionDiagnostic{severity, code, err.Error()})
+		out.Diagnostics = append(out.Diagnostics, Diagnostic{severity, code, err.Error()})
 		if severity == "error" {
 			out.Compatible = false
 		}
@@ -327,11 +372,11 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 	// The layer runs on the selection's packages, so its identity after the
 	// change is the one those give it: a layer trusted on other packages is
 	// inactive until trusted again.
-	localIdentity := func(snapshot *overlaySelectionSnapshot, cfg book.Config) (string, bool, error) {
-		if snapshot.tree[book.DirOverlays+"/overlay.yaml"] == nil {
+	localIdentity := func(snapshot *state, cfg book.Config) (string, bool, error) {
+		if snapshot.tree[manifest] == nil {
 			return "", false, nil
 		}
-		sha, _, err := overlay.RetainBookLayer(snapshot.tree, layerParents(cfg))
+		sha, _, err := overlay.RetainBookLayer(snapshot.tree, overlay.LayerParents(cfg))
 		return "book:" + sha, snapshot.trusted(sha), err
 	}
 	afterCfg := next.cfg
@@ -347,7 +392,7 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 	if err != nil {
 		return out, err
 	}
-	load := func(snapshot *overlaySelectionSnapshot, cfg book.Config, after bool) *overlay.Overlay {
+	load := func(snapshot *state, cfg book.Config, after bool) *overlay.Overlay {
 		o, _, err := overlay.ResolveChecked(cfg, snapshot.source())
 		if err != nil {
 			severity, code := "warning", "selection.before-invalid"
@@ -357,7 +402,7 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 			diagnostic(severity, code, err)
 			return nil
 		}
-		local := snapshot.tree[book.DirOverlays+"/overlay.yaml"] != nil
+		local := snapshot.tree[manifest] != nil
 		trusted := out.LocalTrusted
 		if after {
 			trusted = out.LocalTrustedAfter
@@ -399,7 +444,7 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 	// selection would stop continuing, and any it corrects. Warnings only: a
 	// deliberate package swap is allowed and repaired from the prior year.
 	for _, issue := range overlay.NewValidation(after, cfg, next.source()).ValidateOpenings() {
-		out.Diagnostics = append(out.Diagnostics, selectionDiagnostic{"warning", string(issue.Code), issue.Message})
+		out.Diagnostics = append(out.Diagnostics, Diagnostic{"warning", string(issue.Code), issue.Message})
 	}
 	if out.LocalSourceAfter != "" && !out.LocalTrustedAfter {
 		diagnostic("warning", "selection.local-untrusted", fmt.Errorf("%s remains inactive until explicitly trusted on this machine", out.LocalSourceAfter))
@@ -424,10 +469,10 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 			versions := append([]string{}, p.RequiresOverlays[id]...)
 			sort.Slice(versions, func(i, j int) bool { return overlay.CompareVersions(versions[i], versions[j]) < 0 })
 			_, version := overlay.ParsePin(selected[id])
-			out.Dependencies = append(out.Dependencies, selectionDependency{pin, id, versions, selected[id], overlay.Supports(versions, version)})
+			out.Dependencies = append(out.Dependencies, Dependency{pin, id, versions, selected[id], overlay.Supports(versions, version)})
 		}
 	}
-	bdefs, adefs := selectionDefinitions(before), selectionDefinitions(after)
+	bdefs, adefs := definitions(before), definitions(after)
 	keys := map[string]bool{}
 	for key := range bdefs {
 		keys[key] = true
@@ -446,7 +491,7 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 		if bok && aok && reflect.DeepEqual(b, a) {
 			continue
 		}
-		change := selectionChange{Kind: strings.SplitN(key, ":", 2)[0], ID: strings.SplitN(key, ":", 2)[1]}
+		change := Change{Kind: strings.SplitN(key, ":", 2)[0], ID: strings.SplitN(key, ":", 2)[1]}
 		if bok {
 			change.Before = &b
 		}
@@ -455,7 +500,7 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 		}
 		out.Changes = append(out.Changes, change)
 	}
-	if err := s.selectionAffectedResults(&out); err != nil {
+	if err := s.affectedResults(&out); err != nil {
 		return out, err
 	}
 	out.Changed = !reflect.DeepEqual(out.Before, out.After) || !reflect.DeepEqual(s.files, next.files)
@@ -473,23 +518,19 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 		out.ConfigHash = book.HashBytes(proposal)
 	}
 	out.CanApply = out.Compatible && !s.cfg.IsArchive()
-	var closed map[int]bool
-	if locked {
-		closed = closedFYsForLockedBook(root)
-	} else {
-		closed = readOnlyClosedFYsForBook(root)
-	}
-	if closed[s.cfg.FiscalYear] || s.cfg.FiscalYear == 0 && len(closed) != 0 {
+	if s.book.sealedFor(s.cfg.FiscalYear, locked) {
 		out.CanApply = false
-		out.Diagnostics = append(out.Diagnostics, selectionDiagnostic{"error", "selection.sealed", "Known sealed settings require an authorized reopen before changing the package selection"})
+		out.Diagnostics = append(out.Diagnostics, Diagnostic{"error", "selection.sealed", "Known sealed settings require an authorized reopen before changing the package selection"})
 	}
 	if s.cfg.IsArchive() {
-		out.Diagnostics = append(out.Diagnostics, selectionDiagnostic{"error", "selection.archive", book.ErrArchiveReadOnly.Error()})
+		out.Diagnostics = append(out.Diagnostics, Diagnostic{"error", "selection.archive", book.ErrArchiveReadOnly.Error()})
 	}
-	return finishSelectionPreview(out, s.files, next.files)
+	return finishPreview(out, s.files, next.files)
 }
 
-func finishSelectionPreview(out overlaySelectionPreview, beforeFiles, afterFiles map[string]string) (overlaySelectionPreview, error) {
+// finishPreview sets the revision: the hash of the preview with the inputs
+// before and after the change.
+func finishPreview(out Preview, beforeFiles, afterFiles map[string]string) (Preview, error) {
 	out.Revision, out.Applied = "", false
 	visible, err := jsonx.Marshal(out)
 	if err != nil {
@@ -499,7 +540,7 @@ func finishSelectionPreview(out overlaySelectionPreview, beforeFiles, afterFiles
 		return out, fmt.Errorf("complete selection preview exceeds 2 MiB; no partial preview is available")
 	}
 	encoded, err := jsonx.Marshal(struct {
-		Preview       overlaySelectionPreview
+		Preview       Preview
 		Before, After map[string]string
 	}{out, beforeFiles, afterFiles})
 	if err != nil {
@@ -510,11 +551,13 @@ func finishSelectionPreview(out overlaySelectionPreview, beforeFiles, afterFiles
 	return out, nil
 }
 
-func (s *overlaySelectionSnapshot) retentionFiles() ([]book.SeedFile, error) {
-	if s.tree[book.DirOverlays+"/overlay.yaml"] == nil {
+// retentionFiles are the copy of the book's layer, as it runs on s's
+// selection, a change keeps before it changes the layer's packages.
+func (s *state) retentionFiles() ([]book.SeedFile, error) {
+	if s.tree[manifest] == nil {
 		return nil, nil
 	}
-	_, files, err := overlay.RetainBookLayer(s.tree, layerParents(s.cfg))
+	_, files, err := overlay.RetainBookLayer(s.tree, overlay.LayerParents(s.cfg))
 	if err != nil {
 		return nil, err
 	}
@@ -524,7 +567,9 @@ func (s *overlaySelectionSnapshot) retentionFiles() ([]book.SeedFile, error) {
 	return files, nil
 }
 
-func (s *overlaySelectionSnapshot) checkAdditions(files []book.SeedFile) error {
+// checkAdditions checks that s's store with files added stays within the
+// store limits and the preview's input limits.
+func (s *state) checkAdditions(files []book.SeedFile) error {
 	count, total := 0, int64(0)
 	inputCount, inputBytes := len(s.files), s.totalBytes
 	for path, file := range s.tree {
@@ -534,7 +579,7 @@ func (s *overlaySelectionSnapshot) checkAdditions(files []book.SeedFile) error {
 		}
 	}
 	for _, file := range files {
-		if len(file.Content) > 4<<20 {
+		if len(file.Content) > book.MaxPackageStoreFileBytes {
 			return fmt.Errorf("Overlay source addition %s exceeds 4 MiB", file.Path)
 		}
 		if old := s.tree[file.Path]; old != nil {
@@ -548,19 +593,20 @@ func (s *overlaySelectionSnapshot) checkAdditions(files []book.SeedFile) error {
 		inputCount++
 		inputBytes += int64(len(file.Content))
 	}
-	if count > 1024 || total > 64<<20 {
+	if count > book.MaxPackageStoreFiles || total > book.MaxPackageStoreBytes {
 		return fmt.Errorf("local source retention exceeds the complete dependency budget")
 	}
-	if inputCount > 10000 || inputBytes > 128<<20 {
+	if inputCount > maxInputFiles || inputBytes > maxInputBytes {
 		return fmt.Errorf("Overlay source additions exceed the complete 10,000-file/128 MiB Book input budget")
 	}
 	return nil
 }
 
-// Refuse YAML merges/aliases that would make the serialized selection differ
-// from the proposal or alter another setting through a shared anchor.
-func (s *overlaySelectionSnapshot) configBytes(pins []string) ([]byte, error) {
-	if reflect.DeepEqual(selectionPins(s.cfg), pins) {
+// configBytes is s's book.yaml selecting pins. It refuses YAML merges and
+// aliases that would make the written selection differ from pins, or change
+// another setting through a shared anchor.
+func (s *state) configBytes(pins []string) ([]byte, error) {
+	if reflect.DeepEqual(sortedSelection(s.cfg), pins) {
 		return s.raw, nil
 	}
 	raw, err := setTopLevelPins(s.raw, "overlays", pins)
@@ -582,40 +628,45 @@ func (s *overlaySelectionSnapshot) configBytes(pins []string) ([]byte, error) {
 	return raw, nil
 }
 
-func previewOverlaySelection(root string, requested []string) (overlaySelectionPreview, error) {
-	s, err := captureOverlaySelection(root)
+// PreviewSelect previews selecting exactly pins, from the copies the book
+// keeps. It writes nothing.
+func PreviewSelect(b Book, pins []string) (Preview, error) {
+	s, err := capture(b)
 	if err != nil {
-		return overlaySelectionPreview{}, err
+		return Preview{}, err
 	}
-	out, err := s.preview(root, requested, false)
+	out, err := s.preview(pins, false)
 	if err != nil {
 		return out, err
 	}
-	check, err := captureOverlaySelection(root)
-	if err != nil || !reflect.DeepEqual(s.files, check.files) {
+	if !s.unchanged() {
 		return out, fmt.Errorf("selection inputs changed while reading; preview again")
 	}
 	return out, nil
 }
 
-func applyOverlaySelection(root string, requested []string, expected string) (overlaySelectionPreview, error) {
-	if err := book.EnsureWritable(root); err != nil {
-		return overlaySelectionPreview{}, err
+// ApplySelect selects exactly pins under the book's sync lock, when a fresh
+// preview's revision is revision (any, when it is empty) and the selection
+// can apply. It first keeps a copy of the book's layer as it runs now, so the
+// records that name it stay replayable.
+func ApplySelect(b Book, pins []string, revision string) (Preview, error) {
+	if err := book.EnsureWritable(b.Root); err != nil {
+		return Preview{}, err
 	}
-	unlock, err := book.LockSync(root)
+	unlock, err := book.LockSync(b.Root)
 	if err != nil {
-		return overlaySelectionPreview{}, err
+		return Preview{}, err
 	}
 	defer unlock()
-	s, err := captureOverlaySelection(root)
+	s, err := capture(b)
 	if err != nil {
-		return overlaySelectionPreview{}, err
+		return Preview{}, err
 	}
-	out, err := s.preview(root, requested, true)
+	out, err := s.preview(pins, true)
 	if err != nil {
 		return out, err
 	}
-	if expected != "" && expected != out.Revision {
+	if revision != "" && revision != out.Revision {
 		return out, fmt.Errorf("selection inputs or impact changed; preview again")
 	}
 	if !out.CanApply {
@@ -628,54 +679,48 @@ func applyOverlaySelection(root string, requested []string, expected string) (ov
 	if err != nil {
 		return out, err
 	}
-	check, err := captureOverlaySelection(root)
-	if err != nil || !reflect.DeepEqual(s.files, check.files) {
+	if !s.unchanged() {
 		return out, fmt.Errorf("selection inputs changed before apply; preview again")
 	}
 	// Retain only the frozen original layer, including its original extends.
 	// The final membership check allows exactly these immutable additions.
-	expectedFiles := make(map[string]string, len(s.files))
+	expected := make(map[string]string, len(s.files))
 	for path, hash := range s.files {
-		expectedFiles[path] = hash
+		expected[path] = hash
 	}
 	if out.LocalSource != "" {
 		files, err := s.retentionFiles()
 		if err != nil {
 			return out, err
 		}
-		if err := checkOverlaySnapshotAdditions(root, files); err != nil {
+		if err := Retain(b.Root, files); err != nil {
 			return out, err
 		}
 		for _, file := range files {
-			if err := writeImmutableSnapshot(root, file.Path, file.Content); err != nil {
-				return out, err
-			}
-			expectedFiles[file.Path] = book.ContentSha(file.Path, file.Content)
+			expected[file.Path] = book.ContentSha(file.Path, file.Content)
 		}
 	}
-	check, err = captureOverlaySelection(root)
-	if err != nil || !reflect.DeepEqual(expectedFiles, check.files) {
+	check, err := capture(b)
+	if err != nil || !reflect.DeepEqual(expected, check.files) {
 		return out, fmt.Errorf("selection inputs changed while retaining sources; preview again")
 	}
-	closed := closedFYsForLockedBook(root)
-	if closed[s.cfg.FiscalYear] || s.cfg.FiscalYear == 0 && len(closed) != 0 {
+	if b.sealedFor(s.cfg.FiscalYear, true) {
 		return out, fmt.Errorf("the fiscal year is sealed; reopen it before applying selection")
 	}
-	if err := writeSelectionConfig(root, s.raw, raw); err != nil {
+	if err := ReplaceFile(b.Root, book.FileBook, s.raw, raw); err != nil {
 		return out, err
 	}
 	out.Applied = true
 	return out, nil
 }
 
-// Publish through a pinned, real config directory; a concurrent symlink cannot
-// redirect the write outside the Book. The sync lock excludes cooperating writers.
-func writeSelectionConfig(root string, before, after []byte) error {
-	return writeSelectionFile(root, book.FileBook, before, after)
-}
-
-func writeSelectionFile(root, rel string, before, after []byte) error {
-	if rel != book.FileBook && rel != book.DirOverlays+"/overlay.yaml" {
+// ReplaceFile replaces the bytes of the book's config/book.yaml or its
+// layer's overlay.yaml, before with after, refusing when the file no longer
+// holds before. It writes through real, pinned parent directories, so a
+// concurrent symlink can't redirect the write outside the book; the sync
+// lock keeps out cooperating writers.
+func ReplaceFile(root, rel string, before, after []byte) error {
+	if rel != book.FileBook && rel != manifest {
 		return fmt.Errorf("unsupported selection write path %q", rel)
 	}
 	dir, err := os.OpenRoot(root)
@@ -737,25 +782,4 @@ func writeSelectionFile(root, rel string, before, after []byte) error {
 		return err
 	}
 	return config.Rename(tmp, name)
-}
-
-func overlayHasErrors(issues []book.Issue) bool {
-	for _, issue := range issues {
-		if issue.Severity == "error" {
-			return true
-		}
-	}
-	return false
-}
-
-func recipeOverlay(path string) (book.Config, *overlay.Overlay, error) {
-	cfg, err := book.ParseConfigFile(filepath.Join(path, book.FileBook))
-	if err != nil {
-		return cfg, nil, err
-	}
-	ov, issues := resolveBookOverlay(path, cfg, nil)
-	if overlayHasErrors(issues) {
-		return cfg, nil, fmt.Errorf("recipe packages are unavailable; inspect describe_overlay diagnostics")
-	}
-	return cfg, ov, nil
 }

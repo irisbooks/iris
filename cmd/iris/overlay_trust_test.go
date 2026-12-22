@@ -10,8 +10,8 @@ import (
 // forgetBookTrust withdraws every trust record this user holds for root.
 func forgetBookTrust(t *testing.T, root string) {
 	t.Helper()
-	for _, sha := range strings.Fields(trustedOverlaySHAs(root)) {
-		if err := forgetTrustedOverlay(root, sha); err != nil {
+	for _, sha := range (cliTrust{}).Trusted(root) {
+		if err := (cliTrust{}).Forget(root, sha); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -47,7 +47,7 @@ func TestOverlayTrustIgnoresRecordShippedInsideBook(t *testing.T) {
 	if strings.HasPrefix(store, root) {
 		t.Fatal("trust store inside the book", store)
 	}
-	if err := forgetTrustedOverlay(root, sha); err != nil || isTrustedOverlay(root, sha) {
+	if err := (cliTrust{}).Forget(root, sha); err != nil || isTrustedOverlay(root, sha) {
 		t.Fatal("trust not withdrawn", err)
 	}
 }

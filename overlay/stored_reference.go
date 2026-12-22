@@ -160,9 +160,13 @@ func ReadStoredReference(fsys fs.FS, dir, source, hash string) (StoredReference,
 		Description      string              `yaml:"description"`
 		RequiresBindings int                 `yaml:"requires_bindings"`
 		RequiresOverlays map[string][]string `yaml:"requires_overlays"`
-		Extends          []string            `yaml:"extends"`
+		Extends          yaml.Node           `yaml:"extends"`
 	}
 	if err := decodeReferenceYAML(raw, &manifest); err != nil {
+		return out, err
+	}
+	extends, err := extendsOf(manifest.Extends)
+	if err != nil {
 		return out, err
 	}
 	if manifest.ID == "" || len(manifest.ID) > 120 || len(manifest.Version) > 120 || len(manifest.Description) > 2048 {
@@ -173,7 +177,7 @@ func ReadStoredReference(fsys fs.FS, dir, source, hash string) (StoredReference,
 	}
 	out.ID, out.Version, out.Description = manifest.ID, manifest.Version, manifest.Description
 	out.RequiresBindings, out.RequiresOverlays = manifest.RequiresBindings, manifest.RequiresOverlays
-	out.Extends = manifest.Extends
+	out.Extends = extends
 	diagnostic := func(code string, err error) {
 		out.Diagnostics = append(out.Diagnostics, ContextDiagnostic{Severity: "warning", Code: code, Message: err.Error()})
 	}

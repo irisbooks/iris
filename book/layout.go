@@ -35,6 +35,16 @@ const (
 	DirIris = ".iris"
 )
 
+// The package store, DirOverlays and DirOverlayPackages together: the book's
+// own layer and every package copy it keeps, active or retained. Each limit
+// holds for the store as a whole, so a write that would cross one is refused
+// before any file of it lands.
+const (
+	MaxPackageStoreFiles     = 1024
+	MaxPackageStoreBytes     = 64 << 20
+	MaxPackageStoreFileBytes = 4 << 20
+)
+
 // Standard file names within a book.
 const (
 	FileBook      = "config/book.yaml"
