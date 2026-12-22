@@ -239,6 +239,45 @@ func declareFunctions(env *cel.Env, specs []functionSpec) (*cel.Env, error) {
 	return env, nil
 }
 
+// FunctionNamespace is the prefix a book layer calls a package's functions
+// by: its ID with hyphens made underscores, so jp-rsu's regime is
+// jp_rsu.regime. Package IDs never hold an underscore, so two packages
+// never share one.
+func FunctionNamespace(id string) string {
+	return strings.ReplaceAll(id, "-", "_")
+}
+
+// declareSignatures declares a package's functions under its namespace
+// (FunctionNamespace) without compiling their bodies again: each body was
+// checked in the package's own environment, where its calls to the
+// package's other functions resolve. Like declareFunctions' bindings, the
+// call fails unless expandPrivateHelpers inlined it.
+func declareSignatures(env *cel.Env, namespace string, specs []functionSpec) (*cel.Env, error) {
+	for _, f := range specs {
+		name := namespace + "." + f.Name
+		ret, err := typeNamed(f.Returns)
+		if err != nil {
+			return nil, fmt.Errorf("function %q: returns: %w", name, err)
+		}
+		paramTypes := make([]*cel.Type, len(f.Params))
+		idParts := []string{namespace, f.Name}
+		for i, p := range f.Params {
+			if paramTypes[i], err = typeNamed(p.Type); err != nil {
+				return nil, fmt.Errorf("function %q: param %q: %w", name, p.Name, err)
+			}
+			idParts = append(idParts, p.Type)
+		}
+		binding := func(...ref.Val) ref.Val {
+			return types.NewErr("%s: function call was not inlined into the caller's budget", name)
+		}
+		if env, err = env.Extend(cel.Function(name,
+			cel.Overload(strings.Join(idParts, "_"), paramTypes, ret, cel.FunctionBinding(binding)))); err != nil {
+			return nil, fmt.Errorf("function %q: %w", name, err)
+		}
+	}
+	return env, nil
+}
+
 // typeNamed maps the type vocabulary overlay files use onto CEL types.
 func typeNamed(name string) (*cel.Type, error) {
 	switch name {

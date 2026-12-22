@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,8 +22,11 @@ import (
 // `extends` the published overlay the book pins and carries only
 // additions and overrides: its rules, recipes and derivations are
 // evaluated alongside the published ones (an id that matches a
-// published item replaces it), and its functions are declared on top
-// of the published functions so a book rule can call `regime(asset)`.
+// published item replaces it). Its expressions call its own functions
+// by name, and every selected package's functions by the package's
+// namespace (FunctionNamespace): `jp_rsu.regime(asset)`. Which other
+// packages are selected, or which of them the composition is based on,
+// never changes what a name means.
 //
 // Provenance distinguishes the layers: a book recipe records
 // `overlay: book:<sha>`, where the sha covers every file under
@@ -100,13 +105,25 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		Derivations:       append([]*Derivation(nil), parent.Derivations...),
 		Completions:       append([]*Completion(nil), parent.Completions...),
 	}
-	for name, expr := range parent.functionExprs {
-		o.functionExprs[name] = expr
-	}
 	if _, err := fs.Stat(fsys, path.Join(dir, "points.yaml")); err == nil {
 		return nil, fmt.Errorf("book-local layers may implement/override published points, but cannot export points.yaml")
 	}
-	env := parent.env
+	env, err := baseEnv()
+	if err != nil {
+		return nil, fmt.Errorf("book layer: %w", err)
+	}
+	for _, member := range parent.Members() {
+		namespace := FunctionNamespace(member.ID)
+		names := slices.Sorted(maps.Keys(member.functionExprs))
+		var specs []functionSpec
+		for _, name := range names {
+			specs = append(specs, member.functionExprs[name]...)
+			o.functionExprs[namespace+"."+name] = member.functionExprs[name]
+		}
+		if env, err = declareSignatures(env, namespace, specs); err != nil {
+			return nil, fmt.Errorf("book layer: %s's functions: %w", member.ID, err)
+		}
+	}
 	if raw, err := fs.ReadFile(fsys, path.Join(dir, "functions.yaml")); err == nil {
 		var f struct {
 			Functions []functionSpec `yaml:"functions"`
@@ -131,7 +148,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		return nil, err
 	}
 	if err := loadItems(fsys, dir, env, o, "book"); err != nil {
-		return nil, fmt.Errorf("book layer: %w", err)
+		return nil, fmt.Errorf("book layer: %w%s", err, packageFunctionHint(err, parent))
 	}
 	if _, err := o.PreparationPlan(); err != nil {
 		return nil, err
@@ -249,4 +266,22 @@ func (o *Overlay) SourceFor(r *Recipe) string {
 // envForTarget is the compiled environment rules of target t compile in.
 func (o *Overlay) envForTarget(env *cel.Env, t Target) (envHandle, error) {
 	return targetEnv(env, t)
+}
+
+// packageFunctionHint points a book layer whose expression calls a
+// package's function without the package's namespace, as book layers did
+// before namespaces, to the name that works.
+func packageFunctionHint(err error, parent *Overlay) string {
+	var hints []string
+	for _, member := range parent.Members() {
+		for _, name := range slices.Sorted(maps.Keys(member.functionExprs)) {
+			if strings.Contains(err.Error(), "undeclared reference to '"+name+"'") {
+				hints = append(hints, name+" is "+member.ID+"'s: call it "+FunctionNamespace(member.ID)+"."+name)
+			}
+		}
+	}
+	if len(hints) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(hints, "; ") + ")"
 }
