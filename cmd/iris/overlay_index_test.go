@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -239,5 +240,48 @@ func TestEveryOfferSkipsAReleaseForANewerIris(t *testing.T) {
 	}
 	if got := packageUpdate(want, index); got != "" {
 		t.Fatal("an update past the newest runnable version", got)
+	}
+}
+
+// B11: a cache entry that was never finished (its signature missing) or that
+// doesn't verify counts as not downloaded, and the next fetch replaces it.
+func TestFetchReplacesAnUnfinishedOrBadCacheEntry(t *testing.T) {
+	f := newIndexFixture(t)
+	e := f.entry("journal-balance", "2099.02.1", false)
+	f.publish(nextSerial(t), e)
+	name := overlay.BundleName(e.Pin)
+	bundle := f.bundles["/download/"+e.Pin+"/"+name]
+	dir, err := overlayCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		sig  []byte
+	}{
+		{"no signature", nil},
+		{"a truncated signature", []byte("untrusted comment: cut\n")},
+		{"another key's signature", overlaytest.NewKey().SignBundle(bundle, e.Pin)},
+	} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		mustMkdir(t, dir)
+		mustWrite(t, filepath.Join(dir, name), string(bundle))
+		if c.sig != nil {
+			mustWrite(t, filepath.Join(dir, name+".minisig"), string(c.sig))
+		}
+		if _, err := overlaySource().Lookup(e.Pin); !errors.Is(err, overlay.ErrPinUnavailable) {
+			t.Fatalf("%s: counts as downloaded: %v", c.name, err)
+		}
+		if _, err := cachedSnapshot(e.Pin); !errors.Is(err, overlay.ErrPinUnavailable) {
+			t.Fatalf("%s: snapshot counts as downloaded: %v", c.name, err)
+		}
+		if _, err := fetchOverlay(e.Pin); err != nil {
+			t.Fatalf("%s: not fetched again: %v", c.name, err)
+		}
+		if _, err := overlaySource().Lookup(e.Pin); err != nil {
+			t.Fatalf("%s: the fetched copy: %v", c.name, err)
+		}
 	}
 }

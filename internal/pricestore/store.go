@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/irisbooks/iris/internal/filelock"
 	"github.com/irisbooks/iris/internal/userconfig"
 	"github.com/irisbooks/iris/jsonx"
 )
@@ -115,7 +116,7 @@ func (s *Store) locked(fn func() error) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
 		return err
 	}
-	unlock, err := lockFile(context.Background(), s.path+".lock")
+	unlock, err := filelock.Lock(context.Background(), s.path+".lock")
 	if err != nil {
 		return err
 	}
@@ -131,7 +132,7 @@ func (s *Store) LockSync(ctx context.Context) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(s.path), dirMode); err != nil {
 		return nil, err
 	}
-	return lockFile(ctx, s.path+".sync.lock")
+	return filelock.Lock(ctx, s.path+".sync.lock")
 }
 func yearPath(root, date string) (string, error) {
 	d, err := time.Parse("2006-01-02", date)

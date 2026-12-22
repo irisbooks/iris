@@ -55,19 +55,36 @@ func overlayCacheDir() (string, error) {
 type cliOverlaySource struct{ dir string }
 
 func (s cliOverlaySource) Lookup(pin string) (*overlay.Overlay, error) {
-	tarGz, err := os.ReadFile(filepath.Join(s.dir, overlay.BundleName(pin)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-	}
+	tarGz, sig, err := readCachedBundle(s.dir, pin)
 	if err != nil {
 		return nil, err
 	}
-	sig, err := os.ReadFile(filepath.Join(s.dir, overlay.BundleName(pin)+".minisig"))
-	if err != nil {
-		return nil, fmt.Errorf("overlay cache %s: %w", pin, err)
-	}
 	o, _, err := overlay.LoadBundle(tarGz, sig, pin, overlayReleaseKey)
-	return o, err
+	return o, notDownloaded(pin, err)
+}
+
+// readCachedBundle reads pin's bundle and signature from the cache at dir.
+// fetchOverlay writes the signature last, so an entry missing either half
+// was never finished: it is ErrPinUnavailable, and fetched again.
+func readCachedBundle(dir, pin string) (tarGz, sig []byte, err error) {
+	name := filepath.Join(dir, overlay.BundleName(pin))
+	if tarGz, err = os.ReadFile(name); err == nil {
+		sig, err = os.ReadFile(name + ".minisig")
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
+	}
+	return tarGz, sig, err
+}
+
+// notDownloaded makes a cached copy whose signature doesn't verify count as
+// not downloaded (ErrPinUnavailable), so the next fetch replaces it with a
+// verified one. Every other error stands.
+func notDownloaded(pin string, err error) error {
+	if errors.Is(err, overlay.ErrBadSignature) {
+		return fmt.Errorf("%w: %s: the copy in the download cache does not verify: %w", overlay.ErrPinUnavailable, pin, err)
+	}
+	return err
 }
 
 func overlaySource() overlay.Source {
@@ -329,19 +346,12 @@ func cachedSnapshot(pin string) (overlay.Snapshot, error) {
 	if err != nil {
 		return overlay.Snapshot{}, err
 	}
-	data, err := os.ReadFile(filepath.Join(dir, overlay.BundleName(pin)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return overlay.Snapshot{}, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-	} else if err != nil {
+	data, sig, err := readCachedBundle(dir, pin)
+	if err != nil {
 		return overlay.Snapshot{}, err
 	}
-	sig, err := os.ReadFile(filepath.Join(dir, overlay.BundleName(pin)+".minisig"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return overlay.Snapshot{}, fmt.Errorf("%w: %s", overlay.ErrPinUnavailable, pin)
-	} else if err != nil {
-		return overlay.Snapshot{}, err
-	}
-	return overlay.SignedSnapshot(data, sig, pin, overlayReleaseKey)
+	snapshot, err := overlay.SignedSnapshot(data, sig, pin, overlayReleaseKey)
+	return snapshot, notDownloaded(pin, err)
 }
 
 type distributionSource struct{}

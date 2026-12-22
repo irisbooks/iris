@@ -318,9 +318,16 @@ func (s BookSource) Lookup(pin string) (*Overlay, error) {
 	return withSource(o, s), nil
 }
 
-// RetainBookLayer freezes the original local content and parent selection. The
-// returned files must be durable before changing the active layer or its extends.
-func RetainBookLayer(fsys fs.FS) (string, []book.SeedFile, error) {
+// RetainBookLayer freezes the book layer's content and the packages it runs
+// on, pins (the book's selection), and returns its identity: the copy's
+// extends names pins (onParents). Nil pins take the layer as its extends
+// records it, as for a retained copy. The returned files must be durable
+// before changing the active layer or the book's packages.
+func RetainBookLayer(fsys fs.FS, pins []string) (string, []book.SeedFile, error) {
+	fsys, err := onParents(fsys, book.DirOverlays, pins)
+	if err != nil {
+		return "", nil, err
+	}
 	sha, files, err := layerSHA(fsys, book.DirOverlays)
 	if err != nil {
 		return "", nil, err

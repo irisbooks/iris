@@ -18,9 +18,9 @@ import (
 // The book layer.
 //
 // A book may carry its own overlay under config/overlays/ — synced,
-// sealed, git-tracked, and possibly written by the user's LLM. It
-// `extends` the published overlay the book pins and carries only
-// additions and overrides: its rules, recipes and derivations are
+// sealed, git-tracked, and possibly written by the user's LLM. It runs on
+// the packages the book pins, which its `extends` records (onParents), and
+// carries only additions and overrides: its rules, recipes and derivations are
 // evaluated alongside the published ones. A rule or derivation whose id
 // matches a published one replaces it; a recipe replaces a package's only
 // by naming it in full (`jp-tax-filing.shouhizei-general`), and the book's
@@ -58,12 +58,17 @@ type layerManifest struct {
 }
 
 // LoadBookLayer compiles the book layer at dir (config/overlays) inside
-// fsys on top of parent, returning the merged overlay. It fails on any
-// malformed file, an `extends` that does not name the parent's pin, or
-// a cap violation — never partially.
+// fsys on top of parent, the packages the book selects, returning the
+// merged overlay. Its identity covers those packages (onParents), whatever
+// its `extends` records. It fails on any malformed file or a cap
+// violation — never partially.
 func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 	if parent == nil {
 		return nil, fmt.Errorf("book layer: the book has no published overlay to extend")
+	}
+	fsys, err := onParents(fsys, dir, ParentPins(parent))
+	if err != nil {
+		return nil, err
 	}
 	raw, err := fs.ReadFile(fsys, path.Join(dir, "overlay.yaml"))
 	if err != nil {
@@ -72,16 +77,6 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 	var m layerManifest
 	if err := yaml.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("book layer: overlay.yaml: %w", err)
-	}
-	var pins []string
-	if m.Extends.Kind == yaml.ScalarNode {
-		pins = []string{m.Extends.Value}
-	} else if err := m.Extends.Decode(&pins); err != nil {
-		return nil, fmt.Errorf("book layer: extends must be a pin or list of pins: %w", err)
-	}
-	sort.Strings(pins)
-	if strings.Join(pins, "+") != parent.Pin() {
-		return nil, fmt.Errorf("book layer: extends %v, but the book resolves %s", pins, parent.Pin())
 	}
 	sha, _, err := layerSHA(fsys, dir)
 	if err != nil {
@@ -286,4 +281,17 @@ func packageFunctionHint(err error, parent *Overlay) string {
 		return ""
 	}
 	return " (" + strings.Join(hints, "; ") + ")"
+}
+
+// ParentPins are the pins of the packages parent composes, sorted: the
+// parents a book layer on parent runs on.
+func ParentPins(parent *Overlay) []string {
+	if parent == nil {
+		return nil
+	}
+	var pins []string
+	for _, member := range parent.Members() {
+		pins = append(pins, member.Pin())
+	}
+	return sortedPins(pins)
 }

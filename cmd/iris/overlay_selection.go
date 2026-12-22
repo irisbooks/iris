@@ -324,19 +324,26 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 			out.Compatible = false
 		}
 	}
-	localIdentity := func(snapshot *overlaySelectionSnapshot) (string, bool, error) {
+	// The layer runs on the selection's packages, so its identity after the
+	// change is the one those give it: a layer trusted on other packages is
+	// inactive until trusted again.
+	localIdentity := func(snapshot *overlaySelectionSnapshot, cfg book.Config) (string, bool, error) {
 		if snapshot.tree[book.DirOverlays+"/overlay.yaml"] == nil {
 			return "", false, nil
 		}
-		sha, _, err := overlay.RetainBookLayer(snapshot.tree)
+		sha, _, err := overlay.RetainBookLayer(snapshot.tree, layerParents(cfg))
 		return "book:" + sha, snapshot.trusted(sha), err
 	}
+	afterCfg := next.cfg
+	if next == s {
+		afterCfg.Overlay, afterCfg.Overlays = "", requested
+	}
 	var err error
-	out.LocalSource, out.LocalTrusted, err = localIdentity(s)
+	out.LocalSource, out.LocalTrusted, err = localIdentity(s, s.cfg)
 	if err != nil {
 		return out, err
 	}
-	out.LocalSourceAfter, out.LocalTrustedAfter, err = localIdentity(next)
+	out.LocalSourceAfter, out.LocalTrustedAfter, err = localIdentity(next, afterCfg)
 	if err != nil {
 		return out, err
 	}
@@ -384,10 +391,7 @@ func (s *overlaySelectionSnapshot) previewCandidate(root string, requested []str
 		return o
 	}
 	before := load(s, s.cfg, false)
-	cfg := next.cfg
-	if next == s {
-		cfg.Overlay, cfg.Overlays = "", requested
-	}
+	cfg := afterCfg
 	after := load(next, cfg, true)
 	out.LocalEnabledBefore = before != nil && before.BookSHA != ""
 	out.LocalEnabledAfter = after != nil && after.BookSHA != ""
@@ -510,7 +514,7 @@ func (s *overlaySelectionSnapshot) retentionFiles() ([]book.SeedFile, error) {
 	if s.tree[book.DirOverlays+"/overlay.yaml"] == nil {
 		return nil, nil
 	}
-	_, files, err := overlay.RetainBookLayer(s.tree)
+	_, files, err := overlay.RetainBookLayer(s.tree, layerParents(s.cfg))
 	if err != nil {
 		return nil, err
 	}

@@ -16,7 +16,7 @@ func TestRetainedOverlayTrustRefusesMissingChangedOrExternalSources(t *testing.T
 	for _, kind := range []string{"missing-local", "changed-local", "missing-parent", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			root, _ := upgradeReviewBook(t, true, true)
-			sha, _, err := overlay.RetainBookLayer(os.DirFS(root))
+			sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
 			if err != nil {
 				t.Fatal(err)
 			}

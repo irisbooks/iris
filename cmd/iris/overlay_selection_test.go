@@ -50,7 +50,7 @@ func TestOverlaySelectionLocalRetentionOriginalParents(t *testing.T) {
 	mustMkdir(t, filepath.Join(root, book.DirOverlays))
 	manifest := "id: house\nextends: " + pin + "\n"
 	mustWrite(t, filepath.Join(root, book.DirOverlays, "overlay.yaml"), manifest)
-	sha, _, err := overlay.RetainBookLayer(os.DirFS(root))
+	sha, _, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestOverlaySelectionPreviewsRetentionConflictsBeforeWriting(t *testing.T) {
 	_, root := equipmentContextBook(t)
 	mustMkdir(t, filepath.Join(root, book.DirOverlays))
 	mustWrite(t, filepath.Join(root, book.DirOverlays, "overlay.yaml"), "id: house\nextends: jp@2026.10.1-dev\n")
-	_, files, err := overlay.RetainBookLayer(os.DirFS(root))
+	_, files, err := overlay.RetainBookLayer(os.DirFS(root), bookLayerParents(root))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -152,6 +152,7 @@ const (
 	MsgOverlayFileTooLarge    MsgCode = "overlay.file-too-large"
 	// Book layer (config/overlays/) resolution — CLI side.
 	MsgOverlayBookLayerError     MsgCode = "overlay.book-layer-error"
+	MsgOverlayBookLayerStopped   MsgCode = "overlay.book-layer-stopped"
 	MsgOverlayBookLayerUntrusted MsgCode = "overlay.book-layer-untrusted"
 
 	// EMPTY_RAW (warning) — zero-byte raw/* upload.
@@ -528,6 +529,10 @@ var msgTemplates = map[MsgCode]msgTemplate{
 	MsgOverlayBookLayerError: {
 		en: "config/overlays/ could not be loaded and is ignored: {{.err}}",
 		ja: "config/overlays/ を読み込めないため無視します: {{.err}}",
+	},
+	MsgOverlayBookLayerStopped: {
+		en: "config/overlays/ is trusted but could not be loaded, so the book's checks and calculations stop until it loads: {{.err}}",
+		ja: "config/overlays/ は信頼済みですが読み込めないため、読み込めるようになるまで帳簿の検証と計算を止めます: {{.err}}",
 	},
 	MsgOverlayBookLayerUntrusted: {
 		en: "this book carries its own packages (config/overlays/, book:{{.sha}}) that this machine has not trusted yet — review them and run `iris overlay trust` to enable them; until then only the published packages apply",

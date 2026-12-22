@@ -14,7 +14,8 @@ import (
 // ReleasePublicKey is the key used for iris binaries and region overlays.
 const ReleasePublicKey = "RWRln0tEJszZEcTL7VcSL5XR+zcAA2FyqnfOAeLDnwaE7LAa7E3tJCCJ"
 
-// ErrBadSignature means the message or trusted comment failed verification.
+// ErrBadSignature means the message or trusted comment failed verification,
+// or the signature is not one (malformed).
 var ErrBadSignature = errors.New("signature does not verify")
 
 // Verify checks a minisign signature (legacy "Ed" or prehashed
@@ -27,15 +28,15 @@ func Verify(msg, sig []byte, pubkey string) (string, error) {
 	}
 	lines := strings.Split(strings.ReplaceAll(string(sig), "\r\n", "\n"), "\n")
 	if len(lines) < 4 || !strings.HasPrefix(lines[0], "untrusted comment:") || !strings.HasPrefix(lines[2], "trusted comment: ") {
-		return "", fmt.Errorf("malformed minisign signature")
+		return "", fmt.Errorf("%w: malformed minisign signature", ErrBadSignature)
 	}
 	s, err := base64.StdEncoding.DecodeString(strings.TrimSpace(lines[1]))
 	if err != nil || len(s) != 2+8+ed25519.SignatureSize {
-		return "", fmt.Errorf("malformed minisign signature")
+		return "", fmt.Errorf("%w: malformed minisign signature", ErrBadSignature)
 	}
 	global, err := base64.StdEncoding.DecodeString(strings.TrimSpace(lines[3]))
 	if err != nil || len(global) != ed25519.SignatureSize {
-		return "", fmt.Errorf("malformed minisign signature")
+		return "", fmt.Errorf("%w: malformed minisign signature", ErrBadSignature)
 	}
 	if binary.LittleEndian.Uint64(s[2:10]) != binary.LittleEndian.Uint64(pk[2:10]) {
 		return "", fmt.Errorf("%w: signed by another key", ErrBadSignature)
