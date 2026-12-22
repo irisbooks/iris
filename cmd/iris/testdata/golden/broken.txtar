@@ -39,6 +39,14 @@ stderr 'flag provided but not defined: -nosuch'
 exits 2 iris nosuchcommand
 stderr 'nosuchcommand'
 
+# An IRIS_NOW that isn't a time stops every command, before it writes.
+env IRIS_NOW=2026-01-01
+exits 2 iris price add --books-dir $WORK/parent --unit USD --price 155 --currency JPY
+stderr '^iris: IRIS_NOW is "2026-01-01", want a time such as 2026-05-29T10:00:00Z$'
+! exists parent
+exits 2 iris --version
+env IRIS_NOW=
+
 -- book/config/book.yaml --
 schema_version: 1
 book_id: lb_golden00000000000000000002
