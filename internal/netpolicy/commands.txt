@@ -1,0 +1,16 @@
+# The iris commands that can reach the network, by the words typed to run
+# them: here for the oss edition, and in commands_online.txt for what the
+# online edition adds. netpolicy_test.go follows every call from each
+# command's run function, in cmd/iris as well as across packages, and fails
+# on a command that can reach a way out without a line here, and on a line
+# no command needs any more.
+#
+# declared.txt says which functions use the network and why. This list says
+# which commands get to them, so an offline command that starts calling one
+# (a status check that looks up the newest package release) fails here even
+# though the function it calls is declared.
+
+iris overlay fetch
+iris overlay install
+iris overlay upgrade
+iris update

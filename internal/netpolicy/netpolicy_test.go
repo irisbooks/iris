@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,31 +25,44 @@ const module = "github.com/irisbooks/iris"
 // function they lead to is the one that's declared, so a feature names the
 // network where it first touches another package's client.
 //
+// That leaves cmd/iris, where the commands are put together, free to call a
+// declared function from any command. So the commands are checked too: each
+// command whose run can reach a way out, following every call in every
+// package, is listed in commands.txt, and a command that starts to reach one
+// (an offline command calling overlayGet) fails here.
+//
 // Each edition is checked as it is built: the oss edition (-tags oss)
-// against declared.txt, the online edition (the default build) against
-// declared.txt and declared_online.txt. The published source has neither the
-// online files nor declared_online.txt, so it runs the oss check alone.
+// against declared.txt and commands.txt, the online edition (the default
+// build) against those and declared_online.txt and commands_online.txt. The
+// published source has neither the online files nor the online lists, so it
+// runs the oss check alone.
 func TestEveryNetworkUseIsDeclared(t *testing.T) {
 	root := moduleRoot(t)
 	dir := filepath.Join(root, "internal", "netpolicy")
 	oss := readDeclared(t, filepath.Join(dir, "declared.txt"))
+	ossCommands := readCommands(t, filepath.Join(dir, "commands.txt"))
 	t.Run("oss", func(t *testing.T) {
-		checkDeclared(t, root, []string{"-tags", "oss"}, oss, oss)
+		g := loadGraph(t, root, []string{"-tags", "oss"})
+		checkDeclared(t, root, g, []string{"-tags", "oss"}, oss, oss)
+		checkCommands(t, g, ossCommands, ossCommands)
 	})
 	onlinePath := filepath.Join(dir, "declared_online.txt")
 	if _, err := os.Stat(onlinePath); err != nil {
 		return
 	}
 	online := readDeclared(t, onlinePath)
+	onlineCommands := readCommands(t, filepath.Join(dir, "commands_online.txt"))
 	t.Run("online", func(t *testing.T) {
-		checkDeclared(t, root, nil, append(slices.Clone(oss), online...), online)
+		g := loadGraph(t, root, nil)
+		checkDeclared(t, root, g, nil, append(slices.Clone(oss), online...), online)
+		checkCommands(t, g, append(slices.Clone(ossCommands), onlineCommands...), onlineCommands)
 	})
 }
 
 // checkDeclared fails on a network use in the build that declared doesn't
 // cover, and on a line of own (this edition's file) that no use needs.
-func checkDeclared(t *testing.T, root string, buildFlags []string, declared, own declarations) {
-	uses := functionUses(t, root, buildFlags)
+func checkDeclared(t *testing.T, root string, g *graph, buildFlags []string, declared, own declarations) {
+	uses := g.functionUses()
 	for name, what := range dependencyUses(t, root, buildFlags) {
 		uses[name] = what
 	}
@@ -126,14 +140,24 @@ func networkObject(obj types.Object) string {
 	return ""
 }
 
-// node is one function, method or package-level variable of the module.
+// node is one function, method or package-level variable of the module. A
+// variable that holds a function (an edition's hook) refers to everything
+// assigned to it, and a function that refers to the variable calls it.
 type node struct {
 	pkg     string
 	stdlib  []string        // standard ways out it refers to
 	callees map[string]bool // module functions it refers to
 }
 
-func functionUses(t *testing.T, root string, buildFlags []string) map[string][]string {
+// graph is the module as one build sees it: every node, and which of them
+// can get to a way out.
+type graph struct {
+	pkgs    []*packages.Package
+	nodes   map[string]*node
+	reaches map[string]bool
+}
+
+func loadGraph(t *testing.T, root string, buildFlags []string) *graph {
 	cfg := &packages.Config{
 		Mode:       packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
 		Dir:        root,
@@ -146,6 +170,7 @@ func functionUses(t *testing.T, root string, buildFlags []string) map[string][]s
 	if packages.PrintErrors(pkgs) > 0 {
 		t.Fatal("the module doesn't load")
 	}
+	consult(t, pkgs)
 	nodes := map[string]*node{}
 	for _, pkg := range pkgs {
 		for _, file := range pkg.Syntax {
@@ -155,6 +180,7 @@ func functionUses(t *testing.T, root string, buildFlags []string) map[string][]s
 					if decl.Body != nil {
 						fn := pkg.TypesInfo.Defs[decl.Name].(*types.Func)
 						collect(nodes, pkg, funcName(fn), decl.Body)
+						collectHooks(nodes, pkg, decl.Body)
 					}
 				case *ast.GenDecl:
 					if decl.Tok != token.VAR {
@@ -171,7 +197,6 @@ func functionUses(t *testing.T, root string, buildFlags []string) map[string][]s
 		}
 	}
 
-	// reaches: the module functions that can get to a way out.
 	callers := map[string][]string{}
 	var queue []string
 	reaches := map[string]bool{}
@@ -194,12 +219,40 @@ func functionUses(t *testing.T, root string, buildFlags []string) map[string][]s
 			}
 		}
 	}
+	return &graph{pkgs: pkgs, nodes: nodes, reaches: reaches}
+}
 
+// consult opens every folder and file that pkgs came from. The go command
+// keeps a passing run by the files the test opened, and packages.Load reads
+// the module in a child process it doesn't see, so without this an edit to
+// cmd/iris would still pass from the cache.
+func consult(t *testing.T, pkgs []*packages.Package) {
+	dirs := map[string]bool{}
+	for _, pkg := range pkgs {
+		for _, file := range slices.Concat(pkg.GoFiles, pkg.OtherFiles, pkg.IgnoredFiles) {
+			dirs[filepath.Dir(file)] = true
+			f, err := os.Open(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Close()
+		}
+	}
+	for dir := range dirs {
+		if _, err := os.ReadDir(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// functionUses names each node that uses the network, with what it uses: a
+// way out, or a function of another package that reaches one.
+func (g *graph) functionUses() map[string][]string {
 	uses := map[string][]string{}
-	for name, n := range nodes {
+	for name, n := range g.nodes {
 		what := slices.Clone(n.stdlib)
 		for callee := range n.callees {
-			if reaches[callee] && nodes[callee] != nil && nodes[callee].pkg != n.pkg {
+			if g.reaches[callee] && g.nodes[callee] != nil && g.nodes[callee].pkg != n.pkg {
 				what = append(what, callee)
 			}
 		}
@@ -211,12 +264,100 @@ func functionUses(t *testing.T, root string, buildFlags []string) map[string][]s
 	return uses
 }
 
+// route is how n gets to a way out, shortest first: the module functions
+// on the way and the way out, or nil when it gets to none.
+func (g *graph) route(n *node) []string {
+	type step struct {
+		name string
+		prev *step
+	}
+	trail := func(s *step, way string) []string {
+		route := []string{way}
+		for ; s != nil; s = s.prev {
+			route = append([]string{s.name}, route...)
+		}
+		return route
+	}
+	if len(n.stdlib) > 0 {
+		return trail(nil, slices.Min(n.stdlib))
+	}
+	seen := map[string]bool{}
+	var queue []*step
+	for _, callee := range slices.Sorted(maps.Keys(n.callees)) {
+		if g.reaches[callee] {
+			seen[callee] = true
+			queue = append(queue, &step{name: callee})
+		}
+	}
+	for len(queue) > 0 {
+		s := queue[0]
+		queue = queue[1:]
+		next := g.nodes[s.name]
+		if len(next.stdlib) > 0 {
+			return trail(s, slices.Min(next.stdlib))
+		}
+		for _, callee := range slices.Sorted(maps.Keys(next.callees)) {
+			if g.reaches[callee] && !seen[callee] {
+				seen[callee] = true
+				queue = append(queue, &step{name: callee, prev: s})
+			}
+		}
+	}
+	return nil
+}
+
 func collect(nodes map[string]*node, pkg *packages.Package, name string, body ast.Node) {
 	n := nodes[name]
 	if n == nil {
 		n = &node{pkg: relPkg(pkg.PkgPath), callees: map[string]bool{}}
 		nodes[name] = n
 	}
+	n.refer(pkg, body)
+}
+
+// collectHooks gives each hook assigned in body what is assigned to it:
+// edition_online.go's init sets yearendCloudCopy = yearendCloud.
+func collectHooks(nodes map[string]*node, pkg *packages.Package, body ast.Node) {
+	ast.Inspect(body, func(x ast.Node) bool {
+		assign, ok := x.(*ast.AssignStmt)
+		if !ok || len(assign.Lhs) != len(assign.Rhs) {
+			return true
+		}
+		for i, lhs := range assign.Lhs {
+			var id *ast.Ident
+			switch lhs := ast.Unparen(lhs).(type) {
+			case *ast.Ident:
+				id = lhs
+			case *ast.SelectorExpr:
+				id = lhs.Sel
+			}
+			if id == nil {
+				continue
+			}
+			if name := hookName(pkg.TypesInfo.Uses[id]); name != "" {
+				collect(nodes, pkg, name, assign.Rhs[i])
+			}
+		}
+		return true
+	})
+}
+
+// hookName is package.Variable for a package-level variable of the module
+// that holds a function, or "".
+func hookName(obj types.Object) string {
+	v, ok := obj.(*types.Var)
+	if !ok || !inModule(v.Pkg()) || v.Parent() != v.Pkg().Scope() {
+		return ""
+	}
+	if _, isFunc := v.Type().Underlying().(*types.Signature); !isFunc {
+		return ""
+	}
+	return relPkg(v.Pkg().Path()) + "." + v.Name()
+}
+
+// refer adds what body refers to: the ways out, the module functions and
+// the hooks.
+func (n *node) refer(pkg *packages.Package, body ast.Node) {
 	ast.Inspect(body, func(x ast.Node) bool {
 		id, ok := x.(*ast.Ident)
 		if !ok {
@@ -228,6 +369,9 @@ func collect(nodes map[string]*node, pkg *packages.Package, name string, body as
 		}
 		if fn, ok := obj.(*types.Func); ok && inModule(fn.Pkg()) {
 			n.callees[funcName(fn.Origin())] = true
+		}
+		if hook := hookName(obj); hook != "" {
+			n.callees[hook] = true
 		}
 		return true
 	})
