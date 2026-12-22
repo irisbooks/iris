@@ -541,7 +541,7 @@ schedule_source:
     "reproduced": [
       {
         "asset": "Computer",
-        "file": "book/assets/2026/pc.md",
+        "file": "assets/2026/pc.md",
         "kind": "schedule",
         "ok": true,
         "source": "jp-declining-balance@2026.11.2"
@@ -622,7 +622,7 @@ schedule_source:
     "reproduced": [
       {
         "asset": "Computer",
-        "file": "book/assets/2026/pc.md",
+        "file": "assets/2026/pc.md",
         "kind": "schedule",
         "ok": true,
         "source": "jp-declining-balance@2026.11.2"

@@ -211,7 +211,7 @@ func validateBookAt(e *env, path string, cfg book.Config, ask *env) (*bookValida
 			return out
 		}),
 		book.WithAssetValidator(func(a book.Asset) []book.Issue {
-			stats.countAsset(a)
+			stats.countAsset(a, assetRelPath(path, a))
 			out := assetIssuesForCLI(cfg, a, nil)
 			out = append(out, assetAccountIssues(a, chart, strict)...)
 			out = append(out, checks.ValidateAsset(a)...)

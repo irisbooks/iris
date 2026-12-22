@@ -123,7 +123,9 @@ func (s *validateStats) countJournal(j book.Journal) {
 	}
 }
 
-func (s *validateStats) countAsset(a book.Asset) {
+// countAsset takes the asset's path in the book: checked matches a schedule to
+// the findings about it by that path.
+func (s *validateStats) countAsset(a book.Asset, rel string) {
 	// The ledger turns these into depreciation lines.
 	for _, r := range verdict.AssetAccountRefs(&a) {
 		s.use(r.Path)
@@ -131,7 +133,7 @@ func (s *validateStats) countAsset(a book.Asset) {
 	if a.ScheduleSource == nil || len(a.Schedule) == 0 {
 		return
 	}
-	s.schedules = append(s.schedules, validateReplay{Kind: "schedule", File: a.FilePath, Asset: a.Name, Source: a.ScheduleSource.Overlay})
+	s.schedules = append(s.schedules, validateReplay{Kind: "schedule", File: rel, Asset: a.Name, Source: a.ScheduleSource.Overlay})
 }
 
 func (s *validateStats) countFiling(f book.Filing, rel string, issues []book.Issue) {
