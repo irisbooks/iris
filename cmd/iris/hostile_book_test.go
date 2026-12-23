@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -291,7 +291,7 @@ func TestWhatABookSaysIsPrintedAsText(t *testing.T) {
 		assertInert(t, strings.Join(args[:2], " "), out+errs)
 		if args[len(args)-2] == "--json" {
 			var v any
-			if err := json.Unmarshal([]byte(out), &v); err != nil || !strings.Contains(fmt.Sprint(v), "\x1b[31m\u009b2J\x7fname") {
+			if err := jsonv2.Unmarshal([]byte(out), &v); err != nil || !strings.Contains(fmt.Sprint(v), "\x1b[31m\u009b2J\x7fname") {
 				t.Errorf("%v: %v: the JSON doesn't hold the name as written: %s", args, err, out)
 			}
 		}

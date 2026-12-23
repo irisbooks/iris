@@ -70,7 +70,8 @@ Nothing you change on the connector affects them.
   figure is empty, zero or likely off, `diagnostics` says why: no prior-year
   file for a comparison (`PRIOR_YEAR_MISSING`), no account marked as cash
   (`NO_CASH_ACCOUNTS`), balances on the unusual side (`UNUSUAL_SIGN`), accounts
-  the opening-balances entry leaves out (`NO_OPENING_ENTRY`), or a cloud copy of the chart
+  the opening-balances entry leaves out (`NO_OPENING_ENTRY`), amounts too large to
+  add up exactly (`AMOUNT_OVERFLOW`), or a cloud copy of the chart
   stored before account order and cash marks were kept (`CHART_NOT_REPROJECTED`).
 - **Read the cash flow statement** — `get_report(report="cash-flow-statement")`
   gives the movements of the accounts the chart marks as cash, by operating,

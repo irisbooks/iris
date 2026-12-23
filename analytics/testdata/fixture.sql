@@ -20,4 +20,4 @@ INSERT INTO position_states VALUES
  ('b26','Assets:Fund','FUND','2026-01-02',0,'JPY',0,0,100,1200000,1000000,'JPY','asset','revaluation','2026-12-31','fifo',false),
  ('b26','Assets:Fund','FUND','2026-01-15',0,'JPY',0,0,75,750000,750000,'JPY','asset','sale','2026-12-31','fifo',false),
  ('b26','Assets:Cash','','2026-01-15',0,'JPY',0,0,0,325000,NULL,'JPY','asset','sale','2026-12-31','',false);
-INSERT INTO prices VALUES ('FUND','JPY','2025-11-01',12000000000,'fixture'), ('FUND','JPY','2026-01-15',13000000000,'fixture');
+INSERT INTO prices VALUES ('FUND','JPY','2025-11-01',12000,'fixture'), ('FUND','JPY','2026-01-15',13000,'fixture');

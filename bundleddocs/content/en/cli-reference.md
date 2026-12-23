@@ -712,9 +712,9 @@ untrusted layers stay inactive.
 `--revision` from the preview refuses an upgrade when the book changed since
 that review. If a write fails, the upgrade rolls back only what it wrote itself and nobody
 has changed since; edits made in the meantime are kept. Verified source copies
-may already have been saved before the failure. An interrupted trusted parent/pin
-mismatch blocks execution instead of substituting published policy; inspect it
-and make a fresh explicit review before continuing.
+may already have been saved before the failure. A book whose upgrade was
+interrupted runs on the packages `config/book.yaml` names, its own trusted layer
+included.
 
 Runtime resolution and historical replay use only Book-contained definitions.
 A missing, changed, incompatible or competing copy produces a diagnostic and
@@ -968,7 +968,8 @@ balance or a liability with a debit balance, contra accounts aside, named in
 `accounts` (an account deducted from another, such as accumulated
 depreciation, needs `contra:` in the chart to stand on the other side);
 `NO_OPENING_ENTRY` joins it and names those of the accounts that no
-opening-balances entry has a line for. A statement with nothing to explain has no `diagnostics`.
+opening-balances entry has a line for. `AMOUNT_OVERFLOW`: the amounts are too
+large to add up exactly, so the figures are wrong; `message` names the entry. A statement with nothing to explain has no `diagnostics`.
 
 `iris report trend` lays the whole months from `--from`'s to `--to`'s side by
 side, at most 120 months; a longer span is refused. `values` has one number per month in `months`, in the account's own
@@ -1222,7 +1223,8 @@ Duplicate folders/book identities are refused to avoid counting copies twice.
 `NO_OPENING_ENTRY`), and `ACQUISITION_COST_UNKNOWN` names the holdings whose
 acquisition cost is unknown, which leaves the acquisition cost and the
 unrealized gain blank: record the cost of units held before the book began
-under `opening_inventory` in `config/book.yaml`.
+under `opening_inventory` in `config/book.yaml`. `AMOUNT_OVERFLOW` names the
+holdings left out because their value is too large to calculate exactly.
 Prints text; `--json` prints JSON. Cloud inclusion settings do not apply.
 
 ### iris price
@@ -1251,8 +1253,10 @@ log, `folder` with `--books-dir`).
 
 `price` is the value of **one whole unit** as a decimal string, as `--price`
 takes it: a ¥9,850,000 bitcoin is `"9850000"`. `origin` is `local` (captured on this machine) or
-`server`. `sync --json` returns `{ pushed, pulled, conflicts }`; unresolved
-conflicts give exit code 1 after other cells have synced.
+`server`. `sync --json` returns `{ pushed, pulled, conflicts, kept? }`; unresolved
+conflicts give exit code 1 after other cells have synced. `kept` lists prices
+with more than six fractional digits: the cloud can't hold them exactly, so
+they stay on this computer.
 
 Prices are stored by observation calendar year under
 `~/.config/irisbooks/prices/YYYY.jsonl`. The old `prices.jsonl` migrates on first
