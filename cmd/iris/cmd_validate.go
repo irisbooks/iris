@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/irisbooks/iris/accounting"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/overlay"
 	"github.com/irisbooks/iris/validate"
 	"github.com/irisbooks/iris/validate/verdict"
@@ -321,7 +323,7 @@ func cmdValidate(e *env, args []string) int {
 	rep, chartIssues := run.report, run.chartIssues
 	proposals := proposalsFor(run.proposals, filepath.ToSlash(*only))
 	if *fix && len(proposals) > 0 && run.checks.Err() == nil && run.journalsError == nil {
-		n, ferr := applyProposals(path, cfg, proposals)
+		n, ferr := applyDerived(path, filepath.ToSlash(*only))
 		if ferr != nil {
 			return failed(e, "iris validate --apply", ferr)
 		}
@@ -566,10 +568,41 @@ func withoutFixFlag(args []string) []string {
 	return out
 }
 
+// applyDerived records the values the book's packages derive, for the one
+// book-relative file or, when it is empty, for all. It holds the book's sync
+// lock and derives them again there, so what it writes comes from the files as
+// they are and no sync runs halfway through.
+func applyDerived(bookPath, file string) (int, error) {
+	unlock, err := booksync.Lock(bookPath)
+	if err != nil {
+		return 0, err
+	}
+	defer unlock()
+	if err := book.EnsureWritable(bookPath); err != nil {
+		return 0, err
+	}
+	cfg, err := book.ParseConfigFile(filepath.Join(bookPath, book.FileBook))
+	if err != nil {
+		return 0, err
+	}
+	// The pass before this one has already asked and warned.
+	run, err := validateBookAt(captured(io.Discard, io.Discard), bookPath, cfg, nil)
+	if err != nil {
+		return 0, err
+	}
+	if err := run.checks.Err(); err != nil {
+		return 0, err
+	}
+	if run.journalsError != nil {
+		return 0, run.journalsError
+	}
+	return applyProposals(bookPath, cfg, proposalsFor(run.proposals, file))
+}
+
 // applyProposals records derived concern-field values into their files:
 // journals per line, assets at the top level. Files are grouped so each
 // is parsed and rewritten once; a proposal whose line no longer exists
-// is skipped rather than guessed at.
+// is skipped rather than guessed at. The caller holds the sync lock.
 func applyProposals(bookPath string, cfg book.Config, proposals []overlay.Proposal) (int, error) {
 	units, err := book.LoadUnits(bookPath)
 	if err != nil {

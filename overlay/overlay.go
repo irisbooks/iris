@@ -136,6 +136,8 @@ type Overlay struct {
 	// source finds other published versions — for replaying a record
 	// made under a version other than this one. Nil: no historical source.
 	source Source
+	// knownKeys makes decode refuse a key it doesn't know (loadBookLayer).
+	knownKeys bool
 }
 
 // Pin is the `<id>@<version>` form recorded in book.yaml.
@@ -300,8 +302,8 @@ func loadItems(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string) e
 		var f struct {
 			Rules []ruleSpec `yaml:"rules"`
 		}
-		if err := yaml.Unmarshal(raw, &f); err != nil {
-			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
+		if err := o.decode(raw, &f); err != nil {
+			return o.fileError(file, err)
 		}
 		seen := map[string]bool{}
 		for _, spec := range f.Rules {
@@ -392,8 +394,8 @@ func loadRecipes(fsys fs.FS, dir string, env *cel.Env, o *Overlay, layer string)
 			return fmt.Errorf("overlay %s: %w", o.ID, err)
 		}
 		var spec recipeSpec
-		if err := yaml.Unmarshal(raw, &spec); err != nil {
-			return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
+		if err := o.decode(raw, &spec); err != nil {
+			return o.fileError(file, err)
 		}
 		prefix := o.ID
 		if layer == "book" {

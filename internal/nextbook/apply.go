@@ -214,9 +214,8 @@ func (p *Plan) scaffold() error {
 
 // moveJournals moves every journal dated in the new year into the next book,
 // under the canonical folder for its date, copying the raw files it cites. An
-// opening-balance entry dated in the new year is removed rather than moved:
-// the next book gets the generated one, and two would count every balance
-// twice. A destination that already holds different bytes is left alone; the
+// opening entry the generated one replaces is removed instead (replaced). A
+// destination that already holds different bytes is left alone; the
 // entry stays here.
 func (p *Plan) moveJournals() ([]Entry, error) {
 	var out []Entry
@@ -234,7 +233,7 @@ func (p *Plan) moveJournals() ([]Entry, error) {
 		}
 		rel := j.FilePath
 		src := filepath.Join(p.Source, filepath.FromSlash(rel))
-		if j.HasTag(book.TagOpeningBalance) {
+		if p.replaced(j) {
 			if err := remove(src); err != nil {
 				return out, err
 			}
@@ -268,6 +267,14 @@ func (p *Plan) moveJournals() ([]Entry, error) {
 		out = append(out, Entry{From: rel, To: destRel, Outcome: EntryMoved})
 	}
 	return out, nil
+}
+
+// replaced reports whether the generated opening entry takes the place of j,
+// an opening-balance entry dated in the new year: with both, the next book
+// would count every balance twice. When there is nothing to carry no entry is
+// generated, so j is the only record of those balances and moves as any other.
+func (p *Plan) replaced(j *book.Journal) bool {
+	return p.HasOpening && !j.Date.Before(p.OpenStart) && j.HasTag(book.TagOpeningBalance)
 }
 
 // movedPath is where a journal dated in the new year goes in the next book.

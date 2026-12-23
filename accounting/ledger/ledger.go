@@ -40,6 +40,9 @@ type Result struct {
 	Config        book.Config
 	Horizon       time.Time
 	Journals      []book.Journal
+	// AfterYear are the entries, by path, dated after the fiscal year that the
+	// mode would otherwise count. They belong to the next year's book.
+	AfterYear []string
 	// Inventory is grouped by account then unit. Disposal Gain is the
 	// correction from recorded to selected cost, not execution proceeds gain.
 	Inventory    map[string]map[string]inventory.Result
@@ -168,6 +171,12 @@ func buildView(in Inputs, set booktext.ViewSet, names []string, selection Select
 		if err != nil {
 			return Result{}, err
 		}
+		if !j.Date.Before(end) {
+			if j.Status == book.StatusPosted || selection.IncludeDrafts {
+				out.AfterYear = append(out.AfterYear, doc.Path)
+			}
+			continue
+		}
 		baseBytes, err := doc.BaseBytes()
 		if err != nil {
 			return Result{}, err
@@ -184,7 +193,7 @@ func buildView(in Inputs, set booktext.ViewSet, names []string, selection Select
 			}
 		}
 		sources[doc.Path] = base
-		if j.Date.Before(start) || !j.Date.Before(end) {
+		if j.Date.Before(start) {
 			return Result{}, fmt.Errorf("%s: journal date outside fiscal year", doc.Path)
 		}
 		if j.Status != book.StatusPosted && j.Status != book.StatusDraft {

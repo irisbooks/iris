@@ -5,6 +5,7 @@ package pricestore
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -263,6 +265,8 @@ type logLine struct {
 	ValueMicro int64 `json:"valueMicro,omitzero"`
 }
 
+// readLog reads a log's events. A last line cut short is a write that never
+// finished, so it is no event; the next write clears it (openLog).
 func readLog(path string) ([]Observation, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -282,6 +286,13 @@ func readLog(path string) ([]Observation, error) {
 		}
 		var l logLine
 		if err := jsonv2.Unmarshal([]byte(raw), &l); err != nil {
+			if cutShort(err) && !sc.Scan() && sc.Err() == nil {
+				if ended, endErr := endsLine(f); endErr != nil {
+					return nil, endErr
+				} else if !ended {
+					break
+				}
+			}
 			return nil, fmt.Errorf("pricestore: %s line %d: %w", path, line, err)
 		}
 		o := l.Observation
@@ -295,6 +306,57 @@ func readLog(path string) ([]Observation, error) {
 	}
 	return out, sc.Err()
 }
+
+// cutShort reports whether a line failed to decode because it stops midway,
+// as opposed to holding something else.
+func cutShort(err error) bool { return errors.Is(err, io.ErrUnexpectedEOF) }
+
+// endsLine reports whether f is empty or its last line is terminated.
+func endsLine(f *os.File) (bool, error) {
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return err == nil, err
+	}
+	last := make([]byte, 1)
+	_, err = f.ReadAt(last, info.Size()-1)
+	return last[0] == '\n', err
+}
+
+// openLog opens a log to append to, at the start of a line: what a write that
+// never finished left at the end is removed, and a whole last line that lacks
+// its newline gets one. The caller holds the store's lock.
+func openLog(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, fileMode)
+	if err != nil {
+		return nil, err
+	}
+	if err := mendEnd(f); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+func mendEnd(f *os.File) error {
+	if ended, err := endsLine(f); ended || err != nil {
+		return err
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return err
+	}
+	start := bytes.LastIndexByte(data, '\n') + 1
+	if last := bytes.TrimSpace(data[start:]); len(last) > 0 && cutShort(jsonv2.Unmarshal(last, new(logLine))) {
+		// By name: Windows gives a file opened to append no right to truncate.
+		return os.Truncate(f.Name(), int64(start))
+	}
+	_, err = f.Write([]byte{'\n'})
+	return err
+}
+
 func validateObservation(o Observation) error {
 	if strings.TrimSpace(o.Unit) == "" || strings.TrimSpace(o.Currency) == "" || o.Price.Sign() <= 0 || o.Revision < 0 || o.BaseRevision < 0 {
 		return errors.New("pricestore: unit, currency, positive price and non-negative revisions required")
@@ -304,14 +366,11 @@ func validateObservation(o Observation) error {
 }
 
 func appendLog(path string, o Observation) error {
-	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
-		return err
-	}
 	b, err := jsonx.Marshal(o)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
+	f, err := openLog(path)
 	if err != nil {
 		return err
 	}

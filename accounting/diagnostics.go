@@ -1,6 +1,7 @@
 package accounting
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/irisbooks/iris/book"
@@ -42,6 +43,9 @@ const (
 	// DiagAmountOverflow: amounts too large to add up exactly, so a figure is
 	// wrong (a statement) or left out (a Net Worth position).
 	DiagAmountOverflow = "AMOUNT_OVERFLOW"
+	// DiagEntriesAfterYear: the book holds entries dated after its fiscal
+	// year, which its reports leave out: they are the next year's.
+	DiagEntriesAfterYear = "ENTRIES_AFTER_YEAR"
 	// DiagChartNotReprojected: the server's copy of the chart predates
 	// fields it now reads (order, sections, cash marks), so rows fall back
 	// to path order and cash flows may be empty until the chart is
@@ -61,6 +65,12 @@ func AcquisitionCostUnknown(accounts []string) Diagnostic {
 		Message: "The acquisition cost of the holdings in " + strings.Join(accounts, ", ") + " is unknown, so the acquisition cost and the unrealized gain are left blank. " +
 			"For units held before the book began, record their cost under opening_inventory (acquisition_cost) in " + book.FileBook +
 			"; for units bought in another currency, record that currency's rate on the purchase date."}
+}
+
+// EntriesAfterYear is DiagEntriesAfterYear for the entries at paths.
+func EntriesAfterYear(fiscalYear int, paths []string) Diagnostic {
+	return Diagnostic{Code: DiagEntriesAfterYear, Message: fmt.Sprintf("Entries dated after FY %d are not in these figures: %s. "+
+		"They belong in the next year's book, where `iris yearend` moves them.", fiscalYear, strings.Join(paths, ", "))}
 }
 
 // ChartNotReprojected is DiagChartNotReprojected with its explanation.

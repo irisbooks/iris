@@ -3,6 +3,7 @@ package main
 import (
 	jsonv2 "encoding/json/v2"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -205,6 +206,74 @@ func TestReportJSONStatesCurrencyAndScale(t *testing.T) {
 		}
 		if got.Currency != "USD" || got.CurrencyScale == nil || *got.CurrencyScale != 2 {
 			t.Errorf("%v: currency=%q scale=%v; want USD at 2", args, got.Currency, got.CurrencyScale)
+		}
+	}
+}
+
+// Entries dated after the book's year wait for `iris yearend`, as validate
+// says. Until then every report still gives the year's figures and names them.
+func TestReport_LeavesOutEntriesAfterTheYear(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	args := map[string][]string{
+		"pl": nil, "bs": nil, "tb": nil, "cf": nil, "trend": nil, "sum": {"--by", "account"}, "ledger": {"--account", "資産:普通預金"},
+	}
+	run := func(statement string) map[string]any {
+		t.Helper()
+		var code int
+		out := captureStdout(t, func(e *env) int {
+			code = cmdReport(e, append(append([]string{statement, "--json"}, args[statement]...), bookPath))
+			return code
+		})
+		var got map[string]any
+		if err := jsonv2.Unmarshal([]byte(out), &got); err != nil || code != 0 {
+			t.Fatalf("report %s: exit %d, %v\n%s", statement, code, err, out)
+		}
+		return got
+	}
+	before := map[string]map[string]any{}
+	for statement := range args {
+		before[statement] = run(statement)
+	}
+	rel := "journals/2026-01/early.md"
+	writeJournal(t, filepath.Join(bookPath, rel), strings.ReplaceAll(lateExpense2025, "2025-12-20", "2026-01-05"))
+	for statement := range args {
+		got := run(statement)
+		diagnostics, _ := got["diagnostics"].([]any)
+		if len(diagnostics) == 0 {
+			t.Errorf("report %s says nothing of %s", statement, rel)
+			continue
+		}
+		last, _ := diagnostics[len(diagnostics)-1].(map[string]any)
+		if message, _ := last["message"].(string); last["code"] != accounting.DiagEntriesAfterYear || !strings.Contains(message, rel) {
+			t.Errorf("report %s: diagnostic %v", statement, last)
+		}
+		if got["diagnostics"] = diagnostics[:len(diagnostics)-1]; len(diagnostics) == 1 {
+			delete(got, "diagnostics")
+		}
+		if !reflect.DeepEqual(got, before[statement]) {
+			t.Errorf("report %s: the year's figures changed\n%v\n%v", statement, before[statement], got)
+		}
+	}
+	if out, _ := captureBoth(t, func(e *env) int { return cmdReport(e, []string{"pl", bookPath}) }); !strings.Contains(out, rel) {
+		t.Errorf("the text report doesn't name %s:\n%s", rel, out)
+	}
+	// An entry from before the year is still a mistake in this book.
+	writeJournal(t, filepath.Join(bookPath, "journals/2024-12/old.md"), strings.ReplaceAll(lateExpense2025, "2025-12-20", "2024-12-20"))
+	if code := silence(t, func(e *env) int { return cmdReport(e, []string{"pl", bookPath}) }); code != 1 {
+		t.Errorf("an entry before the year: exit %d; want 1", code)
+	}
+}
+
+// A range that ends before it starts is a mistake in the command, not an
+// empty period.
+func TestReport_RefusesAReversedRange(t *testing.T) {
+	bookPath := reportTestBook(t)
+	for _, statement := range [][]string{{"pl"}, {"sum", "--by", "account"}, {"trend"}, {"cf"}} {
+		out, code := captureBoth(t, func(e *env) int {
+			return cmdReport(e, append(statement, "--from", "2026-06-01", "--to", "2026-05-01", bookPath))
+		})
+		if code != 2 || !strings.Contains(out, "--from 2026-06-01 is after --to 2026-05-01") {
+			t.Errorf("report %s: exit %d\n%s", statement[0], code, out)
 		}
 	}
 }

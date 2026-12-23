@@ -80,9 +80,13 @@ type Plan struct {
 	// OpeningInventory are the acquisition lots and pools the next book
 	// starts from.
 	OpeningInventory []book.InventoryOpening
-	// JournalsToMove counts the entries dated in the new year;
-	// UnpostedDrafts this year's drafts, which the opening leaves out.
+	// JournalsToMove counts the entries dated in the new year that move to
+	// the next book; UnpostedDrafts this year's drafts, which the opening
+	// leaves out.
 	JournalsToMove, UnpostedDrafts int
+	// JournalsToRemove are the opening entries dated in the new year that the
+	// generated one replaces, book-relative.
+	JournalsToRemove []string
 }
 
 // Refusal is a reason the next year's book can't be made as asked. Usage
@@ -227,9 +231,14 @@ func New(r Request) (*Plan, error) {
 	p := &Plan{
 		Request: r, Fresh: fresh, Next: next, OpenStart: openStart,
 		OpeningPath: openingRel, OpeningContent: content, OpeningInventory: openings,
-		JournalsToMove: countDatedFrom(journals, openStart),
 		UnpostedDrafts: yearend.UnpostedDrafts(journals, book.FiscalYearLastDay(fy, startMonth)),
 	}
+	for i := range journals {
+		if p.replaced(&journals[i]) {
+			p.JournalsToRemove = append(p.JournalsToRemove, journals[i].FilePath)
+		}
+	}
+	p.JournalsToMove = countDatedFrom(journals, openStart) - len(p.JournalsToRemove)
 	if err := p.checkFiles(); err != nil {
 		return nil, err
 	}

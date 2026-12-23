@@ -330,6 +330,17 @@ out and prints the same object with `status: "done"`, plus `cloudBookId` when th
 next book has a cloud copy. A `--json` run asks nothing, so creating a cloud
 book needs `--yes`.
 
+An opening-balances entry you wrote yourself for the new year is replaced by the
+generated one: the run deletes it from this book, and the plan lists its path in
+`journalsToRemove` (absent when there is none) rather than counting it in
+`journalsToMove`. When this year has no balances to carry, no opening entry is
+generated and yours moves to the next book like any other entry.
+
+The run holds the sync lock of this book and of an existing next book while it
+writes, and works the plan out again first. While a sync of either is running it
+refuses and changes nothing; run it again when the sync has finished.
+`--dry-run` needs no lock.
+
 ### iris seal
 
 Close the linked cloud book's fiscal year (a period seal). A book covers one
@@ -404,6 +415,9 @@ iris validate [--v] [--json] [--apply [--file PATH]] [path]
 `--apply` records the values the selected packages derive for you — reported as
 hints, such as a tax amount a package computes for a line — into the files,
 then validates again. `--file PATH` (book-relative) records only that file's.
+When there is something to record it holds the book's sync lock, so it refuses
+and writes nothing while a sync is running; run it again when the sync has
+finished.
 
 Package checks share input, execution and output limits across the entire Book.
 If a limit is reached, `overlay.checks-incomplete` is an error and `--apply`
@@ -969,7 +983,11 @@ balance or a liability with a debit balance, contra accounts aside, named in
 depreciation, needs `contra:` in the chart to stand on the other side);
 `NO_OPENING_ENTRY` joins it and names those of the accounts that no
 opening-balances entry has a line for. `AMOUNT_OVERFLOW`: the amounts are too
-large to add up exactly, so the figures are wrong; `message` names the entry. A statement with nothing to explain has no `diagnostics`.
+large to add up exactly, so the figures are wrong; `message` names the entry.
+`ENTRIES_AFTER_YEAR`: the book holds entries dated after its fiscal year, which
+the figures leave out; `message` names their files, and
+[`iris yearend`](#iris-yearend) moves them to the next year's book. An entry
+dated before the year stops the report instead. A statement with nothing to explain has no `diagnostics`.
 
 `iris report trend` lays the whole months from `--from`'s to `--to`'s side by
 side, at most 120 months; a longer span is refused. `values` has one number per month in `months`, in the account's own
@@ -1333,6 +1351,10 @@ edits. Install the native DuckDB CLI or pass `--duckdb /path/to/duckdb`.
 Supply either `--books-dir` or explicit book folders. The output must be a new
 file. Settle any price conflict in iris view (Settings → Price history) before
 exporting.
+
+Entries dated after their book's fiscal year are left out: they belong in the
+next year's book. `--json` counts the posted ones in `entriesAfterYear`, which
+is absent when there are none.
 
 The file contains sources, journal flows, position checkpoints, prices and
 coverage issues, plus a `portfolio_at` table macro. You can query or pivot it:

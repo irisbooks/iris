@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"cel.dev/cel-go/cel"
-	"gopkg.in/yaml.v3"
 
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
@@ -128,8 +127,8 @@ func loadDerivations(fsys interface {
 		var f struct {
 			Derivations []derivationSpec `yaml:"derivations"`
 		}
-		if err := yaml.Unmarshal(raw, &f); err != nil {
-			return fmt.Errorf("overlay %s: %s: %w", o.ID, file, err)
+		if err := o.decode(raw, &f); err != nil {
+			return o.fileError(file, err)
 		}
 		for _, spec := range f.Derivations {
 			h, ok := envs[spec.Target]

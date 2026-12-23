@@ -1,14 +1,19 @@
 package overlay
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -60,9 +65,16 @@ type layerManifest struct {
 // LoadBookLayer compiles the book layer at dir (config/overlays) inside
 // fsys on top of parent, the packages the book selects, returning the
 // merged overlay. Its identity covers those packages (onParents), whatever
-// its `extends` records. It fails on any malformed file or a cap
-// violation — never partially.
+// its `extends` records. It fails on any malformed file, a key iris doesn't
+// know in what it compiles, or a cap violation — never partially.
 func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
+	return loadBookLayer(fsys, dir, parent, true)
+}
+
+// loadBookLayer is LoadBookLayer; without knownKeys an unknown key is ignored,
+// as it is in a published package. A retained layer is read that way: records
+// name it by its bytes, which nobody can correct any more.
+func loadBookLayer(fsys fs.FS, dir string, parent *Overlay, knownKeys bool) (*Overlay, error) {
 	if parent == nil {
 		return nil, fmt.Errorf("book layer: the book has no published overlay to extend")
 	}
@@ -97,6 +109,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		Points:            append([]*PreparationPoint(nil), parent.Points...),
 		InventoryPolicies: append([]*InventoryPolicy(nil), parent.InventoryPolicies...),
 		functionExprs:     map[string][]functionSpec{},
+		knownKeys:         knownKeys,
 		Rules:             append([]*Rule(nil), parent.Rules...),
 		Recipes:           append([]*Recipe(nil), parent.Recipes...),
 		Derivations:       append([]*Derivation(nil), parent.Derivations...),
@@ -125,8 +138,8 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		var f struct {
 			Functions []functionSpec `yaml:"functions"`
 		}
-		if err := yaml.Unmarshal(raw, &f); err != nil {
-			return nil, fmt.Errorf("book layer: functions.yaml: %w", err)
+		if err := o.decode(raw, &f); err != nil {
+			return nil, fmt.Errorf("book layer: %w", o.fileError(path.Join(dir, "functions.yaml"), err))
 		}
 		if env, err = declareFunctions(env, f.Functions, o.compiler("book")); err != nil {
 			return nil, fmt.Errorf("book layer: functions.yaml: %w", err)
@@ -137,7 +150,7 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 	}
 	o.env = env
 	if err := loadMetadata(fsys, dir, o); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("book layer: %w", err)
 	}
 	if err := loadItems(fsys, dir, env, o, "book"); err != nil {
 		return nil, fmt.Errorf("book layer: %w%s", err, packageFunctionHint(err, parent))
@@ -146,6 +159,76 @@ func LoadBookLayer(fsys fs.FS, dir string, parent *Overlay) (*Overlay, error) {
 		return nil, err
 	}
 	return o, nil
+}
+
+// decode reads one of the layer's YAML files into v. With knownKeys, a key v
+// has no field for is an error: a misspelled `when:` or `severity:` would
+// otherwise leave a rule that never applies, or applies differently.
+func (o *Overlay) decode(raw []byte, v any) error {
+	if !o.knownKeys {
+		return yaml.Unmarshal(raw, v)
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(v); err != nil && err != io.EOF { // EOF: an empty file
+		return explainUnknownKeys(raw, err)
+	}
+	return nil
+}
+
+// fileError is err with the file it is about: a book's own file by its path in
+// the book, a package's by the package and the file's name.
+func (o *Overlay) fileError(file string, err error) error {
+	if o.BookSHA != "" {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	return fmt.Errorf("overlay %s: %s: %w", o.ID, path.Base(file), err)
+}
+
+var unknownKeyError = regexp.MustCompile(`(?s)^line (\d+): field (.*?) not found in type .*$`)
+
+// explainUnknownKeys rewords the YAML decoder's unknown-key errors, which name
+// Go types, for the person who wrote the file. Any other error is unchanged.
+func explainUnknownKeys(raw []byte, err error) error {
+	var typeErr *yaml.TypeError
+	if !errors.As(err, &typeErr) {
+		return err
+	}
+	var doc yaml.Node
+	if yaml.Unmarshal(raw, &doc) != nil {
+		return err
+	}
+	lines, found, cut := make([]string, len(typeErr.Errors)), false, false
+	for i, text := range typeErr.Errors {
+		lines[i] = text
+		if m := unknownKeyError.FindStringSubmatch(text); m != nil {
+			lines[i] = fmt.Sprintf("line %s: unknown key %q", m[1], m[2])
+			found = true
+			cut = cut || cutAtComma(&doc, m[1], m[2])
+		}
+	}
+	if !found {
+		return err
+	}
+	message := strings.Join(lines, "; ")
+	if cut {
+		message += " (text with a comma inside {…} needs quotes, or YAML ends it at the comma)"
+	}
+	return errors.New(message)
+}
+
+// cutAtComma reports whether key, on line, stands without a value inside {…}:
+// what is left of unquoted text after its comma.
+func cutAtComma(n *yaml.Node, line, key string) bool {
+	if n.Kind == yaml.MappingNode && n.Style&yaml.FlowStyle != 0 {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if k.Value == key && strconv.Itoa(k.Line) == line && v.Tag == "!!null" && v.Value == "" {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(n.Content, func(c *yaml.Node) bool { return cutAtComma(c, line, key) })
 }
 
 // layerSHA hashes every regular file under dir and returns the hex

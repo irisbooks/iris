@@ -1176,6 +1176,15 @@ With multiple published pins, the layer's `extends` is a list containing all
 of them. The layer runs on the packages `book.yaml` selects; `extends` only
 records them.
 
+A key iris doesn't know in `fields.yaml`, `functions.yaml`, `rules/`, `recipes/`
+or `derive/` is an error that names the file, the line and the key, so a
+misspelled `when:` can't leave a check that never applies. The layer doesn't
+load until it is fixed, and if you had trusted it, the book's checks and
+calculations stop until then. Text with a comma inside `{...}` causes the same
+error, because YAML ends the text at the comma: quote it, as in
+`{name: scale, type: int, doc: 'Decimal digits, 0 to 8.'}`. The layer has then
+changed, so trust it again with `iris overlay trust`.
+
 The layer's expressions can call the functions of every selected package, by
 the package ID with `-` written as `_`: `example_base.rounded(amount)` calls
 `rounded` from `example-base`. A name on its own is a function in the book's own

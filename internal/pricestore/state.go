@@ -145,10 +145,7 @@ func appendMany(path string, rows []Observation) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
+	f, err := openLog(path)
 	if err != nil {
 		return err
 	}

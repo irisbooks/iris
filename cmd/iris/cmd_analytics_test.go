@@ -56,3 +56,22 @@ func TestAnalyticsLocalExportIndependentAnnualBooks(t *testing.T) {
 		t.Fatalf("standalone=%s combined=%s err=%v", alone, result, err)
 	}
 }
+
+// An export leaves out entries dated after their book's year, and says how many.
+func TestAnalyticsExportCountsEntriesAfterTheYear(t *testing.T) {
+	if _, err := exec.LookPath("duckdb"); err != nil {
+		t.Skip("native DuckDB required for CLI artifact integration")
+	}
+	isolateCredentials(t)
+	root := yearendTestBook(t)
+	writeJournal(t, filepath.Join(root, "journals/2026-01/early.md"), strings.ReplaceAll(lateExpense2025, "2025-12-20", "2026-01-05"))
+	out := captureStdout(t, func(e *env) int {
+		return cmdAnalytics(e, []string{"export", "--json", "--out", filepath.Join(t.TempDir(), "facts.duckdb"), root})
+	})
+	var got struct {
+		EntriesAfterYear int `json:"entriesAfterYear"`
+	}
+	if err := jsonv2.Unmarshal([]byte(out), &got); err != nil || got.EntriesAfterYear != 1 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

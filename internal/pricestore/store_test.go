@@ -1,6 +1,7 @@
 package pricestore
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -152,5 +153,96 @@ func TestYearReadSkipsOtherYearAndConcurrentCapturesPersist(t *testing.T) {
 			t.Fatal("duplicate edit ID")
 		}
 		ids[o.EditID] = true
+	}
+}
+
+// A write that never finished leaves a line cut short. Wherever it stopped,
+// the prices before it still read, reading changes nothing, and the next
+// price starts a line of its own.
+func TestAnUnfinishedWriteLosesOnlyItself(t *testing.T) {
+	price := func(unit string) Observation {
+		return Observation{Unit: unit, Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(5, 1), Source: "取引所\n"}
+	}
+	s := tstore(t)
+	for _, unit := range []string{"BTC", "ETH"} {
+		if err := s.Append(price(unit)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(s.path, "2026.jsonl")
+	whole, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := bytes.IndexByte(whole, '\n') + 1
+	for cut := first; cut < len(whole); cut++ {
+		torn := whole[:cut]
+		if err := os.WriteFile(file, torn, fileMode); err != nil {
+			t.Fatal(err)
+		}
+		// Only the newline missing: the event is whole and counts.
+		want := 1
+		if cut == len(whole)-1 {
+			want = 2
+		}
+		if got, err := s.Load(); err != nil || len(got) != want {
+			t.Fatalf("cut at %d: %d prices, %v; want %d", cut, len(got), err, want)
+		}
+		if after, _ := os.ReadFile(file); !bytes.Equal(after, torn) {
+			t.Fatalf("cut at %d: reading changed the log", cut)
+		}
+		if err := s.Append(price("SOL")); err != nil {
+			t.Fatalf("cut at %d: %v", cut, err)
+		}
+		if err := s.Apply([]Observation{{Unit: "XRP", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(1, 0), Revision: 1}}, ""); err != nil {
+			t.Fatalf("cut at %d: %v", cut, err)
+		}
+		if got, err := s.Load(); err != nil || len(got) != want+2 || got[0].Unit != "BTC" {
+			t.Fatalf("cut at %d, then appended: %+v, %v", cut, got, err)
+		}
+	}
+}
+
+// Synced prices are appended by another path, which mends the end too.
+func TestApplyMendsAnUnfinishedWrite(t *testing.T) {
+	s := tstore(t)
+	row := Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(1, 0), Revision: 1}
+	if err := s.Apply([]Observation{row}, ""); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(s.path, "2026.jsonl")
+	whole, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, append(whole, `{"unit":"ET`...), fileMode); err != nil {
+		t.Fatal(err)
+	}
+	row.Unit = "ETH"
+	if err := s.Apply([]Observation{row}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Load(); err != nil || len(got) != 2 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
+// Only the end of a log can be an unfinished write. A cut line with others
+// after it, or a last line that is no price at all, is damage to report.
+func TestLoadStillRejectsDamage(t *testing.T) {
+	s := tstore(t)
+	if err := s.Append(Observation{Unit: "BTC", Currency: "JPY", Date: "2026-06-07", Price: money.NewDecimal(1, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(s.path, "2026.jsonl")
+	whole, _ := os.ReadFile(file)
+	for name, log := range map[string]string{
+		"cut in the middle":      `{"unit":"ET` + "\n" + string(whole),
+		"cut but terminated":     string(whole) + `{"unit":"ET` + "\n",
+		"no price, unterminated": string(whole) + "not json",
+	} {
+		if err := os.WriteFile(file, []byte(log), fileMode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Load(); err == nil {
+			t.Errorf("%s: read without an error", name)
+		}
 	}
 }

@@ -25,7 +25,7 @@ func TestBookLayerCapsEveryExpression(t *testing.T) {
 		scalar                   bool // no comprehension is allowed at all
 	}{
 		{name: "function", file: "functions.yaml", yaml: "functions:\n- name: f\n  returns: int\n  expr: EXPR\n", within: "1"},
-		{name: "field when", file: "fields.yaml", yaml: "fields:\n  line.x:\n    type: string\n    title: {en: x, ja: x}\n    description: {en: x, ja: x}\n    when: EXPR\n", within: "true"},
+		{name: "field when", file: "fields.yaml", yaml: "fields:\n  line.x:\n    type: string\n    description: {en: x, ja: x}\n    when: EXPR\n", within: "true"},
 		{name: "rule when", file: "rules/r.yaml", yaml: head + "  when: EXPR\n  assert: 'true'\n", within: "true"},
 		{name: "rule let", file: "rules/r.yaml", yaml: head + "  let: {x: EXPR}\n  assert: 'true'\n", within: "1"},
 		{name: "rule assert", file: "rules/r.yaml", yaml: head + "  assert: EXPR\n", within: "true"},

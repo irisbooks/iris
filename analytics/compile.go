@@ -82,6 +82,7 @@ func CompileAvailable(in Input) (Dataset, error) {
 			return out, fmt.Errorf("duplicate book %s", b.Config.BookID)
 		}
 		seenBooks[b.Config.BookID] = true
+		b.Journals = throughYearEnd(b.Config, b.Journals)
 		if err := check(b); err != nil {
 			unreadable(b, err)
 			continue
@@ -209,7 +210,7 @@ func CompileAvailable(in Input) (Dataset, error) {
 				return fmt.Errorf("%s: duplicate or missing journal path", c.BookID)
 			}
 			seen[j.FilePath] = true
-			if j.Date.Before(start) || !j.Date.Before(end) {
+			if j.Date.Before(start) {
 				return fmt.Errorf("%s: %s is outside its fiscal year", c.BookID, j.FilePath)
 			}
 			if issues := book.JournalIssues(j); len(issues) > 0 {
@@ -403,6 +404,29 @@ func CompileAvailable(in Input) (Dataset, error) {
 		})
 	}
 	return out, nil
+}
+
+// throughYearEnd leaves out the entries dated after the book's fiscal year:
+// they are the next year's, which `iris yearend` moves to that book, and no
+// date this book counts at reaches them.
+func throughYearEnd(c book.Config, journals []book.Journal) []book.Journal {
+	kept := make([]book.Journal, 0, len(journals))
+	for _, j := range journals {
+		if !AfterYear(c, j) {
+			kept = append(kept, j)
+		}
+	}
+	return kept
+}
+
+// AfterYear reports whether j is dated after the book's fiscal year, so that
+// Compile leaves it out.
+func AfterYear(c book.Config, j book.Journal) bool {
+	if c.FiscalYear == 0 {
+		return false
+	}
+	_, end := book.FiscalYearRange(c.FiscalYear, c.FiscalStartMonth)
+	return !j.Date.Before(end)
 }
 
 func unitPosition(ps map[positions.Key]*position, account string) (positions.Key, bool) {

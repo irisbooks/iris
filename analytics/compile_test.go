@@ -478,10 +478,9 @@ func TestCompileAvailableLeavesOutOnlyTheFailingBook(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, broken := range map[string]Book{
-		// Fails late, after the book has already written rows.
-		"journal outside the year": {Config: book.Config{BookID: "b24", Name: "Old", Currency: "JPY", FiscalYear: 2024, FiscalStartMonth: 1}, Chart: good.Books[0].Chart, Journals: []book.Journal{
+		"journal before the year": {Config: book.Config{BookID: "b24", Name: "Old", Currency: "JPY", FiscalYear: 2024, FiscalStartMonth: 1}, Chart: good.Books[0].Chart, Journals: []book.Journal{
 			journal("journals/a.md", "2024-03-01", false, book.JournalLine{Account: "Assets:Cash", Debit: 500}, book.JournalLine{Account: "Equity", Credit: 500}),
-			journal("journals/z.md", "2031-01-01", false, book.JournalLine{Account: "Assets:Cash", Debit: 1}, book.JournalLine{Account: "Equity", Credit: 1}),
+			journal("journals/z.md", "2023-12-31", false, book.JournalLine{Account: "Assets:Cash", Debit: 1}, book.JournalLine{Account: "Equity", Credit: 1}),
 		}},
 		"declares views":   {Config: book.Config{BookID: "b24", Name: "Old", Currency: "JPY", FiscalYear: 2024, Extra: map[string]any{"views": map[string]any{}}}},
 		"loader could not": {Config: book.Config{BookID: "b24", FiscalYear: 2024}, Unreadable: "an entry file has not been read"},
@@ -509,5 +508,28 @@ func TestCompileAvailableLeavesOutOnlyTheFailingBook(t *testing.T) {
 	// Every book unreadable: an empty report that names them, not a failure.
 	if got, err := CompileAvailable(Input{Books: []Book{{Config: book.Config{BookID: "b24"}}}, GeneratedAt: good.GeneratedAt}); err != nil || len(got.Unreadable) != 1 || len(got.Sources) != 0 {
 		t.Fatalf("all unreadable: %+v %v", got, err)
+	}
+}
+
+// Entries dated after a book's year belong to the next one's: the book
+// compiles to what it is without them.
+func TestCompileLeavesOutEntriesAfterTheYear(t *testing.T) {
+	want, err := Compile(goldenInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := goldenInput()
+	b := &in.Books[0]
+	_, end := book.FiscalYearRange(b.Config.FiscalYear, b.Config.FiscalStartMonth)
+	b.Journals = append(append([]book.Journal(nil), b.Journals...),
+		journal("journals/zz.md", end.Format("2006-01-02"), false, book.JournalLine{Account: "Assets:Cash", Debit: 1}, book.JournalLine{Account: "Equity", Credit: 1}))
+	got, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, _ := jsonx.Marshal(got)
+	right, _ := jsonx.Marshal(want)
+	if string(left) != string(right) {
+		t.Fatalf("the entry changed the book's rows:\n%s\n%s", right, left)
 	}
 }

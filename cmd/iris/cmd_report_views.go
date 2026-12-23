@@ -142,7 +142,8 @@ func buildReportContext(root string, selection reportSelection, banner io.Writer
 	})
 	return &reportCtx{bookPath: root, currency: cfg.Currency, scale: cfg.Scale, fiscalStartMonth: cfg.FiscalStartMonth,
 		chart: accounts, journals: result.Journals, window: defaultWindow(cfg.FiscalYear, cfg.FiscalStartMonth, book.Today(cfg.Region)),
-		mode: result.Mode, views: result.Views, viewConflicts: result.ViewConflicts, horizon: result.Horizon, includeDrafts: selection.IncludeDrafts, inventoryMethods: methods}, nil
+		mode: result.Mode, views: result.Views, viewConflicts: result.ViewConflicts, horizon: result.Horizon, includeDrafts: selection.IncludeDrafts, inventoryMethods: methods,
+		fiscalYear: cfg.FiscalYear, afterYear: result.AfterYear}, nil
 }
 
 func (rc *reportCtx) emit(e *env, statement any) int {
@@ -155,6 +156,12 @@ func (rc *reportCtx) emit(e *env, statement any) int {
 	var response map[string]any
 	if err := jsonv2.Unmarshal(data, &response, jsonx.ExactNumbers); err != nil {
 		return failed(e, "iris report", err)
+	}
+	if len(rc.afterYear) > 0 {
+		// Added here so every statement says it, whatever it diagnoses itself.
+		diagnostics, _ := response["diagnostics"].([]any)
+		d := accounting.EntriesAfterYear(rc.fiscalYear, rc.afterYear)
+		response["diagnostics"] = append(diagnostics, map[string]any{"code": d.Code, "message": d.Message})
 	}
 	response["currency"] = rc.currency
 	response["currencyScale"] = rc.scale

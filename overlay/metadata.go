@@ -12,7 +12,6 @@ import (
 	"cel.dev/cel-go/cel"
 	"github.com/irisbooks/iris/book"
 	"github.com/irisbooks/iris/book/bookmsg"
-	"gopkg.in/yaml.v3"
 )
 
 // Field declares the supported shape of an optional concern field. Required and
@@ -154,8 +153,8 @@ func loadMetadata(fsys fs.FS, dir string, o *Overlay) error {
 		var doc struct {
 			Fields map[string]Field `yaml:"fields"`
 		}
-		if err = yaml.Unmarshal(raw, &doc); err != nil {
-			return fmt.Errorf("overlay %s fields: %w", o.ID, err)
+		if err = o.decode(raw, &doc); err != nil {
+			return o.fileError(path.Join(dir, "fields.yaml"), err)
 		}
 		keys := make([]string, 0, len(doc.Fields))
 		for key := range doc.Fields {

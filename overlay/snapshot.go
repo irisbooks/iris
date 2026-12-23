@@ -400,7 +400,7 @@ func (s BookSource) local(sha string) (*Overlay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LoadBookLayer(root, book.DirOverlays, parent)
+	return loadBookLayer(root, book.DirOverlays, parent, false)
 }
 
 func (s BookSource) Available() ([]Snapshot, error) {

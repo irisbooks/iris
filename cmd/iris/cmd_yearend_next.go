@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
 
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 	"github.com/irisbooks/iris/internal/nextbook"
 )
 
@@ -18,26 +20,30 @@ type nextBookOptions struct {
 	yes        bool
 	dryRun     bool
 	offline    bool // plan without asking the cloud anything (the page's preview)
+	locked     bool // the caller holds the sync locks of both books
 	json       bool // the plan as JSON: previewed, or carried out with status "done"
 }
 
 // yearendPreview is what --dry-run reports, in reading order for text.
 type yearendPreview struct {
-	Status                 string `json:"status"`
-	SourcePath             string `json:"sourcePath"`
-	TargetPath             string `json:"targetPath"`
-	FiscalYear             int    `json:"fiscalYear"`
-	CreateLocalBook        bool   `json:"createLocalBook"`
-	SyncCloud              bool   `json:"syncCloud"`
-	CreateCloudBook        bool   `json:"createCloudBook"`
-	CopyGrants             bool   `json:"copyGrants"`
-	TransferInbox          bool   `json:"transferInbox"`
-	JournalsToMove         int    `json:"journalsToMove"`
-	UnpostedDraftsExcluded int    `json:"unpostedDraftsExcluded"`
-	CarryNotes             bool   `json:"carryNotes"`
-	CarryRaw               bool   `json:"carryRaw"`
-	OpeningPath            string `json:"openingPath"`
-	OpeningJournal         string `json:"openingJournal"`
+	Status          string `json:"status"`
+	SourcePath      string `json:"sourcePath"`
+	TargetPath      string `json:"targetPath"`
+	FiscalYear      int    `json:"fiscalYear"`
+	CreateLocalBook bool   `json:"createLocalBook"`
+	SyncCloud       bool   `json:"syncCloud"`
+	CreateCloudBook bool   `json:"createCloudBook"`
+	CopyGrants      bool   `json:"copyGrants"`
+	TransferInbox   bool   `json:"transferInbox"`
+	JournalsToMove  int    `json:"journalsToMove"`
+	// JournalsToRemove are this book's opening entries for the new year,
+	// which the generated one replaces.
+	JournalsToRemove       []string `json:"journalsToRemove,omitempty"`
+	UnpostedDraftsExcluded int      `json:"unpostedDraftsExcluded"`
+	CarryNotes             bool     `json:"carryNotes"`
+	CarryRaw               bool     `json:"carryRaw"`
+	OpeningPath            string   `json:"openingPath"`
+	OpeningJournal         string   `json:"openingJournal"`
 }
 
 // yearendPlan is what a run of `iris yearend` would do, worked out without
@@ -66,10 +72,14 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, char
 	if err != nil {
 		return nil, &yearendRefusal{Reason: err.Error()}
 	}
+	sealed := edition.closedFYs
+	if o.locked {
+		sealed = edition.closedFYsLocked
+	}
 	p, err := nextbook.New(nextbook.Request{
 		Source: bookAbs, Target: o.to, Config: cfg, Chart: chart, Journals: journals, Assets: assets,
 		FiscalYear: fy, Opening: entry, HasOpening: hasEntry, CarryNotes: o.carryNotes, CarryRaw: o.carryRaw,
-		Host: nextbook.Host{PolicyOpenings: policyOpenings, Sealed: edition.closedFYs, CopyTrust: copyOverlayTrust},
+		Host: nextbook.Host{PolicyOpenings: policyOpenings, Sealed: sealed, CopyTrust: copyOverlayTrust},
 	})
 	if err != nil {
 		return nil, err
@@ -91,7 +101,8 @@ func planYearend(bookPath string, cfg book.Config, journals []book.Journal, char
 			CreateCloudBook: createCloud, CopyGrants: createCloud,
 			TransferInbox: createCloud, OpeningPath: p.OpeningPath,
 			OpeningJournal: string(p.OpeningContent), JournalsToMove: p.JournalsToMove,
-			CarryNotes: o.carryNotes, CarryRaw: o.carryRaw,
+			JournalsToRemove: p.JournalsToRemove,
+			CarryNotes:       o.carryNotes, CarryRaw: o.carryRaw,
 			UnpostedDraftsExcluded: p.UnpostedDrafts,
 		}}, nil
 }
@@ -164,11 +175,7 @@ func yearendNextBook(e *env, bookPath string, cfg book.Config, journals []book.J
 		}
 	}
 
-	if !p.Fresh {
-		fmt.Fprintf(e.Out, "Refreshing the FY %d book: %s\n", fy+1, p.Target)
-	}
-	result, err := p.Apply()
-	printNextBook(e, p, result)
+	p, result, err := applyYearend(e, p, o)
 	if err != nil {
 		return failed(e, "iris yearend", err)
 	}
@@ -187,6 +194,61 @@ func yearendNextBook(e *env, bookPath string, cfg book.Config, journals []book.J
 		return 0
 	}
 	return edition.syncNextBook(e, p.Source, p.Target, cfg, fy, p.createCloud)
+}
+
+// applyYearend carries out planned under the sync locks of both books, which it
+// releases before the caller syncs them. The plan is worked out again there,
+// so entries move and balances carry as the files are now; it returns that
+// plan. One that differs in what the user agreed to for the cloud is refused.
+func applyYearend(e *env, planned *yearendPlan, o nextBookOptions) (*yearendPlan, nextbook.Result, error) {
+	fail := func(err error) (*yearendPlan, nextbook.Result, error) {
+		return planned, nextbook.Result{}, err
+	}
+	source, target := planned.Source, planned.Target
+	unlock, err := booksync.Lock(source)
+	if err != nil {
+		return fail(err)
+	}
+	defer unlock()
+	// A book that doesn't exist yet has nothing to lock: this book's lock
+	// keeps another year-end from creating it at the same time.
+	if book.IsBook(target) {
+		unlockTarget, err := booksync.Lock(target)
+		if err != nil {
+			return fail(err)
+		}
+		defer unlockTarget()
+	}
+	if err := book.EnsureWritable(source); err != nil {
+		return fail(err)
+	}
+	cfg, err := book.ParseConfigFile(filepath.Join(source, book.FileBook))
+	if err != nil {
+		return fail(err)
+	}
+	fy, err := bookFiscalYear(cfg)
+	if err != nil {
+		return fail(err)
+	}
+	journals, chart, entry, hasEntry, err := yearendClosing(source, cfg, fy)
+	if err != nil {
+		return fail(err)
+	}
+	// The cloud was asked while planning.
+	o.to, o.locked, o.offline = target, true, true
+	p, err := planYearend(source, cfg, journals, chart, fy, entry, hasEntry, o)
+	if err != nil {
+		return fail(err)
+	}
+	if fy != planned.FiscalYear || p.Fresh != planned.Fresh || p.cloud != planned.cloud || p.createCloud != planned.createCloud || p.Next.BookID != planned.Next.BookID {
+		return fail(errors.New("the books changed while the year-end was being prepared; nothing was written. Run it again"))
+	}
+	if !p.Fresh {
+		fmt.Fprintf(e.Out, "Refreshing the FY %d book: %s\n", fy+1, target)
+	}
+	result, err := p.Apply()
+	printNextBook(e, p, result)
+	return p, result, err
 }
 
 // printNextBook says what the run did to the two books.

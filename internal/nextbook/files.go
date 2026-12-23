@@ -79,7 +79,7 @@ func (p *Plan) checkFiles() error {
 	}
 	for i := range p.Journals {
 		j := &p.Journals[i]
-		if j.Date.Before(p.OpenStart) || j.HasTag(book.TagOpeningBalance) {
+		if j.Date.Before(p.OpenStart) || p.replaced(j) {
 			continue
 		}
 		writes = append(writes, movedPath(j))

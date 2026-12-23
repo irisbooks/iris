@@ -95,6 +95,8 @@ type reportCtx struct {
 	horizon          time.Time
 	includeDrafts    bool
 	inventoryMethods []reportInventoryMethod
+	fiscalYear       int
+	afterYear        []string // entries dated after the book's year, left out
 	// json prints the statement as JSON (--json) instead of text.
 	json bool
 }
@@ -267,6 +269,9 @@ func cmdReportPL(e *env, args []string) int {
 		return c2
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
+	if fromT.After(toT) {
+		return failed(e, cmd, usagef("--from %s is after --to %s", fromT.Format("2006-01-02"), toT.Format("2006-01-02")))
+	}
 	prior, missing, code := comparePriorYear(e, cmd, *compare, rc.bookPath, rc.scale)
 	if code != 0 {
 		return code
@@ -534,6 +539,9 @@ func cmdReportSum(e *env, args []string) int {
 		return c2
 	}
 	fromT, toT = rc.window.Range(fromT, toT)
+	if fromT.After(toT) {
+		return failed(e, cmd, usagef("--from %s is after --to %s", fromT.Format("2006-01-02"), toT.Format("2006-01-02")))
+	}
 	return rc.emit(e, accounting.SumBy(rc.journals, keys, fromT, toT, rc.mode))
 }
 

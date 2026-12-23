@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/irisbooks/iris/analytics"
 	"github.com/irisbooks/iris/book"
+	"github.com/irisbooks/iris/book/booksync"
 )
 
 // silenceCapture runs fn with its output discarded and its diagnostics
@@ -318,6 +320,130 @@ func TestYearend_KeepsAnEntryTheNextBookHasDifferently(t *testing.T) {
 	for path, want := range map[string]string{here: entry("800"), there: entry("900")} {
 		if got, err := os.ReadFile(path); err != nil || string(got) != want {
 			t.Errorf("%s changed: %v\n%s", path, err, got)
+		}
+	}
+}
+
+const openingEntry2026 = `---
+schema_version: 1
+date: 2026-01-01
+payee: Balances brought forward
+status: posted
+tags: [opening-balance]
+lines:
+  - account: 資産:普通預金
+    debit: 70000
+  - account: 資本:元入金
+    credit: 70000
+---
+Typed from last year's statement.
+`
+
+// With nothing to carry no opening entry is generated, so one written by hand
+// is the only record of the balances: it moves like any other entry.
+func TestYearend_MovesAnOpeningEntryNothingReplaces(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	if err := os.RemoveAll(filepath.Join(bookPath, "journals")); err != nil {
+		t.Fatal(err)
+	}
+	rel := "journals/2026-01/opening.md"
+	writeJournal(t, filepath.Join(bookPath, rel), openingEntry2026)
+	if got := yearendPreviewOf(t, bookPath); got.JournalsToMove != 1 || len(got.JournalsToRemove) != 0 {
+		t.Errorf("preview moves %d, removes %q; want 1 and none", got.JournalsToMove, got.JournalsToRemove)
+	}
+	if code := runYearend(t, bookPath); code != 0 {
+		t.Fatalf("yearend: exit %d", code)
+	}
+	if got, err := os.ReadFile(filepath.Join(nextBook(bookPath), rel)); err != nil || string(got) != openingEntry2026 {
+		t.Fatalf("the opening entry didn't reach the next book: %v\n%s", err, got)
+	}
+	if _, err := os.Stat(filepath.Join(bookPath, rel)); !os.IsNotExist(err) {
+		t.Errorf("the opening entry is still in this book: %v", err)
+	}
+}
+
+// When balances carry, the generated entry replaces a hand-written one, and
+// the preview names what the run will remove.
+func TestYearend_PreviewsTheOpeningEntryItRemoves(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	rel := "journals/2026-01/opening.md"
+	writeJournal(t, filepath.Join(bookPath, rel), openingEntry2026)
+	if got := yearendPreviewOf(t, bookPath); got.JournalsToMove != 0 || len(got.JournalsToRemove) != 1 || got.JournalsToRemove[0] != rel {
+		t.Errorf("preview moves %d, removes %q; want 0 and %s", got.JournalsToMove, got.JournalsToRemove, rel)
+	}
+	if code := runYearend(t, bookPath); code != 0 {
+		t.Fatalf("yearend: exit %d", code)
+	}
+	for _, root := range []string{bookPath, nextBook(bookPath)} {
+		if _, err := os.Stat(filepath.Join(root, rel)); !os.IsNotExist(err) {
+			t.Errorf("%s still holds %s: %v", root, rel, err)
+		}
+	}
+	readOpeningEntry(t, nextBook(bookPath))
+}
+
+func yearendPreviewOf(t *testing.T, bookPath string) yearendPreview {
+	t.Helper()
+	out := captureStdout(t, func(e *env) int { return cmdYearend(e, []string{"--dry-run", "--json", bookPath}) })
+	var got yearendPreview
+	if err := jsonv2.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return got
+}
+
+// A year-end moves files between two books, so it runs beside no sync of
+// either; a preview writes nothing and needs neither lock.
+func TestYearend_TakesBothSyncLocks(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	if code := runYearend(t, bookPath); code != 0 {
+		t.Fatalf("yearend: exit %d", code)
+	}
+	writeJournal(t, filepath.Join(bookPath, "journals/2025-12/late.md"), lateExpense2025)
+	next := nextBook(bookPath)
+	for _, root := range []string{bookPath, next} {
+		unlock, err := booksync.Lock(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := []map[string]string{receiptSourceSnapshot(t, bookPath), receiptSourceSnapshot(t, next)}
+		if code := runYearend(t, bookPath); code != 1 {
+			t.Errorf("with %s locked: exit %d; want 1", root, code)
+		}
+		if after := []map[string]string{receiptSourceSnapshot(t, bookPath), receiptSourceSnapshot(t, next)}; !reflect.DeepEqual(before, after) {
+			t.Errorf("with %s locked: the run wrote", root)
+		}
+		if code := runYearend(t, "--dry-run", bookPath); code != 0 {
+			t.Errorf("with %s locked: preview exit %d", root, code)
+		}
+		unlock()
+	}
+	if code := runYearend(t, bookPath); code != 0 {
+		t.Fatalf("the locks were released, yet yearend: exit %d", code)
+	}
+}
+
+// What a run writes is planned from the files as they are under the locks, not
+// as they were when it was first worked out.
+func TestYearend_PlansAgainUnderTheLocks(t *testing.T) {
+	bookPath := yearendTestBook(t)
+	cfg := readBookConfig(t, bookPath)
+	journals, chart, entry, ok, err := yearendClosing(bookPath, cfg, 2025)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned, err := planYearend(bookPath, cfg, journals, chart, 2025, entry, ok, nextBookOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeJournal(t, filepath.Join(bookPath, "journals/2025-12/late.md"), lateExpense2025)
+	if _, _, err := applyYearend(captured(io.Discard, io.Discard), planned, nextBookOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	opening, _ := readOpeningEntry(t, nextBook(bookPath))
+	for _, l := range opening.Lines {
+		if l.Account == "資産:普通預金" && l.Debit != 125000 {
+			t.Errorf("bank carried = %d; want 125000, with the late expense", l.Debit)
 		}
 	}
 }

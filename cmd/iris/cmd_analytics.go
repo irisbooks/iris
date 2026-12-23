@@ -110,13 +110,24 @@ func cmdAnalyticsExport(e *env, args []string) int {
 	if err = analytics.Export(ctx, *executable, *output, data); err != nil {
 		return fail(err)
 	}
+	afterYear := 0
+	for _, b := range in.Books {
+		for _, j := range b.Journals {
+			if j.Status == book.StatusPosted && analytics.AfterYear(b.Config, j) {
+				afterYear++
+			}
+		}
+	}
 	return emitOutput(e, struct {
-		Path           string    `json:"path"`
-		SchemaVersion  int       `json:"schemaVersion"`
-		Books          int       `json:"books"`
-		Positions      int       `json:"positions"`
-		CoverageIssues int       `json:"coverageIssues"`
-		Currency       string    `json:"currency"`
-		GeneratedAt    time.Time `json:"generatedAt"`
-	}{*output, analytics.SchemaVersion, len(data.Sources), len(data.States), len(data.Coverage), in.Currency, in.GeneratedAt}, nil, *asJSON, textOptions{})
+		Path           string `json:"path"`
+		SchemaVersion  int    `json:"schemaVersion"`
+		Books          int    `json:"books"`
+		Positions      int    `json:"positions"`
+		CoverageIssues int    `json:"coverageIssues"`
+		// EntriesAfterYear counts the posted entries left out because they
+		// are dated after their book's fiscal year.
+		EntriesAfterYear int       `json:"entriesAfterYear,omitzero"`
+		Currency         string    `json:"currency"`
+		GeneratedAt      time.Time `json:"generatedAt"`
+	}{*output, analytics.SchemaVersion, len(data.Sources), len(data.States), len(data.Coverage), afterYear, in.Currency, in.GeneratedAt}, nil, *asJSON, textOptions{})
 }
