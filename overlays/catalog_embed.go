@@ -10,5 +10,5 @@ import "embed"
 // downloaded on request (the package index lists them all); the tests read the
 // whole vendored tree (Vendored).
 //
-//go:embed inventory-disposal@2026.11.3 journal-balance@2026.11.2
+//go:embed inventory-disposal@2026.12.1 journal-balance@2026.11.2
 var FS embed.FS

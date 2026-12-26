@@ -185,9 +185,16 @@ func (o *Overlay) completionSource(c *Completion) string {
 	return o.Pin()
 }
 
+// commonDisposal reports the common package's own inventory calculation. A book's
+// definition in its place is that book's explicit choice, so it never yields.
+func (c *Completion) commonDisposal() bool {
+	return c.Call == "inventory" && c.Layer != "book" && commonCompletionOwner(c.Owner)
+}
+
 // AutocompleteJournal evaluates independent proposals against the same input.
 // Different proposals conflict, and the error carries each distinct one: rules
-// cannot silently overwrite one another. A rule that leaves the entry as it is
+// cannot silently overwrite one another. Only the common disposal calculation
+// yields, to an inventory policy that takes the entry. A rule that leaves the entry as it is
 // proposes nothing, so it conflicts with nothing.
 // An explicitly selected/book-local completion replaces a built-in with the
 // same id. Arithmetic and journal checks remain in the native primitives.
@@ -222,12 +229,26 @@ func (o *Overlay) AutocompleteJournal(in autocomplete.Input) (JournalCompletion,
 	var out, unchanged JournalCompletion
 	var found []JournalCompletion
 	boundBook, boundJournal := checks.book, bindJournal(in.Journal)
+	policyApplies, disposalDeferred := false, false
 	for i := 0; i < len(candidates); i++ {
 		item := candidates[i]
 		if err := checks.budget.charge(1); err != nil {
 			return out, err
 		}
 		c := item.c
+		// The common disposal calculation is the general case of an inventory
+		// policy. It waits for the others and leaves the entry to a policy that
+		// takes it, so a book can use both, each on its own holdings.
+		if c.commonDisposal() {
+			if policyApplies {
+				continue
+			}
+			if !disposalDeferred {
+				disposalDeferred = true
+				candidates = append(candidates, item)
+				continue
+			}
+		}
 		params, err := configuredParams(in.Config, c.Owner, "completions", c.ID, c.Params)
 		if err != nil {
 			return out, err
@@ -246,6 +267,7 @@ func (o *Overlay) AutocompleteJournal(in autocomplete.Input) (JournalCompletion,
 			}
 			continue
 		}
+		policyApplies = policyApplies || c.Call == "inventory-policy"
 		value, err := checks.budget.eval(c.input, act)
 		if err != nil {
 			return out, fmt.Errorf("completion %s: %w", c.ID, err)

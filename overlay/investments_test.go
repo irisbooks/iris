@@ -246,3 +246,68 @@ func TestInvestmentScopeAndRecordedPrimitiveRefusals(t *testing.T) {
 		t.Fatal("source hash bypassed input budget", err)
 	}
 }
+
+// A book can hold listed shares, foreign cash and anything else measured in
+// units at once. Each disposal is costed by the policy that takes its account,
+// and by the common calculation where none does, whichever order they compose in.
+func TestInventoryPoliciesJoinTheCommonDisposal(t *testing.T) {
+	unset, chart := investmentBook(t)
+	unset.Units = append(unset.Units, book.UnitDef{Symbol: "GOLD"})
+	var cfg book.Config
+	if err := yaml.Unmarshal([]byte(investmentConfig+"inventory: {params: {gain_account: 'Income:OtherGain'}}\n"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Units = unset.Units
+	chart.Accounts = append(chart.Accounts, book.Account{Path: "Assets:Gold", Type: book.AccountAsset}, book.Account{Path: "Income:OtherGain", Type: book.AccountIncome})
+
+	var history []book.Journal
+	for path, lines := range map[string]string{
+		"journals/01-usd.md":    "\n  - {account: 'Assets:USD', debit: 140000, quantity: 1000, unit: USD}\n  - {account: 'Assets:JPY', credit: 140000}\n",
+		"journals/02-usd.md":    "\n  - {account: 'Assets:USD', debit: 160000, quantity: 1000, unit: USD}\n  - {account: 'Assets:JPY', credit: 160000}\n",
+		"journals/01-gold.md":   "\n  - {account: 'Assets:Gold', debit: 50000, quantity: 5, unit: GOLD}\n  - {account: 'Assets:JPY', credit: 50000}\n",
+		"journals/02-gold.md":   "\n  - {account: 'Assets:Gold', debit: 100000, quantity: 5, unit: GOLD}\n  - {account: 'Assets:JPY', credit: 100000}\n",
+		"journals/01-shares.md": "\n  - {account: 'Assets:AMZN', debit: 100000, quantity: 10, unit: AMZN}\n  - {account: 'Assets:JPY', credit: 100000}\n",
+	} {
+		j := investmentJournal(t, cfg, path, "2026-"+path[9:11]+"-10", lines)
+		j.Status = book.StatusPosted
+		history = append(history, j)
+	}
+
+	investments, _ := investmentPackages(t)
+	common := Embedded()["inventory-disposal"]
+	members := investments.Members()
+	for order, parts := range map[string][]*Overlay{
+		"common first": append([]*Overlay{common}, members...),
+		"common last":  append(append([]*Overlay{}, members...), common),
+	} {
+		o, err := Compose("JP", parts, nil)
+		if err != nil {
+			t.Fatal(order, err)
+		}
+		for _, tc := range []struct {
+			name, lines, owner, gain string
+			cfg                      book.Config
+			cost, profit             int64
+		}{
+			// Moving average: 300,000 / 2,000. First in, first out would cost 140,000.
+			{"dollars", "\n  - {account: 'Assets:USD', credit: null, quantity: 1000, unit: USD}\n  - {account: 'Assets:JPY', debit: 155000}\n", "jp-foreign-currency", "Income:FX", cfg, 150000, 5000},
+			// The common package needs its settings only for what it costs itself.
+			{"dollars without common settings", "\n  - {account: 'Assets:USD', credit: null, quantity: 1000, unit: USD}\n  - {account: 'Assets:JPY', debit: 155000}\n", "jp-foreign-currency", "Income:FX", unset, 150000, 5000},
+			{"shares", "\n  - {account: 'Assets:AMZN', credit: null, quantity: 5, unit: AMZN}\n  - {account: 'Assets:JPY', debit: 75000}\n", "jp-securities-basis", "Income:Shares", cfg, 50000, 25000},
+			// First in, first out: the moving average would cost 30,000.
+			{"gold", "\n  - {account: 'Assets:Gold', credit: null, quantity: 2, unit: GOLD}\n  - {account: 'Assets:JPY', debit: 30000}\n", "inventory-disposal", "Income:OtherGain", cfg, 20000, 10000},
+		} {
+			t.Run(order+"/"+tc.name, func(t *testing.T) {
+				j := investmentJournal(t, tc.cfg, "journals/03-sale.md", "2026-03-10", tc.lines)
+				got, err := o.AutocompleteJournal(autocomplete.Input{Config: tc.cfg, Chart: chart, Journal: j, Journals: history})
+				if err != nil {
+					t.Fatal(err)
+				}
+				lines := got.Result.Journal.Lines
+				if !strings.HasPrefix(got.Source, tc.owner+"@") || len(lines) != 3 || lines[0].Credit != tc.cost || lines[2].Account != tc.gain || lines[2].Credit != tc.profit {
+					t.Fatalf("%s: %+v", got.Source, lines)
+				}
+			})
+		}
+	}
+}

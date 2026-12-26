@@ -137,7 +137,7 @@ January rent.
   "packageIndex": {
     "issued": "2026-11-30T06:16:37Z",
     "notInBook": [
-      "inventory-disposal@2026.11.3",
+      "inventory-disposal@2026.12.1",
       "journal-balance@2026.11.2"
     ],
     "refresh": "iris overlay upgrade --dry-run",
