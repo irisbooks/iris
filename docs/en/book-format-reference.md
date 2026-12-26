@@ -46,7 +46,9 @@ Notes:
   journal whose folder doesn't match its date, so you can move it back.
 - The filename is the entry's permanent identity. New entries are named
   `YYYY-MM-DD-<slug>-NN.md`: the slug comes from the payee in its own
-  script, and `NN` counts entries with the same date and slug. Entries the
+  script, and `NN` counts entries with the same date and slug. That number
+  tells entries apart; it doesn't order them (see
+  [Order within a day](#order-within-a-day)). Entries the
   remote connector added before this form end in `-jNNN.md`; both are
   valid. The web app creates no journals.
 - `.iris/` holds the local book ID and sync state; it's machine-local and
@@ -94,8 +96,8 @@ For example, `- {symbol: USD, scale: 4}` permits four fractional digits
 in a USD `quantity`. It does not change the precision of journal amounts:
 those use the book's top-level `scale`, which defaults from `currency` when
 omitted. An explicit top-level `scale: 0` remains zero, even for USD.
-Cloud Book amount precision supports 0–6 fractional digits; declared quantity
-unit precision supports 0–18.
+A book's amounts can have 0–8 fractional digits and a declared unit's quantity
+0–18.
 The BTC entry above is an example; a new book declares no units until you add
 them here.
 
@@ -291,13 +293,14 @@ amounts and quantities as integers in the smallest unit. Such an entry still
 reads as written; use one form per entry. `iris yearend` writes the decimal form.
 
 Local comparisons allocate later disposals from these lots, or from the
-moving-average pool, using the method recorded here. They refuse, rather than estimate, in any of these cases:
-
-- an opening holding has no entry;
-- its acquisition cost is null;
-- its carrying value differs from its acquisition cost.
-
-A different method needs its own opening state.
+moving-average pool, using the method recorded here. They refuse
+when an opening holding has no entry, or its acquisition cost is null. A
+revalued opening is calculated from its acquisition cost, not its carrying
+value, so the revaluation difference stays in the account until you post it
+out. If `inventory.params.method` selects a method the opening wasn't carried
+forward under and its lots can't be used, the whole opening becomes one pool or
+one lot at its total acquisition cost. That is an estimate: the units sold in
+earlier years were chosen by the other method.
 
 Explicit lot IDs are preserved. When a purchase omits its lot ID, analytics derives
 one from the fiscal year, journal path and original line index within this book’s
@@ -638,6 +641,9 @@ to restrict the scope. The optional `commodity` filter restricts the unit.
 In a book that opens with holdings, comparisons start from its
 [opening inventory](#independent-annual-books-and-acquisition-openings), and an
 omitted method keeps the method recorded there.
+An unknown key or a value of the wrong type under `inventory.params` is an
+error: comparisons refuse it, and `iris networth` and the other analytics don't
+read that book until it is fixed.
 Use `iris report pl --mode comparison` to inspect the calculated ledger.
 Comparison JSON lists `selection.inventoryMethods`; portfolio SQL exposes
 `inventory_method`, and Net Worth shows the method beside each commodity
@@ -648,6 +654,36 @@ A journal amount left as `null` is filled in only by a selected package's
 completion; the [package docs](https://github.com/irisbooks/overlays/blob/main/README.md) describe what each package completes
 and the inputs it needs. Preview and apply a completion with
 [`iris journal complete`](cli-reference.md#iris-journal-complete).
+
+### Order within a day
+
+The inventory calculations (comparison reports, analytics and package
+completions) take a day's movements of a unit in file-name order, after any
+opening holding. The order matters on a day you both buy and sell a unit: a
+moving-average or FIFO cost depends on whether the sale came before or after
+the purchase, and a sale placed before the purchase it needs stops the
+calculation.
+
+To put a day's entries in the order they happened, add a number after the
+date in each file name:
+
+```text
+journals/2026-12/2026-12-18-01-sbi-01.md   # sold first
+journals/2026-12/2026-12-18-02-sbi-02.md   # bought back
+```
+
+- Numbers sort before letters, so numbered entries come first that day, in
+  number order. Give the numbers the same width (`01` to `09`, then `10`):
+  names compare character by character, so `10` sorts before `2`.
+- Entries without such a number follow the payee part of their names, then
+  the number at the end.
+- IrisBooks never adds this number. Rename the files on the computer that
+  holds the book, then sync.
+- `iris validate` warns about a day where one entry adds a unit and another
+  takes it away, if one of them has no such number or the numbers don't sort
+  in order. Drafts count, so you can number entries before posting them.
+- A purchase without its own `lot` gets a lot ID from its path, so a rename
+  changes that ID. A sale that names the lot needs the new ID.
 
 ## Balance assertions
 
@@ -1078,9 +1114,28 @@ config/overlays/
 ```
 
 With multiple published pins, the layer's `extends` is a list containing all
-of them. Local expressions inherit the regional primary package's CEL helpers;
-other published packages keep their helpers private. An override of an existing
-rule, derivation or recipe keeps that item's package ID for `overlay_settings`.
+of them. The layer runs on the packages `book.yaml` selects; `extends` only
+records them.
+
+A key iris doesn't know in `fields.yaml`, `functions.yaml`, `rules/`, `recipes/`
+or `derive/` is an error that names the file, the line and the key, so a
+misspelled `when:` can't leave a check that never applies. The layer doesn't
+load until it is fixed, and if you had trusted it, the book's checks and
+calculations stop until then. Text with a comma inside `{...}` causes the same
+error, because YAML ends the text at the comma: quote it, as in
+`{name: scale, type: int, doc: 'Decimal digits, 0 to 8.'}`. The layer has then
+changed, so trust it again with `iris overlay trust`.
+
+The layer's expressions can call the functions of every selected package, by
+the package ID with `-` written as `_`: `example_base.rounded(amount)` calls
+`rounded` from `example-base`. A name on its own is a function in the book's own
+`functions.yaml` or a built-in one, whichever packages are selected.
+
+A new recipe `id: x` in the layer runs as `book.x`
+(`iris overlay recipe book.x`). To replace a package's recipe, name the
+package in its ID, such as `id: example-base.summary`; it is an error if that
+package isn't selected or has no such recipe. A replaced rule, derivation or
+recipe keeps its package's ID for `overlay_settings`.
 New book-local items use the reserved `book` settings key, independent of the
 published pins and the local manifest's ID:
 
@@ -1096,15 +1151,23 @@ Use the declared item ID for rules/derivations and the short recipe name for
 new local recipe defaults. Published field definitions cannot be replaced by
 the book layer. When adding a required rule input, sync its book-local definition
 first, then its settings. Use the local reviewed upgrade to check the complete
-candidate selection, settings and matching `extends` before changing pins.
+candidate selection and settings before changing pins.
 It retains the original local definition and parents. Cloud stores these bounded
-sources without compiling or evaluating them. If an upgrade is interrupted and the trusted
-layer's parents no longer match the book's pins, local execution stops; inspect the retained sources and make a new
-explicit upgrade review before continuing.
+sources without compiling or evaluating them.
+
+Changing the packages with `iris overlay select` makes the layer untrusted
+again: the book keeps running on its published packages, without the layer,
+until you review it with `iris overlay trust`. `iris overlay upgrade` carries
+the trust you gave to the reviewed upgrade, and writes `book.yaml` before
+`extends`, so a book whose upgrade was interrupted runs on the new selection.
+A trusted layer that can't be loaded stops the book's validation and
+calculations (`overlay.book-layer-stopped`) until it is fixed.
 
 Rules and recipes are written in [CEL](https://cel.dev) expressions over the
 book's records — a language with no file or network access and a bounded cost,
-which is what makes it safe for your AI to write them. `iris validate` applies
+which is what makes it safe for your AI to write them. An expression in your
+layer can be at most 2,000 bytes, with at most three comprehensions (`filter`,
+`map`, `exists` and the like). `iris validate` applies
 your trusted layer next to the explicitly selected published packages; cloud
 keeps native integrity and access guards without executing the layer. 
 
@@ -1333,9 +1396,9 @@ date,unit,quoted_nav_jpy,quoted_units
 ```
 
 The quote is per 10,000 units. JPY 12,345 / 10,000 is **JPY 1.2345 per whole
-unit**, and JPY 15,000 / 10,000 is JPY 1.5. Price capture accepts up to six
-fractional digits; `valueMicro` is the per-unit price multiplied by 1,000,000,
-so these observations are 1,234,500 and 1,500,000. Preserve the actual 100,000 /
+unit**, and JPY 15,000 / 10,000 is JPY 1.5. A price can have up to 18
+fractional digits on your computer and up to six in the cloud; `iris price sync`
+keeps a finer one on your computer and lists it under `kept`. Preserve the actual 100,000 /
 80,000 holdings quantities. The quotation denominator is not a quantity scale
 or a reason to shrink the units recorded in a journal.
 

@@ -332,7 +332,8 @@ other reports. These are the figures `iris report sum` gives.
 **Next Year**, under **Manage**, shows what `iris yearend` would do before you
 run it: the folder of the next year's book, and whether it is created or
 brought up to date; the opening balances it would write there, account by
-account; the entries already dated in the next year, which move to its book;
+account; the entries already dated in the next year, which move to its book; an
+opening entry you wrote for it yourself, which the generated one replaces;
 and this year's drafts, which the opening balances leave out. For a book
 linked to the cloud it also says what happens there. If the next year's book
 can't be made yet, the page says why. The page changes nothing: to go ahead,

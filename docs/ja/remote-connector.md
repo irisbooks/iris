@@ -64,7 +64,8 @@ Document で識別するため、現在、ほかの MCP アプリはサインイ
   同期時点 `figuresAsOf` も返します。数字が空・ゼロ・不自然なときは、`diagnostics` が
   理由を示します。比較に使う前期のファイルがない（`PRIOR_YEAR_MISSING`）、現金とした
   科目がない（`NO_CASH_ACCOUNTS`）、通常と逆の側に残高がある（`UNUSUAL_SIGN`）、
-  期首残高の仕訳に入っていない科目がある（`NO_OPENING_ENTRY`）、クラウドにある勘定科目表の写しが
+  期首残高の仕訳に入っていない科目がある（`NO_OPENING_ENTRY`）、金額が大きすぎて
+  正確に合計できない（`AMOUNT_OVERFLOW`）、クラウドにある勘定科目表の写しが
   科目の並び順や現金の指定を保存する前のもの（`CHART_NOT_REPROJECTED`）のいずれかです。
 - **キャッシュ・フロー計算書を読む** — `get_report(report="cash-flow-statement")`
   で、勘定科目表で現金とした科目の動きを営業・投資・財務の活動ごとに、期首と期末の

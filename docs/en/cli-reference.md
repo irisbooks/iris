@@ -326,6 +326,17 @@ out and prints the same object with `status: "done"`, plus `cloudBookId` when th
 next book has a cloud copy. A `--json` run asks nothing, so creating a cloud
 book needs `--yes`.
 
+An opening-balances entry you wrote yourself for the new year is replaced by the
+generated one: the run deletes it from this book, and the plan lists its path in
+`journalsToRemove` (absent when there is none) rather than counting it in
+`journalsToMove`. When this year has no balances to carry, no opening entry is
+generated and yours moves to the next book like any other entry.
+
+The run holds the sync lock of this book and of an existing next book while it
+writes, and works the plan out again first. While a sync of either is running it
+refuses and changes nothing; run it again when the sync has finished.
+`--dry-run` needs no lock.
+
 ### iris seal
 
 Close the linked cloud book's fiscal year (a period seal). A book covers one
@@ -400,6 +411,9 @@ iris validate [--v] [--json] [--apply [--file PATH]] [path]
 `--apply` records the values the selected packages derive for you — reported as
 hints, such as a tax amount a package computes for a line — into the files,
 then validates again. `--file PATH` (book-relative) records only that file's.
+When there is something to record it holds the book's sync lock, so it refuses
+and writes nothing while a sync is running; run it again when the sync has
+finished.
 
 Package checks share input, execution and output limits across the entire Book.
 If a limit is reached, `overlay.checks-incomplete` is an error and `--apply`
@@ -702,9 +716,9 @@ untrusted layers stay inactive.
 `--revision` from the preview refuses an upgrade when the book changed since
 that review. If a write fails, the upgrade rolls back only what it wrote itself and nobody
 has changed since; edits made in the meantime are kept. Verified source copies
-may already have been saved before the failure. An interrupted trusted parent/pin
-mismatch blocks execution instead of substituting published policy; inspect it
-and make a fresh explicit review before continuing.
+may already have been saved before the failure. A book whose upgrade was
+interrupted runs on the packages `config/book.yaml` names, its own trusted layer
+included.
 
 Runtime resolution and historical replay use only Book-contained definitions.
 A missing, changed, incompatible or competing copy produces a diagnostic and
@@ -958,7 +972,12 @@ balance or a liability with a debit balance, contra accounts aside, named in
 `accounts` (an account deducted from another, such as accumulated
 depreciation, needs `contra:` in the chart to stand on the other side);
 `NO_OPENING_ENTRY` joins it and names those of the accounts that no
-opening-balances entry has a line for. A statement with nothing to explain has no `diagnostics`.
+opening-balances entry has a line for. `AMOUNT_OVERFLOW`: the amounts are too
+large to add up exactly, so the figures are wrong; `message` names the entry.
+`ENTRIES_AFTER_YEAR`: the book holds entries dated after its fiscal year, which
+the figures leave out; `message` names their files, and
+[`iris yearend`](#iris-yearend) moves them to the next year's book. An entry
+dated before the year stops the report instead. A statement with nothing to explain has no `diagnostics`.
 
 `iris report trend` lays the whole months from `--from`'s to `--to`'s side by
 side, at most 120 months; a longer span is refused. `values` has one number per month in `months`, in the account's own
@@ -1212,7 +1231,8 @@ Duplicate folders/book identities are refused to avoid counting copies twice.
 `NO_OPENING_ENTRY`), and `ACQUISITION_COST_UNKNOWN` names the holdings whose
 acquisition cost is unknown, which leaves the acquisition cost and the
 unrealized gain blank: record the cost of units held before the book began
-under `opening_inventory` in `config/book.yaml`.
+under `opening_inventory` in `config/book.yaml`. `AMOUNT_OVERFLOW` names the
+holdings left out because their value is too large to calculate exactly.
 Prints text; `--json` prints JSON. Cloud inclusion settings do not apply.
 
 ### iris price
@@ -1241,8 +1261,10 @@ log, `folder` with `--books-dir`).
 
 `price` is the value of **one whole unit** as a decimal string, as `--price`
 takes it: a ¥9,850,000 bitcoin is `"9850000"`. `origin` is `local` (captured on this machine) or
-`server`. `sync --json` returns `{ pushed, pulled, conflicts }`; unresolved
-conflicts give exit code 1 after other cells have synced.
+`server`. `sync --json` returns `{ pushed, pulled, conflicts, kept? }`; unresolved
+conflicts give exit code 1 after other cells have synced. `kept` lists prices
+with more than six fractional digits: the cloud can't hold them exactly, so
+they stay on this computer.
 
 Prices are stored by observation calendar year under
 `~/.config/irisbooks/prices/YYYY.jsonl`. The old `prices.jsonl` migrates on first
@@ -1305,6 +1327,10 @@ edits. Install the native DuckDB CLI or pass `--duckdb /path/to/duckdb`.
 Supply either `--books-dir` or explicit book folders. The output must be a new
 file. Settle any price conflict in iris view (Settings → Price history) before
 exporting.
+
+Entries dated after their book's fiscal year are left out: they belong in the
+next year's book. `--json` counts the posted ones in `entriesAfterYear`, which
+is absent when there are none.
 
 The file contains sources, journal flows, position checkpoints, prices and
 coverage issues, plus a `portfolio_at` table macro. You can query or pivot it:
