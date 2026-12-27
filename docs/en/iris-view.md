@@ -601,11 +601,19 @@ A book linked to the cloud (one you [put online](#put-a-book-online) or
 [downloaded](#download-a-book-from-the-cloud)) has a **Sync** page, listed
 under the book in the sidebar. The book's Overview has a **Cloud copy** card
 that says how many changes are waiting, with **Sync now** and **Open Sync**.
+When a sync has brought files here, the card also says how many arrived and
+when, and links to the Sync page.
 
 The Sync page has:
 
 - **Sync now**, at the top, which sends this computer's changes and brings the
   cloud's, the same as `iris sync`.
+- **What syncs brought here**, the files that arrived from the cloud, one list
+  per sync with the newest open. It appears once a sync has brought something,
+  and includes syncs run by your AI or in a terminal. An entry shows its date,
+  payee, amount and status, and opens from its name. **Show** shows what the
+  sync changed in a file, line by line. The lists are kept on this computer for
+  30 days.
 - **Changed on this computer since the last sync**, the files you or your AI
   added, changed or deleted. The list updates as the files change. **Show**
   shows a file's changes line by line. The list is worked out on your computer

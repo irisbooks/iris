@@ -2436,11 +2436,19 @@ A book linked to the cloud (one you [put online](#put-a-book-online) or
 [downloaded](#download-a-book-from-the-cloud)) has a **Sync** page, listed
 under the book in the sidebar. The book's Overview has a **Cloud copy** card
 that says how many changes are waiting, with **Sync now** and **Open Sync**.
+When a sync has brought files here, the card also says how many arrived and
+when, and links to the Sync page.
 
 The Sync page has:
 
 - **Sync now**, at the top, which sends this computer's changes and brings the
   cloud's, the same as `iris sync`.
+- **What syncs brought here**, the files that arrived from the cloud, one list
+  per sync with the newest open. It appears once a sync has brought something,
+  and includes syncs run by your AI or in a terminal. An entry shows its date,
+  payee, amount and status, and opens from its name. **Show** shows what the
+  sync changed in a file, line by line. The lists are kept on this computer for
+  30 days.
 - **Changed on this computer since the last sync**, the files you or your AI
   added, changed or deleted. The list updates as the files change. **Show**
   shows a file's changes line by line. The list is worked out on your computer
@@ -3437,6 +3445,15 @@ Nothing you change on the connector affects them.
   carry `closed: true`, in search and in `get_journal`. `get_journal` also
   returns the file as written (`source`), including fields its summary leaves
   out, and the version's `sha`.
+- **See what changed recently** — `list_changes` lists the files of a book that
+  changed since a date or time you name (by default, the last 7 days), latest
+  first: entries, notes, settings and evidence under `raw/`. Each is `added`,
+  `modified` or `deleted` compared with that time, with an entry's date, payee,
+  status and total. `by` says whether the latest change was made by you (from
+  any app or computer), by another member of the book, or automatically, as when
+  an emailed document arrives; it never names the other person. Ask about one
+  entry and the assistant gets the whole file before and after. Edits on a
+  computer appear once they are synced.
 - **Read Net Worth, holdings and prices** — `get_networth`, `get_holdings` and
   `list_prices` read synced cloud data. `get_holdings` counts the posted
   entries the cloud holds now and gives `figuresAsOf`, the last sync. Net
@@ -3497,10 +3514,10 @@ Nothing you change on the connector affects them.
     otherwise the payee's letters and digits in its own script (`entry` when
     it has none).
     An entry can be added as a draft or already posted. An entry's
-    `attachments` cite only files already in the book; for a document with no
-    path the assistant knows, such as one emailed to the book or uploaded in an
-    earlier conversation, it writes a todo, and you attach the file with `iris`
-    on your computer. An entry dated after the book's fiscal year belongs in
+    `attachments` cite only files already in the book. The assistant finds one
+    emailed to the book or uploaded in an earlier conversation with
+    `list_changes`. For a document that is still to come, it writes a todo, and
+    you attach the file with `iris` on your computer. An entry dated after the book's fiscal year belongs in
     the next year's book; while there is none, it can go in this one, and
     `iris yearend` moves it into the next year's book.
   - `update_journal(book_id=..., journal_path=..., sha=..., source=...)`
@@ -4903,7 +4920,9 @@ for example `Sync complete: 0 pushed, 0 pulled, 0 server deletions, 0
 conflicts.` — so a clean pass with nothing to do reads as such without
 `--json`. Below it come any failure, files still queued, unresolved
 conflicts, changes that failed to apply locally and rejections: the same facts
-the `--json` document holds.
+the `--json` document holds. When the pass brought files from the cloud, the
+summary says how many; [`iris diff --received`](#iris-diff) lists them and shows
+what changed in each.
 
 Exit codes: `0` clean · `1` rejections/conflicts/IO · `2` usage/setup · `3`
 terminal disconnect (book deleted, access revoked, session expired).
@@ -4917,8 +4936,8 @@ the one your AI reads after every edit:
 
 ```text
 { status, plan?{ upload, download, both },
-  counts{ pushed, pulled, deleted, conflicts }, queueLeft,
-  disconnected, disconnectReason?,
+  counts{ pushed, pulled, deleted, conflicts }, received?[{ path, kind,
+  conflicted? }], queueLeft, disconnected, disconnectReason?,
   newRejections[], allRejections[], applyErrors[], blockedByConflicts[],
   error?, errorDetail?{ kind, status?, retryable, phase?, elapsedMs? },
   notice?{ message, files[] } }
@@ -4930,6 +4949,10 @@ the one your AI reads after every edit:
   pull from the cloud, and files changed on both sides (the cloud's version is
   kept and this copy's set aside as a conflict). Absent when the pass stopped
   before reading the cloud's file list.
+- `received` — the files this pass brought from the cloud. `kind` is what
+  happened to each in this folder: `added`, `modified` or `deleted`.
+  `conflicted` marks one whose version here was set aside. Absent when nothing
+  arrived.
 - `errorDetail` — present with `error` when a request to the server failed.
   `kind` is `status` (the server answered with HTTP `status`), `timeout`,
   `connect`, `dns`, `tls`, `proxy`, `canceled` or `other`; `retryable` says
@@ -4998,12 +5021,24 @@ as added. Once changes are synced, use file history to inspect earlier versions.
 iris diff                # list all pending changes
 iris diff <relpath>      # line-level diff for one file
 iris diff --paths        # names + kind only
+iris diff --received             # what the last sync brought from the cloud
+iris diff --received <relpath>   # line-level diff of what it changed in one file
 ```
 
 The list also names unresolved sync conflicts. The file itself holds the
 server's version, so it shows no change while your version waits in its
 `.conflicted` sidecar; `iris sync` refuses to run until each one is resolved
 (see [Write conflicts](#write-conflicts)). `--json` lists them as `conflicts`.
+
+`--received` shows the other direction: the files that arrived with the last
+sync that brought any, each `added`, `modified` or `deleted`. It covers a sync
+run by your AI, in a terminal or in iris view, and a later sync that brings
+nothing keeps the list. Evidence and package files are listed without a
+line-level diff. `--json` returns `{ syncedAt, count, changes[{ path, kind,
+modifiedAt?, conflicted? }] }`. It reads a record each sync keeps in the book's
+`.iris/` folder on this computer for 30 days, so it works offline and doesn't
+reach syncs made on another computer. A book with no cloud copy has nothing to
+list.
 
 ## Portfolio and prices
 

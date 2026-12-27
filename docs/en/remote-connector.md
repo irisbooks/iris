@@ -89,6 +89,15 @@ Nothing you change on the connector affects them.
   carry `closed: true`, in search and in `get_journal`. `get_journal` also
   returns the file as written (`source`), including fields its summary leaves
   out, and the version's `sha`.
+- **See what changed recently** — `list_changes` lists the files of a book that
+  changed since a date or time you name (by default, the last 7 days), latest
+  first: entries, notes, settings and evidence under `raw/`. Each is `added`,
+  `modified` or `deleted` compared with that time, with an entry's date, payee,
+  status and total. `by` says whether the latest change was made by you (from
+  any app or computer), by another member of the book, or automatically, as when
+  an emailed document arrives; it never names the other person. Ask about one
+  entry and the assistant gets the whole file before and after. Edits on a
+  computer appear once they are synced.
 - **Read Net Worth, holdings and prices** — `get_networth`, `get_holdings` and
   `list_prices` read synced cloud data. `get_holdings` counts the posted
   entries the cloud holds now and gives `figuresAsOf`, the last sync. Net
@@ -149,10 +158,10 @@ Nothing you change on the connector affects them.
     otherwise the payee's letters and digits in its own script (`entry` when
     it has none).
     An entry can be added as a draft or already posted. An entry's
-    `attachments` cite only files already in the book; for a document with no
-    path the assistant knows, such as one emailed to the book or uploaded in an
-    earlier conversation, it writes a todo, and you attach the file with `iris`
-    on your computer. An entry dated after the book's fiscal year belongs in
+    `attachments` cite only files already in the book. The assistant finds one
+    emailed to the book or uploaded in an earlier conversation with
+    `list_changes`. For a document that is still to come, it writes a todo, and
+    you attach the file with `iris` on your computer. An entry dated after the book's fiscal year belongs in
     the next year's book; while there is none, it can go in this one, and
     `iris yearend` moves it into the next year's book.
   - `update_journal(book_id=..., journal_path=..., sha=..., source=...)`

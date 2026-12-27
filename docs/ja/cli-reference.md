@@ -1024,7 +1024,9 @@ push を始める前に、このフォルダとクラウドを比べた結果を
 `Sync complete: 0 pushed, 0 pulled, 0 server deletions, 0 conflicts.` と出るので、
 `--json` なしでも「何も変わらなかった」ことが読み取れます。その下に、失敗、
 キューに残ったファイル、未解決のコンフリクト、ローカルに反映できなかった変更、
-拒否が続きます。`--json` のドキュメントと同じ内容です。
+拒否が続きます。`--json` のドキュメントと同じ内容です。クラウドからファイルが届いた
+ときは、その件数も要約に出ます。[`iris diff --received`](#iris-diff) で、届いた
+ファイルの一覧と、それぞれの変更内容を確認できます。
 
 終了コードは次のとおりです。`0` は問題なく完了、`1` は拒否・コンフリクト・入出力エラー、
 `2` は使い方または設定の誤りです。`3` は同期を続けられない切断で、帳簿の削除、
@@ -1039,8 +1041,8 @@ push を始める前に、このフォルダとクラウドを比べた結果を
 
 ```text
 { status, plan?{ upload, download, both },
-  counts{ pushed, pulled, deleted, conflicts }, queueLeft,
-  disconnected, disconnectReason?,
+  counts{ pushed, pulled, deleted, conflicts }, received?[{ path, kind,
+  conflicted? }], queueLeft, disconnected, disconnectReason?,
   newRejections[], allRejections[], applyErrors[], blockedByConflicts[],
   error?, errorDetail?{ kind, status?, retryable, phase?, elapsedMs? },
   notice?{ message, files[] } }
@@ -1052,6 +1054,9 @@ push を始める前に、このフォルダとクラウドを比べた結果を
   pull するファイル数、両側で変更されたファイル数（クラウド側を残し、このコピー側を
   コンフリクトとして退避します）を返します。クラウドのファイル一覧を読む前に止まった
   ときは含まれません。
+- `received` — この同期でクラウドから届いたファイルです。`kind` は、このフォルダの
+  ファイルがどうなったかを `added`・`modified`・`deleted` で表します。このパソコンの版を
+  退避したファイルには `conflicted` が付きます。何も届かなければ省略されます。
 - `errorDetail` — サーバーへのリクエストが失敗したとき、`error` と一緒に返り
   ます。`kind` は `status`（サーバーが HTTP `status` で応答した）、`timeout`、
   `connect`、`dns`、`tls`、`proxy`、`canceled`、`other` のいずれかで、
@@ -1121,12 +1126,24 @@ push される内容 — ローカル変更と最後の同期スナップショ�
 iris diff                # 保留中の全変更を一覧
 iris diff <relpath>      # 1ファイルの行単位差分
 iris diff --paths        # 名前と種別のみ
+iris diff --received             # 最後の同期でクラウドから届いた変更
+iris diff --received <relpath>   # 1ファイルに届いた変更の行単位差分
 ```
 
 一覧には未解決の同期コンフリクトも表示されます。元のファイルはサーバーの版のため変更なしと
 表示されますが、あなたの版は `.conflicted` サイドカーに残ったままです。すべて解決するまで
 `iris sync` は実行できません（[書き込みのコンフリクト](#書き込みのコンフリクト)を参照）。
 `--json` では `conflicts` として一覧されます。
+
+`--received` は逆向きの変更、つまりクラウドから届いた変更を表示します。ファイルが
+届いた最新の同期について、届いたファイルを種別（`added`・`modified`・`deleted`）と
+ともに一覧にします。AI、ターミナル、iris view のどれで同期しても対象です。その後の
+同期で何も届かなければ、一覧はそのまま残ります。証憑とパッケージのファイルは一覧に出るだけで、
+行単位の差分はありません。`--json` は
+`{ syncedAt, count, changes[{ path, kind, modifiedAt?, conflicted? }] }` を返します。
+一覧と差分のもとになるのは、同期がこのパソコンの帳簿の `.iris/` に残す記録です。記録は
+30日間保存され、オフラインでも読めます。別のパソコンで行った同期は含みません。クラウドにコピーのない帳簿では、
+表示するものがありません。
 
 ## 資産管理と価格
 
