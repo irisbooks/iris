@@ -1116,7 +1116,9 @@ for example `Sync complete: 0 pushed, 0 pulled, 0 server deletions, 0
 conflicts.` — so a clean pass with nothing to do reads as such without
 `--json`. Below it come any failure, files still queued, unresolved
 conflicts, changes that failed to apply locally and rejections: the same facts
-the `--json` document holds.
+the `--json` document holds. When the pass brought files from the cloud, the
+summary says how many; [`iris diff --received`](#iris-diff) lists them and shows
+what changed in each.
 
 Exit codes: `0` clean · `1` rejections/conflicts/IO · `2` usage/setup · `3`
 terminal disconnect (book deleted, access revoked, session expired).
@@ -1130,8 +1132,8 @@ the one your AI reads after every edit:
 
 ```text
 { status, plan?{ upload, download, both },
-  counts{ pushed, pulled, deleted, conflicts }, queueLeft,
-  disconnected, disconnectReason?,
+  counts{ pushed, pulled, deleted, conflicts }, received?[{ path, kind,
+  conflicted? }], queueLeft, disconnected, disconnectReason?,
   newRejections[], allRejections[], applyErrors[], blockedByConflicts[],
   error?, errorDetail?{ kind, status?, retryable, phase?, elapsedMs? },
   notice?{ message, files[] } }
@@ -1143,6 +1145,10 @@ the one your AI reads after every edit:
   pull from the cloud, and files changed on both sides (the cloud's version is
   kept and this copy's set aside as a conflict). Absent when the pass stopped
   before reading the cloud's file list.
+- `received` — the files this pass brought from the cloud. `kind` is what
+  happened to each in this folder: `added`, `modified` or `deleted`.
+  `conflicted` marks one whose version here was set aside. Absent when nothing
+  arrived.
 - `errorDetail` — present with `error` when a request to the server failed.
   `kind` is `status` (the server answered with HTTP `status`), `timeout`,
   `connect`, `dns`, `tls`, `proxy`, `canceled` or `other`; `retryable` says
@@ -1211,12 +1217,24 @@ as added. Once changes are synced, use file history to inspect earlier versions.
 iris diff                # list all pending changes
 iris diff <relpath>      # line-level diff for one file
 iris diff --paths        # names + kind only
+iris diff --received             # what the last sync brought from the cloud
+iris diff --received <relpath>   # line-level diff of what it changed in one file
 ```
 
 The list also names unresolved sync conflicts. The file itself holds the
 server's version, so it shows no change while your version waits in its
 `.conflicted` sidecar; `iris sync` refuses to run until each one is resolved
 (see [Write conflicts](#write-conflicts)). `--json` lists them as `conflicts`.
+
+`--received` shows the other direction: the files that arrived with the last
+sync that brought any, each `added`, `modified` or `deleted`. It covers a sync
+run by your AI, in a terminal or in iris view, and a later sync that brings
+nothing keeps the list. Evidence and package files are listed without a
+line-level diff. `--json` returns `{ syncedAt, count, changes[{ path, kind,
+modifiedAt?, conflicted? }] }`. It reads a record each sync keeps in the book's
+`.iris/` folder on this computer for 30 days, so it works offline and doesn't
+reach syncs made on another computer. A book with no cloud copy has nothing to
+list.
 
 ## Portfolio and prices
 

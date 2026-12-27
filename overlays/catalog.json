@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 5,
-  "issued": "2026-12-04T13:19:56Z",
+  "serial": 6,
+  "issued": "2026-12-23T14:23:59Z",
   "packages": [
     {
       "pin": "inventory-disposal@2026.10.1",
@@ -53,6 +53,21 @@
       "requires_bindings": 7,
       "bundle_sha256": "2fc1264f11d038974d4e340bdf8472440c4cf6dbf399480872e7dea596589d4c",
       "bundle_bytes": 4027,
+      "title": {
+        "en": "Complete disposal cost and gain/loss",
+        "ja": "売却原価と損益を補完する"
+      },
+      "summary": {
+        "en": "Proposes disposal cost and gain/loss from recorded quantities, settlement, fees and acquisition history. FIFO is the default cost allocation method.",
+        "ja": "記録した数量、決済額、手数料、取得履歴から、売却原価と損益を提案します。原価の配分方法は、既定では先入先出法です。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "inventory-disposal@2026.12.1",
+      "requires_bindings": 7,
+      "bundle_sha256": "ea9bfe0d6bba4bb47bf873d5e85d436dcc53c1d422a36ab7eee573545db36de6",
+      "bundle_bytes": 4029,
       "title": {
         "en": "Complete disposal cost and gain/loss",
         "ja": "売却原価と損益を補完する"
@@ -445,6 +460,22 @@
       "withdrawn": false
     },
     {
+      "pin": "jp-rsu@2026.12.2",
+      "region": "JP",
+      "requires_bindings": 7,
+      "bundle_sha256": "7375974f9b4cc583a2a13bbab3dd1565a2afaef2118e763e9d9ff6d68838c784",
+      "bundle_bytes": 29057,
+      "title": {
+        "en": "Record RSU vesting and additional salary",
+        "ja": "RSU の権利確定と追加の給与収入を記録する"
+      },
+      "summary": {
+        "en": "Calculates exact whole-share JPY vesting, completes both native posting amounts, validates matched vesting evidence, and prepares annual additional gross salary from complete local journals. Existing reviewed-JPY records remain supported; complete valuation inputs can also supply the amount without a redundant gross_jpy field. Rounding is explicit and the calculation stays in private Overlay functions.",
+        "ja": "このパッケージは、権利確定した株式（整数株）の円換算額を正確に計算し、仕訳の株式側の借方金額と給与側の貸方金額を同時に補完します。両方の明細に記録した権利確定の根拠が一致することを検証し、ローカルの帳簿にある全仕訳から、追加の給与収入を暦年で集計します。"
+      },
+      "withdrawn": false
+    },
+    {
       "pin": "jp-securities-basis@2026.10.2",
       "region": "JP",
       "requires_bindings": 6,
@@ -684,6 +715,27 @@
       "withdrawn": false
     },
     {
+      "pin": "jp-tax-amount@2026.12.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.12.1"
+        ]
+      },
+      "bundle_sha256": "b753203ef64d789a178faf5fe4a9056b6901e409e0948e9e8e0e48b562f5e995",
+      "bundle_bytes": 5343,
+      "title": {
+        "en": "Propose a missing consumption-tax amount",
+        "ja": "未入力の消費税額を提案する"
+      },
+      "summary": {
+        "en": "Proposes a missing line.tax.amount on a classified tax-exclusive journal line. It calculates net amount × rate / 100 and truncates fractional yen.",
+        "ja": "税抜で記録した課税明細の line.tax.amount が未入力の場合に、税額を提案します。税抜金額に税率を掛け、1円未満を切り捨てます。"
+      },
+      "withdrawn": false
+    },
+    {
       "pin": "jp-tax-classification@2026.10.1",
       "region": "JP",
       "requires_bindings": 5,
@@ -721,6 +773,22 @@
       "requires_bindings": 5,
       "bundle_sha256": "2deaf731882ca210018f826cf191047a613502aeab42d0459738b5460763394c",
       "bundle_bytes": 9079,
+      "title": {
+        "en": "Check consumption-tax classifications",
+        "ja": "消費税の設定と税区分を検証する"
+      },
+      "summary": {
+        "en": "Checks recorded Japanese consumption-tax settings and journal line tax blocks, including category, rate and simplified-taxation business class.",
+        "ja": "日本の消費税について、帳簿の設定と仕訳明細の税情報を検証します。税区分、税率、簡易課税の事業区分が対象です。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-classification@2026.12.1",
+      "region": "JP",
+      "requires_bindings": 5,
+      "bundle_sha256": "17d64e740ce0e04f61cdc422a133c643f9e3a5907e799233beb67045aa6e0e89",
+      "bundle_bytes": 10824,
       "title": {
         "en": "Check consumption-tax classifications",
         "ja": "消費税の設定と税区分を検証する"
@@ -833,6 +901,27 @@
       "summary": {
         "en": "Calculates supporting figures from posted, classified journal lines using either general or simplified taxation. Preview a recipe, then explicitly save the reviewed result under filings/ with its calculation provenance.",
         "ja": "記帳済の仕訳の税情報から、本則課税または簡易課税の計算資料を作ります。まず計算結果を表示して確認します。確認した結果は、保存を明示的に指定したときだけ、計算条件とともに filings/ に記録されます。"
+      },
+      "withdrawn": false
+    },
+    {
+      "pin": "jp-tax-filing@2026.12.1",
+      "region": "JP",
+      "requires_bindings": 6,
+      "requires_overlays": {
+        "jp-tax-classification": [
+          "2026.12.1"
+        ]
+      },
+      "bundle_sha256": "30adfa3f9c48f670edb9bc44c0099a7954ff1f22521cd2c4af70c95337a25c8a",
+      "bundle_bytes": 27822,
+      "title": {
+        "en": "Calculate consumption-tax supporting figures",
+        "ja": "消費税の計算資料を作る"
+      },
+      "summary": {
+        "en": "Calculates supporting figures from posted, classified journal lines under general taxation, simplified taxation or the 20% / 30% specials, including the national and local amounts the return asks for. Preview a recipe, then explicitly save the reviewed result under filings/ with its calculation provenance.",
+        "ja": "記帳済の仕訳の税情報から、本則課税、簡易課税、2割特例・3割特例の計算資料を作ります。申告書に使う国税・地方税の金額も計算します。まず計算結果を表示して確認します。確認した結果は、保存を明示的に指定したときだけ、計算条件とともに filings/ に記録されます。"
       },
       "withdrawn": false
     }
